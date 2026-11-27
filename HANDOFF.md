@@ -7,16 +7,16 @@ The banner is written at the first clean close by `context-engine banner set --s
 which puts a `## Banner (<session key>)` section before this note's first section. Do not
 write that heading by hand.
 
-## Banner (2026-11-16a)
+## Banner (2026-11-27a)
 
 - The context-engine is adopted and merged: `master` was fast-forwarded from `fa4cf12` to `ce-cutover` (`8f1cbab`)
   on the owner's go (context-engine DEC-147). The board, the decisions and the session ledger go through
-  `context-engine` (`.context-engine/env`, pin `989982a`, framework 0.6 since 2026-11-16a; was `309641b`).
-- Pushed: `origin/master` is `8f1cbab` (2026-11-03, `478654a..8f1cbab`); CI run 41601384313 and fuzz run
-  41601384275 green. Local `master` is ahead by records commits and 2026-11-16a's engine upgrade and README
-  commits (prose only to the gate), not pushed.
-- NOW: IV-1 (x2-cosh-zero: `x ** 2` and cosh give exact 0 and 1 at an operand end 0.0; D35). The other old rows
-  and the still-owed bullets are IV-2..IV-22, found by their old names too (`task show from-cuts-reason`).
+  `context-engine` (`.context-engine/env`, pin `f0469ad` since 2026-11-27a, framework 0.6; was `989982a`).
+- Orient at session start, the procedure skills, the MCP server and the default subagent type come from the
+  context-engine Claude Code plugin, installed at local scope (2026-11-27a, context-engine CE-263);
+  `.claude/settings.local.json` holds no orient hook of its own any more.
+- The old board rows and still-owed bullets are IV-1..IV-22, found by their old names too (`task show
+  from-cuts-reason`).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the
   rehearsal and the backup); filling `docs/charter.md` and `docs/criteria.md`, still the kit's templates.
 

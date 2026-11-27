@@ -4,9 +4,41 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-11-27a · kind: open
+## 2026-11-27a · kind: close
 
-- **opened:** 2026-11-27T09:19:18+08:00 by claude-code/claude-opus-5-5
+- **rows:** IV-24 (filed at NEXT: atan2 soundness test oracle); no other board item (the work is
+  context-engine CE-263)
+- **receipts:**
+  - guards: lint: clean; gate:itf 27798 passed; gate:rest 1 failed, 7187 passed
+    (tests/test_functions.py::test_atan2_outward_sound_on_floats, test-oracle precision bug IV-24,
+    on unchanged code c:3ffd72bd649a)
+  - read: CLAUDE.md, HANDOFF.md, orient, procedures § Clean close, the CE-263 worker and verifier
+    reports
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - Engine re-pinned 989982a -> f0469ad, the ref a clone rebuilds .context-engine/env/ at (CLAUDE.md
+    install line, fb132fc).
+  - Runbooks manual-mode, procedures and sabotage replaced by the kit's; contract, kit block and the
+    other runbooks unchanged.
+  - Own orient hook removed from .claude/settings.local.json; plugin context-engine@context-engine
+    installed at local scope (probe ba56e40e: default subagent started as context-engine:worker,
+    orient once, from the plugin).
+  - Old engine env kept at .context-engine/env-989982a (gitignored); deleting it is the owner's
+    call.
+  - gate:rest red on a pre-existing test-oracle bug, filed as IV-24 at NEXT (agent's cheap-to-undo
+    call): _true_angle's prec 60 cannot resolve atan(2y) - 2y = 9.9e-161; the library is sound.
+  - Left for the owner: orient's [working] decision_index deprecation (step 7a19c83, missed by an
+    earlier upgrade).
+  - Not recorded here: orient's flag that ed10d54 reached origin/master 2026-11-17 while no session
+    was open (no --pushed; the flag stays).
+- **Still owed:**
+  - Fix IV-24 (test oracle) so gate:rest is green again
+  - Push master (fb132fc and this close) on the owner's go, with a CI watcher
+  - Record ed10d54's 2026-11-17 push with session close --pushed in a later close
+  - Delete .context-engine/env-989982a once nothing names it (owner's call)
+  - Drop [working] decision_index from context.toml and git rm docs/decisions/index.md (owner's
+    call)
 - **start head:** ed10d54ccde009ecba08d56594cfa15e6196c124
 
 ---
