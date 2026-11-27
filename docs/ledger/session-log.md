@@ -4,6 +4,13 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-11-27a · kind: open
+
+- **opened:** 2026-11-27T09:19:18+08:00 by claude-code/claude-opus-5-5
+- **start head:** ed10d54ccde009ecba08d56594cfa15e6196c124
+
+---
+
 ## 2026-11-16a · kind: close
 
 - **rows:** D-46 (retitled "implementability review, second pass", G-I4); no board item (the work is
