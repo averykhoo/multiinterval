@@ -4,9 +4,31 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-11-30a · kind: open
+## 2026-11-30a · kind: close
 
-- **opened:** 2026-11-30T11:33:28+08:00 by claude-code/claude-opus-5-5
+- **tasks:** IV-24
+- **rows:** IV-24 (closed, cf7389d + c078698)
+- **receipts:**
+  - guards: gate:itf 27798 passed, gate:rest 7188 passed, fuzz-x10 27798 + 7188 passed on
+    c:af5137819a71; lint: clean
+  - read: orient; IV-24 (task show)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-11-27a
+  - pushed: ed10d54: README/engine close commits pushed 2026-11-17 outside a session; gate not
+    recorded for that push
+- **summary** (the owner digest):
+  - Owner: "push", then "wait no gate and fix first, then push": IV-24 fixed, gated, pushed.
+  - IV-24: tests/test_functions.py::_true_angle prec 60 -> 60 + e (e ~ log2(1/|z|)); failing example
+    pinned with @example; library untouched.
+  - Sabotage: at prec 60 the pinned example fails; independent verifier PASS (gmpy2 20000-bit
+    cross-check, one-ulp wrong bounds still caught).
+  - Prepush green (fuzz-x10 27798 + 7188); pushed ed10d54..c078698 to origin/master; CI ci
+    46353983859 and fuzz 46353983689 both success.
+- **Still owed:**
+  - Delete .context-engine/env-989982a once nothing names it (owner's call)
+  - Drop [working] decision_index from context.toml and git rm docs/decisions/index.md (owner's
+    call)
+  - Fill docs/charter.md and docs/criteria.md with the owner
 - **start head:** 5ec521ac5039f533cb33a10c96c942eb5f6b805d
 
 ---
