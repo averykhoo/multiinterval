@@ -141,3 +141,4 @@
 {"at": "2026-11-27T09:36:08+08:00", "session": "2026-11-27a", "actor": "claude-code/claude-opus-5-5", "op": "session.close", "id": "2026-11-27a", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
 {"at": "2026-11-27T09:36:08+08:00", "session": "2026-11-27a", "actor": "claude-code/claude-opus-5-5", "op": "banner.set", "id": "2026-11-27a", "path": "HANDOFF.md", "fields": ["banner"], "mechanical": false}
 {"at": "2026-11-30T11:33:28+08:00", "session": "2026-11-30a", "actor": "claude-code/claude-opus-5-5", "op": "session.start", "id": "2026-11-30a", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
+{"at": "2026-11-30T12:04:54+08:00", "session": "2026-11-30a", "actor": "claude-code/claude-opus-5-5", "op": "close", "id": "IV-24", "path": "tasks/IV-24-atan2-soundness-test-oracle-prec-60-cannot.md", "fields": ["state", "status", "closed", "moved", "updated", "body"], "mechanical": false}

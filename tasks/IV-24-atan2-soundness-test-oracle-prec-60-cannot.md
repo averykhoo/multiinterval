@@ -4,12 +4,14 @@ id: IV-24
 title: 'atan2 soundness test oracle: prec 60 cannot resolve tiny-angle examples'
 brief: Test-only fix; gate:rest red on unchanged code since 2026-11-27 (.hypothesis replays it); library is sound
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-11-27a
 created: 2026-11-27
-moved: 2026-11-27a
-updated: 2026-11-27a
+moved: 2026-11-30a
+updated: 2026-11-30a
+status: deprecated
+closed: 2026-11-30a
 ---
 
 The atan2 soundness test's oracle cannot resolve tiny-angle examples, so `gate:rest` is red on unchanged code
@@ -53,3 +55,6 @@ Done when: the pinned example passes, the oracle was seen to fail on it at prec 
 - `.gate-runs/20261127-092206-gate-rest-22744.log` (gitignored, this machine only)
 
 ## Log
+
+- 2026-11-30a (claude-code/claude-opus-5-5): closed: oracle precision follows the operand exponents (cf7389d); pinned example; gate:rest green
+  residual risk: none
