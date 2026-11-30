@@ -4,10 +4,27 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-11-30b · kind: open
+## 2026-11-30b · kind: close
 
-- **opened:** 2026-11-30T14:35:57+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-11-30a
+- **rows:** none (housekeeping: deprecated config, old engine env)
+- **receipts:**
+  - guards: lint: clean; code gate not run (prose-only change; tools/gate.py status: commit green on
+    this code)
+  - read: orient, gate status, context.toml, docs/charter.md and docs/criteria.md via a reader agent
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-11-27a
+- **summary** (the owner digest):
+  - Owner: "yes to all the cleanup, do that now": context.toml [working] decision_index dropped,
+    docs/decisions/index.md removed (c084562).
+  - .context-engine/env-989982a deleted; its python.exe 'in use' lock was conda hardlinks shared
+    with the live envs (fsutil hardlink list), nothing killed.
+  - Charter/criteria candidates drafted by a reader agent, grounded in D-n records:
+    .scratch/charter-criteria/suggestions.md; owner to pick.
+- **Still owed:**
+  - Push 4ba258f, c084562 and this close (prose only, push needs nothing run): owner's go
+  - Fill docs/charter.md and docs/criteria.md with the owner, from
+    .scratch/charter-criteria/suggestions.md
 - **start head:** 4ba258fd79e44329d7bb0cc6d001440ce72d9109
 
 ---
