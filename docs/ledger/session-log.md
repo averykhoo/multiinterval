@@ -4,13 +4,32 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-11-30d · kind: open
+## 2026-11-30d · kind: close
 
-- **opened:** 2026-11-30T19:27:03+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-11-30c
-- **start head:** bfb8828d407aa416a606d8e9f71037601e979118
 - **tasks:** IV-25
-- **asked:** ASK-1
+- **rows:** IV-25 (closed); IV-26 (new, LATER); ASK-1 (new, raised); D-88 (new)
+- **receipts:**
+  - guards: lint: clean; code gate not run (prose and records only; tools/gate.py status --require
+    commit exit 0)
+  - read: orient, D-88, .scratch/charter-criteria/fable-review.md, .scratch/iv25/verify.md
+  - asked: ASK-1
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-11-27a
+- **summary** (the owner digest):
+  - Owner: "Okay to all fables recommendations" (no-runtime-deps as a practice, not an anti-goal;
+    wider CI if free): recorded as D-88; IV-26 filed at LATER.
+  - IV-25: docs/charter.md (6 goals, anti-goals, mandates; charter_status unconfirmed) and
+    docs/criteria.md (AC-1..15, all planned) filled, 8bb1c88 + 717acba.
+  - Independent verifier PASS-WITH-FIXES; AC-14 re-sourced to D-1; 20+ behaviour claims spot-run
+    true.
+  - ASK-1 raised: past the 2**22-bit power limit, MI gives an open enclosure but D-28 says rounded
+    to nearest; recommend amending D-28.
+- **Still owed:**
+  - Answer ASK-1 (power-limit result of MultiInterval)
+  - Read docs/charter.md and confirm its wording (charter_status: unconfirmed)
+  - Push the local prose-only commits since c078698: owner's go
+- **start head:** bfb8828d407aa416a606d8e9f71037601e979118
 
 ---
 
