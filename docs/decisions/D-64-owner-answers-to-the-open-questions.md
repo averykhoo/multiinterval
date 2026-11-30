@@ -59,3 +59,12 @@ the owner answered `HANDOFF.md`'s questions and items on 2026-09-26:
   method with forward-mode autodiff, the demonstration of what multi-intervals are for. **superseded
   2026-09-27** by the owner's "get the rest of h3 done": numpy interop and the gmpy2/mpfr backend
   were built as M16d and M16e (the 2026-09-28 revisions above)
+
+## Amendments
+
+- **2026-11-30c (claude-code/claude-opus-5-5):** Owner, 2026-11-30, reviewing charter candidates that listed "no inward-rounding variant" and "no NaI" as things the repo must never become:
+
+  "no inward rounding variant - maybe? i think it was just not worth the trouble for now
+  no NaI value - that's because an empty multi-interval is that value, but yes that also means we have nothing that spreads across calculations in the same way NaN does, we don't have NaI now because i don't think we need it (yet, so far)"
+
+  Both are deferrals for now, not permanent exclusions.
