@@ -26,7 +26,7 @@ row here.
 | AC-11 | `newton` and `solve` return roots that together hold every zero of f in X; `unique` only when exactly one zero is proved; a function not proved C¹ is bisected, never stepped, so it loses no zero (`tests/test_solver.py::test_not_c1_would_lose_a_zero`). | D-67, D-68 | planned |  |
 | AC-12 | Comparisons never guess: `< <= > >=` return a `TruthSet`, `bool()` of `BOTH` raises, and `==` is structural set equality. | D-40 | planned |  |
 | AC-13 | `1/[0]`, `[0] * [inf]` and `[inf] - [inf]` are empty with an `IndeterminateResultWarning`, and an empty operand gives an empty result with an `EmptySetPropagationWarning`. | D-7, D-40 | planned |  |
-| AC-14 | `-inf` and `inf` are ordinary points: `[1, inf]` and `[1, inf)` are different sets, `[inf]` is a legal point, and an infinite end is closed iff it is attained. | D-40 | planned |  |
+| AC-14 | `-inf` and `inf` are ordinary points: `[1, inf]` and `[1, inf)` are different sets, `[inf]` is a legal point, and an infinite end is closed iff it is attained. | D-1 | planned |  |
 | AC-15 | In `OutwardMultiInterval`, `A ⊆ B` gives `f(A) ⊆ f(B)` when both lie on one grid; across grids, `f(A)` lies within `f(B).rounded()`. | D-29 | planned |  |
 
 Filled 2026-11-30 (IV-25) from Fable's review, taken by the owner in D-88. No story exists yet, so the
