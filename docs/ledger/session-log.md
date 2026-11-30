@@ -4,10 +4,24 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-11-30c · kind: open
+## 2026-11-30c · kind: close
 
-- **opened:** 2026-11-30T14:49:52+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-11-30b
+- **rows:** none (D-64 amended with owner words)
+- **receipts:**
+  - guards: lint: clean; code gate not run (records only)
+  - read: orient, D-64, .scratch/charter-criteria/suggestions.md
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-11-27a
+- **summary** (the owner digest):
+  - Owner on charter anti-goals: inward rounding and NaI are 'not now', not 'never'; recorded
+    verbatim as a D-64 amendment (dbb51fc).
+  - Fable review of the charter/criteria draft (owner asked):
+    .scratch/charter-criteria/fable-review.md; main points: a real purpose sentence, soundness above
+    precision, a correct-rounding goal, two-part soundness criterion.
+- **Still owed:**
+  - Fill docs/charter.md and docs/criteria.md: owner to pick from suggestions.md and fable-review.md
+  - Push the local prose-only commits (4ba258f..this close): owner's go
 - **start head:** 7f04b47becb7a59a9841381c383a3edfcad57422
 
 ---
