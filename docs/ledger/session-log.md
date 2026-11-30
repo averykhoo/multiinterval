@@ -9,6 +9,7 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 - **opened:** 2026-11-30T19:27:03+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-11-30c
 - **start head:** bfb8828d407aa416a606d8e9f71037601e979118
+- **tasks:** IV-25
 
 ---
 
