@@ -7,6 +7,7 @@ end, extrema and poles inside a piece, float typing and the two rounding modes. 
 and hypot, and rootn with its degree, are at the end.
 """
 import math
+import random
 import warnings
 from fractions import Fraction
 
@@ -606,12 +607,22 @@ def test_atan2_warns_only_for_a_box_with_no_angle():
 
 
 def _true_angle(v, u):
-    """the angle of (u, v) as a Decimal, or 0 exactly, from the decimal oracle in test_elementary"""
+    """
+    the angle of (u, v) as a Decimal, or 0 exactly, from the decimal oracle in test_elementary.
+    60 digits are not enough for a tiny angle (IV-24): atan(z) - z is about -z**3/3, so a float bound of exactly z
+    is a relative 2**-2e from the angle (|z| about 2**-e), and `_atan` stops on an absolute 10**-(prec+5), which
+    must fall below |z|**3. so 60 digits more than e: 60 + 2e*log10(2) and 3e*log10(2) are both under 60 + e
+    """
     from decimal import Decimal
     from decimal import localcontext
+    e = 0
+    if v not in (0, INF, -INF) and u not in (0, INF, -INF):
+        q = Fraction(v) / Fraction(u)
+        e = max(0, q.denominator.bit_length() - q.numerator.bit_length())
+    prec = 60 + e
     with localcontext() as ctx:
-        ctx.prec = 60
-        pi = _pi(60)
+        ctx.prec = prec
+        pi = _pi(prec)
         if v == 0 and u > 0:
             return 0
         if v == 0 and u < 0:
@@ -625,7 +636,7 @@ def _true_angle(v, u):
         if u == -INF:
             return pi if v >= 0 else -pi
         q = Fraction(v) / Fraction(u)
-        a = _atan(Decimal(q.numerator) / Decimal(q.denominator), 60)
+        a = _atan(Decimal(q.numerator) / Decimal(q.denominator), prec)
         return a if u > 0 else a + pi if v > 0 else a - pi
 
 
@@ -656,6 +667,9 @@ def test_atan2_sound_on_exact_sets(y, x, rng):
 
 @settings(max_examples=100, deadline=None)
 @given(y=cut_tuples(max_pieces=3), x=cut_tuples(max_pieces=3), rng=st.randoms(use_true_random=False))
+# gate:rest 2026-11-27 (IV-24): seed 1 samples v = y's lower end, u = 1/2; the bound is exactly 2v and atan(2v) lies
+# 9.9e-161 above it, which a 60-digit oracle rounds to below it
+@example(y=parse('[-3.337657301944792e-54, 0)'), x=parse('[0.5, 1)'), rng=random.Random(1))
 def test_atan2_outward_sound_on_floats(y, x, rng):
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')

@@ -4,6 +4,13 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-11-30a · kind: open
+
+- **opened:** 2026-11-30T11:33:28+08:00 by claude-code/claude-opus-5-5
+- **start head:** 5ec521ac5039f533cb33a10c96c942eb5f6b805d
+
+---
+
 ## 2026-11-27a · kind: close
 
 - **rows:** IV-24 (filed at NEXT: atan2 soundness test oracle); no other board item (the work is
