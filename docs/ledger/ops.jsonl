@@ -170,3 +170,4 @@
 {"at": "2026-11-30T19:31:27+08:00", "session": "2026-11-30d", "actor": "claude-code/claude-opus-5-5", "op": "criterion.new", "id": "AC-14", "path": "docs/criteria.md", "fields": ["row"], "mechanical": false}
 {"at": "2026-11-30T19:31:28+08:00", "session": "2026-11-30d", "actor": "claude-code/claude-opus-5-5", "op": "criterion.new", "id": "AC-15", "path": "docs/criteria.md", "fields": ["row"], "mechanical": false}
 {"at": "2026-11-30T19:36:06+08:00", "session": "2026-11-30d", "actor": "claude-code/claude-opus-5-5", "op": "criterion.set", "id": "AC-14", "path": "docs/criteria.md", "fields": ["story"], "mechanical": false}
+{"at": "2026-11-30T19:36:32+08:00", "session": "2026-11-30d", "actor": "claude-code/claude-opus-5-5", "op": "close", "id": "IV-25", "path": "tasks/IV-25-fill-docs-charter-md-and-docs-criteria-md-from.md", "fields": ["state", "status", "closed", "moved", "updated", "body"], "mechanical": false}
