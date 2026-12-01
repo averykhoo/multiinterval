@@ -61,7 +61,7 @@ the commits since the last full check), ask the owner whether to run it (2547 s 
   `CE_ACTOR=claude-code/<model-id>` and `CE_SESSION=<key>` set in every command (shell state does not persist).
   that env is the engine's own, gitignored, never this repo's (`envs/intervals`). on a fresh clone, rebuild it:
   `conda create -y -p .context-engine/env python=3.12`, then `.context-engine/env/python.exe -m pip install
-  "context-engine @ git+https://github.com/averykhoo/context-engine@f0469adb126a2710890316351da2d354e26a2734"`.
+  "context-engine @ git+https://github.com/averykhoo/context-engine@39edf652949372078879c87eabf647072e000ac0"`.
 * `[gate]` in `context.toml` is off: `tools/gate.py` keeps the gate's ledger (its two calls outlast one tool
   call), so `context-engine commit` does not check the gate; `tools/gate.py status --require commit` first.
   `context.toml` and `docs/ledger/` are prose to `tools/gate.py` and the fuzz workflow, like markdown.
