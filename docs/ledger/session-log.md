@@ -4,9 +4,21 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-01a · kind: open
+## 2026-12-01a · kind: close
 
-- **opened:** 2026-12-01T20:56:06+08:00 by claude-code/claude-sonnet-5-5
+- **rows:** none (engine upgrade only)
+- **receipts:**
+  - guards: 27798 passed (gate:itf), 7188 passed (gate:rest) on the unchanged code, 2026-11-30; lint
+    clean
+  - read: CLAUDE.md, kit README section 4
+  - asked: ASK-1 open, not raised in chat (upgrade-only session)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - Upgraded the engine pin f0469ad to 39edf65 (ac447e2): 3 runbooks, fan-out route caps, CLAUDE.md
+    pin.
+- **Still owed:**
+  - ASK-1 still open
 - **start head:** 94f9008e4b629a238b96b974db08b1c94471c6d3
 
 ---

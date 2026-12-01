@@ -7,11 +7,11 @@ The banner is written at the first clean close by `context-engine banner set --s
 which puts a `## Banner (<session key>)` section before this note's first section. Do not
 write that heading by hand.
 
-## Banner (2026-11-27a)
+## Banner (2026-12-01a)
 
 - The context-engine is adopted and merged: `master` was fast-forwarded from `fa4cf12` to `ce-cutover` (`8f1cbab`)
   on the owner's go (context-engine DEC-147). The board, the decisions and the session ledger go through
-  `context-engine` (`.context-engine/env`, pin `f0469ad` since 2026-11-27a, framework 0.6; was `989982a`).
+  `context-engine` (`.context-engine/env`, pin `39edf65` since 2026-12-01a, framework 0.6; was `f0469ad`).
 - Orient at session start, the procedure skills, the MCP server and the default subagent type come from the
   context-engine Claude Code plugin, installed at local scope (2026-11-27a, context-engine CE-263);
   `.claude/settings.local.json` holds no orient hook of its own any more.
