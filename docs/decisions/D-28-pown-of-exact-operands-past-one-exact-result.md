@@ -11,3 +11,7 @@ body_sha: sha256:982f823a669e1519cd3c6c4cacd192379d678b24a511b43139e1450b63adfda
 ---
 
 | D28 | **decided 2026-10-03 by owner** (Q17, Q18, m14b-open's 4300 digits): pown of exact operands past one exact-result limit of about 2 ** 22 bits, shared by pown, `pow_` and exp2/exp10, is the tightest open float enclosure in the outward class and the value rounded to nearest in the nearest class, with a default-ignored warning; `elementary.EXACT_POWER_LIMIT` stays the float-corner threshold. pown to nearest is correctly rounded for every n (the exact power rounded once, `rounded_pow` past the threshold), not libm's `float ** int`. `repr` does not raise past python's 4300-digit limit (hex past it; `parse` reads it) | as stated | `references/owner-questions-2026-10-03/pown.md`; §2 "owner-answers" |
+
+## Amendments
+
+- **2026-12-02b (claude-code/claude-opus-5-5):** Superseded in part by the owner's answer to ASK-1 (2026-12-02, option (a)): past the exact-result limit, pown, pow, exp2 and exp10 of exact operands give the tightest open float enclosure in BOTH classes, the nearest class included, with the default-ignored `PowerLimitWarning`; the nearest class does not give the value rounded to nearest there. This is what the code has done since merge 87e6ea3 (2026-10-04) and what README "power" says. A float operand is still rounded to nearest in the nearest class (`MI(2.0) ** 2 ** 60` is `[inf]`). The rest of this record stands.
