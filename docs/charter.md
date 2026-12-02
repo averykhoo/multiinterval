@@ -1,5 +1,5 @@
 ---
-charter_status: unconfirmed
+charter_status: confirmed
 ---
 # Charter
 
@@ -8,8 +8,8 @@ is replaced only with the owner's confirmation. A story's `goals:` field names t
 below, so give every goal one (`G-1`, `G-2`, ...) and never renumber them.
 
 Filled 2026-11-30 (IV-25) from Fable's review of a draft, which the owner took whole in D-88, with one
-change: no required runtime dependency is a mandate, not an anti-goal. `unconfirmed` until the owner has
-read this wording. Words in double quotes with a D-n after them are the owner's, verbatim from that
+change: no required runtime dependency is a mandate, not an anti-goal. Confirmed by the owner on
+2026-12-02 (D-89). Words in double quotes with a D-n after them are the owner's, verbatim from that
 record; everything else is the agent's wording of the cited record, not the owner's words.
 
 **Purpose.** `multiinterval` computes with finite unions of intervals and answers with exactly the set of
