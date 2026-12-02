@@ -4,10 +4,25 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-02b · kind: open
+## 2026-12-02b · kind: close
 
-- **opened:** 2026-12-02T22:07:41+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-12-02a
+- **rows:** ASK-1 (answered, D-90); IV-27 (filed, LATER)
+- **receipts:**
+  - guards: not run (markdown and records only; prepush: nothing to run); lint: clean
+  - read: orient; D-28; docs/criteria.md; Fable's opinion
+  - asked: none raised this session
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-01a
+  - pushed: 1978854: records and prose since c078698; prepush exit 0, verifier PASS, CI ci success
+- **summary** (the owner digest):
+  - ASK-1 answered: option (a), both classes give the open enclosure past the power limit (D-90);
+    D-28 amended; AC-9 widened.
+  - Pushed c078698..1978854 (records and prose only), verified first; prepush: nothing to run.
+  - CI on 1978854: ci success (run 46899298706); fuzz skipped by paths-ignore, as designed.
+  - ci_watch.sh hung waiting for the skipped fuzz run; filed as a LATER task.
+- **Still owed:**
+  - nothing
 - **start head:** 738872017c78b4c8b01c939e760e505ac1d8c40b
 
 ---
