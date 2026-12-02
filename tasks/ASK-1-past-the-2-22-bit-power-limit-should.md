@@ -8,8 +8,8 @@ deps: []
 source: session 2026-11-30d
 created: 2026-11-30
 moved: 2026-11-30d
-updated: 2026-11-30d
-last_asked: 2026-11-30d
+updated: 2026-12-02a
+last_asked: 2026-12-02a
 ---
 
 **Context:**
@@ -29,3 +29,7 @@ Found while filling the criteria (IV-25, verified by an independent agent). AC-9
 **Recommendation:**
 
 (a). The code and README agree with each other and with the rest of the nearest class's handling of irrational results of exact operands; the record looks out of step, not the code, and (a) costs only a record amendment.
+
+## Log
+
+- 2026-12-02a (claude-code/claude-opus-5-5): Fable's opinion (2026-12-02, .scratch/ask1-fable/opinion.md): (a), ~90%. MI's rule is type-driven: an exact operand's non-exact result is the open enclosure in both classes (functions.py:234, :729; ops.py:417-421; 23 exact-operand probes, MI and OMI cuts identical). A closed rounded point would assert attainment (G-1/G-3). D-28's nearest-class clause came from a self-contradictory recommendation (references/owner-questions-2026-10-03/pown.md:120-122 vs :22-27, :79-84, :158-164); merge 87e6ea3 moved the code to the enclosure on 2026-10-04 and D-28 was never amended. (b) would also need pow and exp2/exp10 changed.

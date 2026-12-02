@@ -4,10 +4,22 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-02a · kind: open
+## 2026-12-02a · kind: close
 
-- **opened:** 2026-12-02T18:16:43+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-12-01a
+- **rows:** ASK-1 (Fable opinion logged; still open)
+- **receipts:**
+  - guards: not run (markdown and records only); lint: clean
+  - read: orient; docs/charter.md; D-28; README power section
+  - asked: ASK-1 raised in chat
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-01a
+- **summary** (the owner digest):
+  - Charter confirmed by the owner (D-89, b37f1ca); charter_status: confirmed.
+  - Fable on ASK-1: (a), keep the code and amend D-28, ~90%; logged on ASK-1.
+- **Still owed:**
+  - ASK-1: owner's answer, (a) or (b)
+  - push: master is ahead of origin, records and prose only, needs the owner's go
 - **start head:** 28b2a95cf822df49e11980c5e8fb4d77200cf474
 
 ---
