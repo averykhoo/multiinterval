@@ -21,7 +21,7 @@ row here.
 | AC-6 | Every vendored ITF1788 vector passes, or fails with a reason under one of the categories of `tests/itf1788/test_itf1788.py::REASONS`; a new category is an owner decision. | D-27, D-40 | planned |  |
 | AC-7 | The elementary functions, pown included, are correctly rounded with no libm: every input of the pinned CORE-MATH files, in three directions, agrees with MPFR (0 mismatches at `7dd2c0d`, 2026-10-08; the gate runs a sample). The same doubles on every platform is by design; it is tested only where the suite runs, Windows x86-64 locally and Linux on CI; more OSes, Python versions and ARM are IV-26. | D-14, D-28, D-88 | planned |  |
 | AC-8 | With the gmpy2 backend, every value is bit-identical to the pure path wherever the backend answers, and it declines elsewhere; the whole suite passes on the forced gmpy2 backend. | D-72, D-24 | planned |  |
-| AC-9 | Past the exact-result limit of about 2**22 bits, pown, pow, exp2 and exp10 of exact operands give the tightest open float enclosure in the outward class, with a `PowerLimitWarning` (ignored by default). | D-28 | planned |  |
+| AC-9 | Past the exact-result limit of about 2**22 bits, pown, pow, exp2 and exp10 of exact operands give the tightest open float enclosure in both classes, with a `PowerLimitWarning` (ignored by default). | D-28, D-90 | planned |  |
 | AC-10 | In the text syntax (`parse`) each number is something python reads, and items are split by a comma, semicolon, vertical bar or ∪, never by white space alone: `[0.1.2]`, `[1 2]` and `- 5` are refused. | D-86 | planned |  |
 | AC-11 | `newton` and `solve` return roots that together hold every zero of f in X; `unique` only when exactly one zero is proved; a function not proved C¹ is bisected, never stepped, so it loses no zero (`tests/test_solver.py::test_not_c1_would_lose_a_zero`). | D-67, D-68 | planned |  |
 | AC-12 | Comparisons never guess: `< <= > >=` return a `TruthSet`, `bool()` of `BOTH` raises, and `==` is structural set equality. | D-40 | planned |  |
@@ -38,9 +38,8 @@ Notes on the rows:
 
 - AC-7: CI runs one OS (`.github/workflows/ci.yml`, Linux, python 3.12 to 3.14); the owner is
   "reasonably certain math works the same in python  across systems" (D-88), and wider CI is IV-26.
-- AC-9 claims the outward class only: D-28 says the nearest class gives the value rounded to nearest
-  past the limit, but the README ("power") and the build give the open enclosure in both classes
-  (probed 2026-11-30); which one is meant is open.
+- AC-9 covers both classes since the owner's answer to ASK-1 (D-90, 2026-12-02, option (a)); D-28's
+  "rounded to nearest in the nearest class" is amended to match the README ("power") and the build.
 - Dropped from the draft, on Fable's review: linear-time parsing and constant-time attainment (regression
   pins, not the definition of correct; no time budget while IV-5 is open) and the fuzz profile's
   database (it pins the test harness, D-76, not the library).
