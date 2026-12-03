@@ -247,3 +247,4 @@
 {"at": "2026-12-03T12:11:07+08:00", "session": "2026-12-03f", "actor": "claude-code/claude-opus-5-5", "op": "comment", "id": "IV-22", "path": "tasks/IV-22-pown-huge-an-exact-power-limit-lowered-at-run.md", "fields": ["updated", "body"], "mechanical": false}
 {"at": "2026-12-03T12:11:07+08:00", "session": "2026-12-03f", "actor": "claude-code/claude-opus-5-5", "op": "comment", "id": "IV-8", "path": "tasks/IV-8-release-2-0-0.md", "fields": ["updated", "body"], "mechanical": false}
 {"at": "2026-12-03T12:11:10+08:00", "session": "2026-12-03f", "actor": "claude-code/claude-opus-5-5", "op": "session.close", "id": "2026-12-03f", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
+{"at": "2026-12-03T12:57:57+08:00", "session": "2026-12-03g", "actor": "claude-code/claude-sonnet-5-5", "op": "session.start", "id": "2026-12-03g", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
