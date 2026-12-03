@@ -80,6 +80,10 @@ the commits since the last full check), ask the owner whether to run it (2547 s 
 * commit by path through `context-engine commit <paths> -m ...` (never `git add -A`, never `git stash`); an
   agent commit ends in one trailer paragraph: `Session: <key>` and `Co-Authored-By:`, no blank line between.
 
+**Feedback on `context-engine` goes in [`docs/context-engine-feedback.md`](docs/context-engine-feedback.md).** A session
+that hits friction, a bug, a doc gap or an idea about the engine, its kit or the framework appends an entry there, in
+the format its header gives; owner words go in verbatim, with their date. The engine repo picks entries up later.
+
 ## how to run each test
 
 the repo skill `testing` (`.claude/skills/testing/SKILL.md`): the gate, the fuzz profile, prepush,

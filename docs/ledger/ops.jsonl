@@ -250,3 +250,4 @@
 {"at": "2026-12-03T12:57:57+08:00", "session": "2026-12-03g", "actor": "claude-code/claude-sonnet-5-5", "op": "session.start", "id": "2026-12-03g", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
 {"at": "2026-12-03T12:59:19+08:00", "session": "2026-12-03g", "actor": "claude-code/claude-sonnet-5-5", "op": "session.close", "id": "2026-12-03g", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
 {"at": "2026-12-03T12:59:19+08:00", "session": "2026-12-03g", "actor": "claude-code/claude-sonnet-5-5", "op": "banner.set", "id": "2026-12-03g", "path": "HANDOFF.md", "fields": ["banner"], "mechanical": false}
+{"at": "2026-12-03T22:01:12+08:00", "session": "2026-12-03h", "actor": "claude-code/claude-sonnet-5-5", "op": "session.start", "id": "2026-12-03h", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
