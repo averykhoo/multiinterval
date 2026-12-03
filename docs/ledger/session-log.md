@@ -4,10 +4,21 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-03a · kind: open
+## 2026-12-03a · kind: close
 
-- **opened:** 2026-12-03T08:20:02+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-12-02b
+- **rows:** IV-3 (comment: repo renamed)
+- **receipts:**
+  - guards: not run (records only); lint: clean
+  - read: orient; IV-3; IV-8
+  - asked: none raised this session
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-01a
+- **summary** (the owner digest):
+  - GitHub repo renamed averykhoo/intervals to averykhoo/multiinterval on the owner's word (D-91);
+    origin updated; the old URL redirects.
+- **Still owed:**
+  - push: the session's records, needs the owner's go
 - **start head:** db9be43f07d1eae532c16185d375105c4808fa65
 
 ---
