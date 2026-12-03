@@ -1,0 +1,14 @@
+---
+type: Decision
+id: D-92
+title: A test release before 2.0.0; everything ready first
+actor: owner
+decided: 2026-12-03
+session: 2026-12-03c
+decision_status: ACCEPTED
+body_sha: sha256:e44f3bd13eaf18444834abe0d0008e2349cecfad4e72eb23328d1ba87071e803
+---
+
+Owner, 2026-12-03, verbatim, after registering the PyPI pending publisher (project multiinterval, owner averykhoo, repo multiinterval, workflow publish.yml, environment pypi; see IV-3):
+
+"Done registering, let's not release it as 2.0.0 out of the gate, maybe do a test release at 0.0.1 or something. Let's get everything ready before we release. I'm okay to jump straight to 2.0 if that makes more sense since the repo did have a prev version and it was used (by me)"
