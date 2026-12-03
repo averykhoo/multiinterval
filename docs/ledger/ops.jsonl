@@ -221,3 +221,4 @@
 {"at": "2026-12-03T11:49:21+08:00", "session": "2026-12-03d", "actor": "claude-code/claude-opus-5-5", "op": "session.close", "id": "2026-12-03d", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
 {"at": "2026-12-03T11:54:44+08:00", "session": "2026-12-03e", "actor": "claude-code/claude-opus-5-5", "op": "session.start", "id": "2026-12-03e", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}
 {"at": "2026-12-03T12:03:37+08:00", "session": "2026-12-03e", "actor": "claude-code/claude-opus-5-5", "op": "comment", "id": "IV-8", "path": "tasks/IV-8-release-2-0-0.md", "fields": ["updated", "body"], "mechanical": false}
+{"at": "2026-12-03T12:03:47+08:00", "session": "2026-12-03e", "actor": "claude-code/claude-opus-5-5", "op": "session.close", "id": "2026-12-03e", "path": "docs/ledger/session-log.md", "fields": ["kind"], "mechanical": false}

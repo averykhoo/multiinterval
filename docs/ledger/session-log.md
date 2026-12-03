@@ -4,10 +4,24 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-03e · kind: open
+## 2026-12-03e · kind: close
 
-- **opened:** 2026-12-03T11:54:44+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-12-03d
+- **rows:** IV-8 (comment: fable 2.0 surface review)
+- **receipts:**
+  - guards: not run
+  - read: orient; fable report
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03c
+- **summary** (the owner digest):
+  - Fable reviewed the 2.0 public surface (references/v2-surface-review-2026-12-03.md): hide
+    nothing, declare the public set, mark the solver stack provisional, a few small code fixes;
+    awaiting the owner's go.
+- **Still owed:**
+  - owner's go on the 2.0 must-do list (IV-8 log)
+  - IV-28 before 2.0.0
+  - push of the local record commits
+  - ASK-26 in context-engine
 - **start head:** 2185a95a541bdf786f0ab4a6eb3fada674a61c55
 
 ---
