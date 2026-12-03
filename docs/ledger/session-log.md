@@ -4,10 +4,30 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-03c · kind: open
+## 2026-12-03c · kind: close
 
-- **opened:** 2026-12-03T08:28:45+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-12-03b
+- **rows:** IV-8 (NOW; 2.0.0rc1 published, comment: CI, trial evidence); D-92 (amended: rc go); D-93
+  (new: installed trial)
+- **receipts:**
+  - guards: fuzz-x10 27798 passed + 7223 passed, gate:gmpy2 35021 passed on s:1af36f10f380; lint:
+    clean
+  - read: orient, IV-8, D-92, publish.yml, tools/gate.py classify
+  - asked: none raised
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+  - pushed: db9be43: earlier docs and records push (charter, ASK-1 answer) on the owner's go;
+    docs-only, prepush skipped the fuzz as CLAUDE.md allows
+- **summary** (the owner digest):
+  - 2.0.0rc1 is on PyPI (tag v2.0.0rc1 at bcd9ded); CI ci, fuzz, publish and the tag's ci all green.
+  - D-93 installed trial: install from the index, wheel, sdist and metadata clean; suite 34912
+    passed, 1 failed (a source-tree test the trial must skip).
+  - MANIFEST.in now prunes the partial tests/ from the sdist; tools/installed_trial.sh and CLAUDE.md
+    § publish carry D-93.
+- **Still owed:**
+  - before 2.0.0: skip tests/test_coremath.py::test_the_scalar_closure_is_read_from_the_source in
+    tools/installed_trial.sh
+  - ASK-26 in context-engine
 - **start head:** 08ed32df6c6fc67e4a762bb0ba9d66da494bee09
 
 ---
