@@ -4,6 +4,26 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-03f · kind: close
+
+- **follows:** 2026-12-03e
+- **rows:** IV-29..IV-36 (new, deps of IV-8); IV-37, IV-38 (new, LATER); IV-8, IV-22 (comments)
+- **receipts:**
+  - guards: not run
+  - read: orient; references/v2-surface-review-2026-12-03.md
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03c
+- **summary** (the owner digest):
+  - Filed the review's 2.0 items as IV-29..IV-36 under IV-8 and the post-2.0 ones as IV-37
+    (py.typed) and IV-38 (naming, 3.0); none started.
+- **Still owed:**
+  - IV-32: owner's call on the reductions' return type
+  - push of the local record commits
+  - ASK-26 in context-engine
+- **start head:** c2fe64b6e229783507a9ab5af66e85066e63106f
+
+---
+
 ## 2026-12-03e · kind: close
 
 - **follows:** 2026-12-03d
