@@ -9,7 +9,7 @@ deps: [IV-1, IV-2, IV-3]
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-11-02a
-updated: 2026-11-02a
+updated: 2026-12-03c
 aliases: [H1]
 ---
 
@@ -20,3 +20,7 @@ What: release 2.0.0 (`pyproject.toml` is `2.0.0.dev0`, no tag). before it: rows 
 Status / blocker: waiting on those rows (owner, 2026-09-26: release "when everything is fully done")
 
 Spec: `docs/decisions.md` D5, D17, D36, H1 in "owner answers to the open questions" (2026-09-26)
+
+## Log
+
+- 2026-12-03c (claude-code/claude-opus-5-5): Owner 2026-12-03 (D-92): a test release first, not 2.0.0 out of the gate; everything ready before any release. Version of the test release: the coordinator recommends 2.0.0rc1 (pip skips pre-releases by default; claims the name; leads to 2.0.0); awaiting the owner's pick.

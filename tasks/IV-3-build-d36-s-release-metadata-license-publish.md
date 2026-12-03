@@ -9,7 +9,7 @@ deps: []
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-11-02a
-updated: 2026-12-03b
+updated: 2026-12-03c
 aliases: [release-meta]
 ---
 
@@ -25,3 +25,4 @@ Spec: `docs/decisions.md` D36
 
 - 2026-12-03a (claude-code/claude-opus-5-5): The repo is averykhoo/multiinterval since 2026-12-03 (D-91): project URLs and the PyPI pending publisher use that name.
 - 2026-12-03b (claude-code/claude-opus-5-5): PyPI pending publisher, given to the owner 2026-12-03 to register: project multiinterval, owner averykhoo, repo multiinterval, workflow publish.yml (.github/workflows/publish.yml), environment pypi. Build the workflow with exactly these names, its publish job in the GitHub environment pypi with id-token: write. The owner kept the name multiinterval after weighing multi-interval (2026-12-03, in chat: "Nvm we'll use multiinterval"); D-85 stands.
+- 2026-12-03c (claude-code/claude-opus-5-5): The owner registered the PyPI pending publisher, 2026-12-03 (D-92).
