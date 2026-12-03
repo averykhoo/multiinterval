@@ -1,0 +1,13 @@
+# Residual-risk register
+
+LIVING. Residual risks (FRAMEWORK P17, §7.4): each is a risk that was not reasonably practicable to
+eliminate, with whom it affects, why it stays, the control that holds it and where it came from.
+`task close` appends the residuals of a task's `## Design review`; edit an entry only when the
+code changes. Ids are `RISK-n`, never reused.
+
+## RISK-1: version is 2.0.0.dev0, must be bumped to the chosen rc before tagging or the tag check refuses
+
+- **affects:** owner at tag time
+- **why not eliminated:** release version is the owner's pick
+- **control:** individual: publish.yml tag-vs-version check
+- **from:** IV-3, session 2026-12-03c
