@@ -121,6 +121,13 @@ class MultiInterval:
         """wrap a normalized cut tuple; raises ValueError if it is not one"""
         cuts = tuple(cuts)
         if not kernel.is_valid(cuts):
+            # D35: say why for the one refusal that is not obvious, a point of an exact and a float cut
+            if (isinstance(cuts, tuple) and len(cuts) % 2 == 0 and all(isinstance(cut, kernel.Cut) for cut in cuts)
+                    and all(a < b for a, b in zip(cuts, cuts[1:]))):
+                for lo, hi in kernel.pairs(cuts):
+                    if lo.value == hi.value and (type(lo.value) is float) != (type(hi.value) is float):  # is_valid's test
+                        raise ValueError(f'a point is one value: its ends are {lo.value!r} and {hi.value!r}; '
+                                         f'write [{lo.value!r}] or [{hi.value!r}] (in {cuts!r})')
             raise ValueError(f'not a normalized cut tuple: {cuts!r}')
         return cls._wrap(cuts)
 

@@ -100,6 +100,31 @@ def test_from_cuts_validates():
         MultiInterval.from_cuts((1, 2))
 
 
+@pytest.mark.parametrize('cls', [MultiInterval, OutwardMultiInterval])
+@pytest.mark.parametrize('lo, hi, ends', [(2.0, 2, '2.0 and 2'), (2, 2.0, '2 and 2.0')])
+def test_from_cuts_says_why_a_mixed_point_is_refused(cls, lo, hi, ends):
+    # D35: a point of an exact and a float cut of one number: the message says why, in both orders
+    with pytest.raises(ValueError, match=f'a point is one value: its ends are {ends}; write'):
+        cls.from_cuts((kernel.below(lo), kernel.above(hi)))
+
+
+@pytest.mark.parametrize('cls', [MultiInterval, OutwardMultiInterval])
+@pytest.mark.parametrize('lo, hi, ends', [(2.0, 2, '2.0 and 2'), (2, 2.0, '2 and 2.0')])
+def test_from_cuts_names_the_mixed_pair_not_an_earlier_valid_point(cls, lo, hi, ends):
+    # a valid point before the mixed one, and after it: the message names the mixed pair's ends
+    for cuts in ((kernel.below(1), kernel.above(1), kernel.below(lo), kernel.above(hi)),
+                 (kernel.below(lo), kernel.above(hi), kernel.below(3), kernel.above(3))):
+        with pytest.raises(ValueError, match=f'a point is one value: its ends are {ends}; write'):
+            cls.from_cuts(cuts)
+
+
+def test_other_from_cuts_refusals_do_not_say_a_point():
+    for bad in (REALS.cuts[::-1], (1, 2), (kernel.below(1),)):
+        with pytest.raises(ValueError, match='not a normalized cut tuple') as info:
+            MultiInterval.from_cuts(bad)
+        assert 'a point is one value' not in str(info.value)
+
+
 @given(multi_intervals)
 def test_repr_round_trips(a):
     assert eval(repr(a), {'MultiInterval': MultiInterval}) == a
