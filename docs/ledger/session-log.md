@@ -4,6 +4,26 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-03b · kind: close
+
+- **follows:** 2026-12-03a
+- **rows:** IV-3 (comment: publisher values)
+- **receipts:**
+  - guards: not run (records only); lint: clean
+  - read: IV-3; D-36; docs/runbooks/release.md
+  - asked: none raised this session
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-01a
+- **summary** (the owner digest):
+  - Fixed the publish workflow's names for the PyPI pending publisher (publish.yml, environment
+    pypi) on IV-3; the name stays multiinterval (D-85).
+- **Still owed:**
+  - the owner registers the PyPI pending publisher
+  - push: local records, needs the owner's go
+- **start head:** 862b40d1f1d8e45907e6bca4ef15c542e8994d91
+
+---
+
 ## 2026-12-03a · kind: close
 
 - **follows:** 2026-12-02b
