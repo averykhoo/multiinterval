@@ -409,7 +409,7 @@ Allen relations and matrices, `TruthSet` comparisons.
 
 ## status
 
-`2.0.0.dev0`, on the `master` branch. the time layer is back on the v2 class (M8, 2026-10-04).
+`2.0.0rc1`, the release candidate for 2.0.0, on the `master` branch. the time layer is back on the v2 class (M8, 2026-10-04).
 
 ## tests
 

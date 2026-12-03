@@ -1,1 +1,4 @@
 include CHANGELOG.md
+# setuptools adds tests/test*.py to the sdist on its own, without conftest.py, the strategies or the vectors, so
+# they could not run from it; the suite stays in the repo (D-93 trial: no file the package does not need)
+prune tests

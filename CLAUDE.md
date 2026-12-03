@@ -47,6 +47,16 @@ nobody reads CI email. a push is only done by a session that stays to see its ru
 4. **at session start**, if the last push's runs were not seen to finish: `tools/ci_watch.sh`
    (origin/master's commit).
 
+## publish: an installed trial and a contents check (owner, 2026-12-03, D-93)
+
+every publish (a `v*` tag, `.github/workflows/publish.yml`), once the version is live on PyPI: a scratch conda env
+(python at the declared floor) with `multiinterval[test]==<version>` installed from the index, then the whole suite
+against the INSTALLED package with `tools/installed_trial.sh <env-python> <repo>` (it refuses to run on the source
+tree), then a look through the installed files and both artifacts for anything the package does not need (tasks,
+docs, the record engine, notes); then remove the env and confirm it is gone. `docs/runbooks/release.md` holds the
+rest of the release steps. before tagging, build the sdist and wheel from a clean copy of the tracked files and list
+them: a published version can never be replaced.
+
 ## CORE-MATH worst cases: a manual check, local only (owner, 2026-10-02)
 
 the gate runs a vendored sample of CORE-MATH's hard-to-round inputs (`tests/test_coremath.py`, rows in
