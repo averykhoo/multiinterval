@@ -4,6 +4,26 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-03d · kind: close
+
+- **follows:** 2026-12-03c
+- **rows:** IV-28 (new, NEXT: installed-trial skip); IV-8 (deps: + IV-28)
+- **receipts:**
+  - guards: not run
+  - read: orient; task list
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03c
+- **summary** (the owner digest):
+  - Filed IV-28 at NEXT: deselect the source-tree coremath test in tools/installed_trial.sh; IV-8
+    (2.0.0) now waits on it.
+- **Still owed:**
+  - IV-28 before 2.0.0
+  - push of 1a7145b and this close (records only)
+  - ASK-26 in context-engine
+- **start head:** 1a7145b996ac419762fe835891d87957557d8643
+
+---
+
 ## 2026-12-03c · kind: close
 
 - **follows:** 2026-12-03b

@@ -5,11 +5,11 @@ title: Release 2.0.0
 brief: 'Waits on x2-cosh-zero, from-cuts-reason, release-meta; owner 2026-09-26: release when everything is fully done'
 pri: NOW
 state: open
-deps: [IV-1, IV-2, IV-3]
+deps: [IV-1, IV-2, IV-3, IV-28]
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-12-03c
-updated: 2026-12-03c
+updated: 2026-12-03d
 aliases: [H1]
 ---
 
