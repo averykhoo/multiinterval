@@ -1,0 +1,62 @@
+# a tag push `v*` builds the sdist and wheel and uploads them to PyPI by trusted publishing (OIDC, no stored token;
+# D-36). the pending publisher on pypi.org: project multiinterval, owner averykhoo, repo multiinterval, workflow
+# publish.yml, environment pypi. the build fails unless the tag names the version pyproject.toml builds.
+name: publish
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install build packaging
+      - run: python -m build
+      - name: the tag names the built version
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          python - <<'PY'
+          import glob, os, sys
+          from packaging.version import Version
+          tag = os.environ["TAG"]
+          if not tag.startswith("v"):
+              sys.exit(f"tag {tag!r} does not start with v")
+          wheels = glob.glob("dist/*.whl")
+          if len(wheels) != 1:
+              sys.exit(f"expected one wheel, found {wheels}")
+          built = Version(wheels[0].split("-")[1])
+          wanted = Version(tag[1:])
+          print(f"tag {tag} -> {wanted}; built {built}")
+          if str(wanted) != str(built):
+              sys.exit(f"tag {tag} is {wanted}, the build is {built}")
+          PY
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: pypi
+    permissions:
+      id-token: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: dist
+          path: dist/
+      - uses: pypa/gh-action-pypi-publish@v1.14.3
