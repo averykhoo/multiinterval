@@ -101,5 +101,7 @@ clipped by `intersection` and so asked asin of `[0.9999999999999999, 1.0]` for t
 `restrict` now, as the library, and the case is pinned (`test_ends_are_sharp_where_the_fuzz_looked`, with acos's
 mirror; both red under the old oracle).
 
-**left**: `x ** 2` and cosh at an operand end `0.0` are still `[0.0, ...]`, `[1.0, ...]` where `abs(x) ** 2` and
-`cosh(abs(x))` are `[0, ...]`, `[1, ...]` (Q27); `reverse.py` not moved to `restrict`.
+**done (IV-1)**: even positive powers and cosh give exact `0` / `1` at a closed operand end `0` (Q27); open ends, odd and
+negative powers, `x * x` and `pow_(x, MultiInterval(2))` stay float.
+
+**left**: `reverse.py` not moved to `restrict`.

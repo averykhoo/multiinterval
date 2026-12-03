@@ -161,7 +161,7 @@ def test_reproductions_finish():
     (O(1.0), -(2 ** 1000), O.parse('[1.0]')),
     (O(-1.0), 1e300, O.parse('[1.0]')),
     (O(-1.0), 2 ** 1000 + 1, O.parse('[-1.0]')),
-    (O(0.0), 10 ** 400, O.parse('[0.0]')),
+    (O(0.0), 10 ** 400, O.parse('[0]')),  # an even power at the operand's 0.0: the exact 0 (D35 (c))
     # with width, where a flag is not forced: a power of two in range stays closed at any n
     (O(0.5, 1.0), 1074, O.parse('[5e-324, 1.0]')),
     (O(0.5, 1.0), 1075, O.parse('(0.0, 1.0]')),
@@ -339,6 +339,8 @@ def test_identity_with_the_exact_construction(a, exponents):
             warnings.simplefilter('ignore')
             got = ops.power(a, n, True)
             want = apply_unary(ops.outward(ops._exact_power_descriptor(n)), a)
+            if n > 0 and n % 2 == 0 and kernel.contains_point(a, 0):
+                want = ops._exact_minimum(want)  # D35 (c), the one step `ops.power` adds to the descriptor
         assert _typed(got) == _typed(want), (a, n)
 
 
@@ -548,9 +550,9 @@ def test_nearest_against_the_exact_power(x, n):
     (M(1.0000000000000002), 2 ** 53 + 1, '[7.38905609893065]'),  # was 7.389056098930649, at 2 ** 53
     (M(-1.0000000000000002), 2 ** 53 + 1, '[-7.38905609893065]'),  # was positive
     (M(-1.0000000000000002), 2 ** 53, '[7.389056098930649]'),  # correctly rounded (MPFR), as python's here
-    (M(0.0), 10 ** 400, '[0.0]'),
+    (M(0.0), 10 ** 400, '[0]'),  # D35 (c): an even power at an operand 0.0 is the exact 0
     (M(-0.0), 10 ** 400 + 1, '[0.0]'),
-    (M(0.0, 0.5), 10 ** 400, '[0.0]'),  # a wrong set, [0.0, inf], with the zero sent to python
+    (M(0.0, 0.5), 10 ** 400, '[0]'),  # a wrong set, [0.0, inf], with the zero sent to python
     (M(-2.0, 0.0), -(10 ** 400 + 1), '[-inf, 0.0]'),  # the pole at the closed 0
     # an exact int corner stays the exact descriptor's (an int, not rounded_pow's float: the review's SAB-2)
     (M(1), 10 ** 400, '[1]'),

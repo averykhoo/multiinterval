@@ -45,6 +45,7 @@ from multiinterval.kernel import normalize
 from multiinterval.kernel import piece
 from multiinterval.kernel import pieces
 from multiinterval.kernel import union
+from multiinterval.ops import absolute
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
@@ -266,6 +267,54 @@ def test_an_attained_extremum_is_exact(name, a, nearest, outward):
     """
     assert f(name, a) == nearest
     assert f(name, a, outward=True) == outward
+
+
+@pytest.mark.parametrize('name, a, nearest, outward', [
+    # D35 (c): an operand end at 0.0 is the function's minimum, reached: the exact 1, as cosh(abs(x))
+    ('cosh', '[0.0, 1.0]', '[1, 1.5430806348152437]', '[1, 1.543080634815244)'),
+    ('cosh', '[-1.0, 0.0]', '[1, 1.5430806348152437]', '[1, 1.543080634815244)'),
+    ('cosh', '[0.0]', '[1]', '[1]'),
+    ('cosh', '{ [-2.0, -1.0] , [0.0, 0.5] }', '{ [1, 1.1276259652063807] , [1.5430806348152437, 3.7621956910836314] }',
+     '{ [1, 1.127625965206381) , (1.5430806348152437, 3.762195691083632) }'),
+    # an open end at 0.0 is not reached: the float 1.0, open
+    ('cosh', '(0.0, 1.0]', '(1.0, 1.5430806348152437]', '(1.0, 1.543080634815244)'),
+    ('cosh', '[-1.0, 0.0)', '(1.0, 1.5430806348152437]', '(1.0, 1.543080634815244)'),
+    # no end at 0: the float value
+    ('cosh', '[1.0, 2.0]', '[1.5430806348152437, 3.7621956910836314]', '(1.5430806348152437, 3.762195691083632)'),
+])
+def test_cosh_at_an_operand_end_zero_is_exactly_one(name, a, nearest, outward):
+    assert f(name, a) == nearest
+    assert f(name, a, outward=True) == outward
+    # as cosh(abs(x)), which reaches the same 0 through abs's exact 0
+    assert f(name, a) == show(apply(name, parse(format_cuts(absolute(parse(a))))))
+
+
+@pytest.mark.parametrize('cls', [MultiInterval, OutwardMultiInterval])
+@pytest.mark.parametrize('text, n, expected', [
+    ('[0.0, 1.0]', 2, '[0, 1.0]'),
+    ('[-1.0, 0.0]', 2, '[0, 1.0]'),
+    ('[0.0]', 2, '[0]'),
+    ('[0.0, 1.0]', 4, '[0, 1.0]'),
+    ('[-2.0, 0.5]', 2, '[0, 4.0]'),
+    ('{ [-2.0, -1.0] , [0.0, 0.5] }', 2, '{ [0, 0.25] , [1.0, 4.0] }'),
+    # an open end at 0.0 is not reached
+    ('(0.0, 1.0]', 2, '(0.0, 1.0]'),
+    # odd powers and the pole have no minimum there: the operand's float stays
+    ('[0.0, 1.0]', 3, '[0.0, 1.0]'),
+    ('[0.0, 1.0]', -2, '[1.0, inf]'),
+])
+def test_an_even_power_at_an_operand_end_zero_is_exactly_zero(cls, text, n, expected):
+    """D35 (c): `M(0.0, 1.0) ** 2` is `[0, 1.0]`, as `abs(M(0.0, 1.0)) ** 2` is"""
+    x = cls.parse(text)
+    assert format_cuts((x ** n)._cuts) == expected
+    if n > 0 and n % 2 == 0:  # as abs(x) ** n, which reaches the 0 through abs's exact 0
+        assert format_cuts((abs(x) ** n)._cuts) == expected
+
+
+def test_an_underflow_to_zero_is_no_operand_zero():
+    """D35 (c) is for an operand that holds 0: `1e-200 ** 2` underflows to the float 0.0, which stays a float"""
+    assert format_cuts((MultiInterval.parse('[1e-200, 1.0]') ** 2)._cuts) == '[0.0, 1.0]'
+    assert format_cuts((OutwardMultiInterval.parse('[1e-200, 1.0]') ** 2)._cuts) == '(0.0, 1.0]'
 
 
 @pytest.mark.parametrize('name, a, nearest, outward', [

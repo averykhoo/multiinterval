@@ -549,7 +549,19 @@ def power(a: Cuts, n: int, outward: bool = False) -> Cuts:
         warn(PowerLimitWarning, f'{_power_name(n)}: the power of an exact operand is longer than '
                                 f'{elementary.EXACT_RESULT_LIMIT} bits, so its tightest float enclosure '
                                 f'was returned')
-    return apply_unary(_power_descriptor(n, outward), a)
+    result = apply_unary(_power_descriptor(n, outward), a)
+    if n > 0 and n % 2 == 0 and kernel.contains_point(a, 0):
+        result = _exact_minimum(result)  # D35 (c): the 0 the operand reaches is the function's, an exact 0
+    return result
+
+
+def _exact_minimum(result: Cuts) -> Cuts:
+    """
+    the result of an even power of an operand that holds 0: its lowest piece starts at 0, closed, and that
+    0 is the function's minimum, reached, so the exact 0 (D35 (c)), not the 0.0 of a float operand's end
+    (`M(0.0, 1.0) ** 2` is `[0, 1.0]`, as `abs(M(0.0, 1.0)) ** 2` is). a point `[0.0]` is the exact point
+    """
+    return tuple(Cut(0, cut.side) if i < 2 and cut.value == 0 else cut for i, cut in enumerate(result))
 
 
 # CANCELLATION (ieee 1788's cancelMinus and cancelPlus, D13)

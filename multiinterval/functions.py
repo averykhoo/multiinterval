@@ -230,6 +230,8 @@ class _Function:
         float, to nearest or (outward) in the `want` direction. an end that a directed rounding moved is
         open, since nothing attains it
         """
+        if self.name == 'cosh' and closed and x == 0:  # the minimum, reached: the exact 1, from a float 0.0 too (D35 (c))
+            return 1, True
         as_float = is_float(x) if self.float_operands is None else self.float_operands and not is_infinite(x)
         direction = (want if self.outward else NEAREST) if as_float else want
         exact_x = Fraction(x) if as_float else x

@@ -24,3 +24,4 @@ Spec: `docs/decisions.md` D5, D17, D36, H1 in "owner answers to the open questio
 ## Log
 
 - 2026-12-03c (claude-code/claude-opus-5-5): Owner 2026-12-03 (D-92): a test release first, not 2.0.0 out of the gate; everything ready before any release. Version of the test release: the coordinator recommends 2.0.0rc1 (pip skips pre-releases by default; claims the name; leads to 2.0.0); awaiting the owner's pick.
+- 2026-12-03c (claude-code/claude-opus-5-5): Owner 2026-12-03 picked 2.0.0rc1 for the test release (D-92 amendment): tag v2.0.0rc1 once IV-1..3 are done, verified and pushed; then 2.0.0.

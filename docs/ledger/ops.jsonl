@@ -203,3 +203,4 @@
 {"at": "2026-12-03T08:28:46+08:00", "session": "2026-12-03c", "actor": "claude-code/claude-opus-5-5", "op": "comment", "id": "IV-3", "path": "tasks/IV-3-build-d36-s-release-metadata-license-publish.md", "fields": ["updated", "body"], "mechanical": false}
 {"at": "2026-12-03T08:28:46+08:00", "session": "2026-12-03c", "actor": "claude-code/claude-opus-5-5", "op": "comment", "id": "IV-8", "path": "tasks/IV-8-release-2-0-0.md", "fields": ["updated", "body"], "mechanical": false}
 {"at": "2026-12-03T08:37:34+08:00", "session": "2026-12-03c", "actor": "claude-code/claude-opus-5-5", "op": "amend", "id": "D-92", "path": "docs/decisions/D-92-a-test-release-before-2-0-0-everything-ready.md", "fields": [], "mechanical": false}
+{"at": "2026-12-03T08:37:35+08:00", "session": "2026-12-03c", "actor": "claude-code/claude-opus-5-5", "op": "comment", "id": "IV-8", "path": "tasks/IV-8-release-2-0-0.md", "fields": ["updated", "body"], "mechanical": false}
