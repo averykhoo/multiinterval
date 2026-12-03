@@ -4,9 +4,22 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-03g · kind: open
+## 2026-12-03g · kind: close
 
-- **opened:** 2026-12-03T12:57:57+08:00 by claude-code/claude-sonnet-5-5
+- **rows:** CE-272 migration: no board rows
+- **receipts:**
+  - guards: not run: records and prose only, tools/gate.py status --require commit exit 0; lint
+    clean
+  - read: CLAUDE.md, HANDOFF.md, orient, kit README step 4.1
+  - asked: none raised in chat
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - Re-pinned the engine from 39edf65 to 8e253bb (OKF v0.3): superseded_by is a path, manual-mode.md
+    copied, index.md in the three bundles; migrate found nothing.
+- **Still owed:**
+  - push of the local record commits
+  - ASK-26 in context-engine
 - **start head:** 6851106dd811239c1c5f231791c712b3cf14729f
 
 ---
