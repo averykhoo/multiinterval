@@ -4,6 +4,27 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-06b · kind: close
+
+- **continues:** 2026-12-06a
+- **rows:** none
+- **receipts:**
+  - guards: gate not run: no code changed this session; tools/gate.py status --require commit exit 0
+    at 2026-12-06a (gate:itf passed=27798, fuzz-x10:rest passed=7223 on this code)
+  - read: task list
+  - asked: none (no open questions)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+- **summary** (the owner digest):
+  - Owner asked: clean up the paper, list the board. .scratch/papers/ (paper.pdf, assessment.md of
+    arXiv 2609.37693; verdict already in 2026-12-06a's entry) sent to the Recycle Bin. Board listed
+    in chat: NOW IV-8; NEXT IV-5, IV-28; 30 LATER. No code changed.
+- **Still owed:**
+  - nothing
+- **start head:** 43dc30c8810de1a06b8f470ff783026a706a0414
+
+---
+
 ## 2026-12-06a · kind: close
 
 - **rows:** none
