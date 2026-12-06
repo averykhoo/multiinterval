@@ -1,0 +1,23 @@
+---
+type: Decision
+id: D-94
+title: Start the 2.0 surface work; fable rules IV-32 and the classifier; no publish yet
+actor: owner
+refs: [IV-8, IV-28, IV-29, IV-30, IV-31, IV-32, IV-33, IV-34, IV-35, IV-36]
+decided: 2026-12-06
+session: 2026-12-06d
+decision_status: ACCEPTED
+body_sha: sha256:71b39bc9a7a06ca4ce504df9487b9fa0c29f6a6b16fdb42de2fffd5bf770e4bf
+---
+
+Owner, 2026-12-06, verbatim, answering the four items the coordinator listed as needing the owner for 2.0
+(1: the go to start IV-29..IV-36, held since 2026-12-03 "don't start just yet"; 2: IV-32, the reductions'
+return type; 3: IV-8's Beta -> Stable classifier; 4: push and the v2.0.0 tag):
+
+> 1 okay go
+> 2 check w fable
+> 3 also check with fable
+> 4 we'll publish when we're ready
+
+So: IV-28..IV-36 start now; IV-32's return type and IV-8's classifier are ruled by a fable agent (recorded
+`actor: owner asked`, `ruled_by` that agent); no push and no tag until the owner says so.
