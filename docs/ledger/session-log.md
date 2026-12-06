@@ -4,6 +4,30 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-06a · kind: close
+
+- **rows:** none
+- **receipts:**
+  - guards: gate not run: no code changed this session; tools/gate.py status --require commit exit 0
+    (gate:itf passed=27798, fuzz-x10:rest passed=7223 on this code); lint: clean
+  - read: CLAUDE.md, orient, docs/runbooks/procedures.md § Clean close,
+    .scratch/papers/2609.37693/assessment.md
+  - asked: none (no open questions)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+- **summary** (the owner digest):
+  - Owner question: is arXiv 2609.37693 (Mazumder, Calotoiu, Hoefler, 'FP64 Is All You Want, INT8 Is
+    All You Need, FP4/6/8 Is All You Have': Ozaki-II FP64 GEMM emulation on INT8/FP8/FP4 tensor
+    cores via residues + CRT) useful here? Verdict (reader agent): no. RNS/CRT and limb splitting
+    would be slower than CPython ints/GMP for elementary.py::_ziv's fixed-point work, and IV-5 is a
+    precision-schedule problem, not slow multiplication. Paper and assessment in
+    .scratch/papers/2609.37693/ (untracked). No code changed.
+- **Still owed:**
+  - nothing
+- **start head:** ba437335f32ee0982252eb3fafed8af6c4083ff0
+
+---
+
 ## 2026-12-03h · kind: close
 
 - **rows:** none
