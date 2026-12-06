@@ -41,3 +41,7 @@ So: IV-28..IV-36 start now; IV-32's return type and IV-8's classifier are ruled 
   > Check the CPU yourself, maybe on a 10 min cycle, I'll be asleep
   >
   > Meanwhile build stuff and you can run basic tests, just wait before you run intensive stuff like fuzz
+
+- **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-07, verbatim, while the 15 built and verified items waited uncommitted for the CPU:
+
+  > Stop creating new tasks, are we alr done with the tasks started? Just waiting for a goot time to run tests and push?
