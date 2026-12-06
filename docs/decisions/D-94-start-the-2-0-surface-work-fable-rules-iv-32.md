@@ -35,3 +35,9 @@ So: IV-28..IV-36 start now; IV-32's return type and IV-8's classifier are ruled 
 - **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-06, verbatim, while the relaunched 2.0 surface workflow (planner on opus) was running:
 
   > Minimize your CPU usage too, until the adhoc repo is done
+
+- **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-06, verbatim, after the 2.0 surface work was built and verified, uncommitted, waiting on the CPU limit:
+
+  > Check the CPU yourself, maybe on a 10 min cycle, I'll be asleep
+  >
+  > Meanwhile build stuff and you can run basic tests, just wait before you run intensive stuff like fuzz
