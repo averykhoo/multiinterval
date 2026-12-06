@@ -45,3 +45,7 @@ So: IV-28..IV-36 start now; IV-32's return type and IV-8's classifier are ruled 
 - **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-07, verbatim, while the 15 built and verified items waited uncommitted for the CPU:
 
   > Stop creating new tasks, are we alr done with the tasks started? Just waiting for a goot time to run tests and push?
+
+- **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-07, verbatim, while adhoc still held the CPU and the 15 built and verified items waited uncommitted:
+
+  > stop the watcher process, i'll continue another day in another session, write a handoff if you need to
