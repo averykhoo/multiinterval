@@ -27,3 +27,7 @@ So: IV-28..IV-36 start now; IV-32's return type and IV-8's classifier are ruled 
 - **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-06, verbatim, mid-turn while the fable rulings were running:
 
   > Btw coordinate ultracode to minimize overall token usage, don't do the work yourself
+
+- **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-06, verbatim, after the coordinator launched the 2.0 surface workflow with sonnet for every step:
+
+  > Wait you can still use opus and should use it for verification (and I think planning) based on the context framework guide
