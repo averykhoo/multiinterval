@@ -4,12 +4,15 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-06d · kind: open
+## 2026-12-06d · kind: pause
 
-- **opened:** 2026-12-06T21:57:35+08:00 by claude-code/claude-opus-5-5
 - **continues:** 2026-12-06c
-- **start head:** d75982a978ea71313a4ec6dfc6bb76513db72b4b
 - **tasks:** IV-28, IV-29, IV-30, IV-31, IV-32, IV-33, IV-34, IV-35, IV-36, IV-39
+- **rows:** IV-28..IV-36, IV-39, IV-5, IV-4: built and opus-verified, uncommitted; IV-6, IV-9,
+  IV-22: close only; IV-8: D-95, D-96 ruled (fable, PROVISIONAL); PAU-1
+- **deferred:** full gate, provisional decisions, commit and task closes, prepush and push (owner's
+  go), CORE-MATH ask; see PAU-1 and docs/evidence/IV-8-surface-work-2026-12-07.md
+- **start head:** d75982a978ea71313a4ec6dfc6bb76513db72b4b
 
 ---
 
