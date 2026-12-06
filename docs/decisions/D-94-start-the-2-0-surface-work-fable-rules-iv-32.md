@@ -21,3 +21,9 @@ return type; 3: IV-8's Beta -> Stable classifier; 4: push and the v2.0.0 tag):
 
 So: IV-28..IV-36 start now; IV-32's return type and IV-8's classifier are ruled by a fable agent (recorded
 `actor: owner asked`, `ruled_by` that agent); no push and no tag until the owner says so.
+
+## Amendments
+
+- **2026-12-06d (claude-code/claude-opus-5-5):** Owner, 2026-12-06, verbatim, mid-turn while the fable rulings were running:
+
+  > Btw coordinate ultracode to minimize overall token usage, don't do the work yourself
