@@ -4,6 +4,28 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-06c · kind: close
+
+- **continues:** 2026-12-06b
+- **rows:** none
+- **receipts:**
+  - guards: gate not run: no code changed this session; tools/gate.py status --require commit exit 0
+    at 2026-12-06a (gate:itf passed=27798, fuzz-x10:rest passed=7223 on this code)
+  - read: task show IV-8, IV-28..IV-36
+  - asked: none (no open questions)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+- **summary** (the owner digest):
+  - Owner asked whether 2.0 or its deps need them. Read IV-8 and IV-28..IV-36: owner calls owed are
+    the go to start IV-29..IV-36 (owner 2026-12-03: 'don't start just yet'), IV-32's reductions
+    return type, IV-8's Beta->Stable classifier, and push/tag permission; the rest is agent work.
+    Answered in chat; no records changed.
+- **Still owed:**
+  - nothing
+- **start head:** f365fc9ce92a94138b179b51ae2f6d3ca60345fd
+
+---
+
 ## 2026-12-06b · kind: close
 
 - **continues:** 2026-12-06a
