@@ -88,8 +88,8 @@ def test_negative_zero_is_normalized():
     cut = Cut(-0.0, Side.BELOW)
     assert cut == Cut(0.0, Side.BELOW) == Cut(0, Side.BELOW)
     assert math.copysign(1, cut.value) == 1
-    assert repr(cut) == 'Cut(0.0, BELOW)'
-    assert repr(mirror(Cut(0.0, Side.BELOW))) == 'Cut(0.0, ABOVE)'
+    assert repr(cut) == 'Cut(0.0, Side.BELOW)'
+    assert repr(mirror(Cut(0.0, Side.BELOW))) == 'Cut(0.0, Side.ABOVE)'
 
 
 def test_integral_fraction_becomes_int():
@@ -124,3 +124,13 @@ def test_bad_values(value, error):
 def test_bad_side():
     with pytest.raises(ValueError):
         Cut(1, 0)
+
+
+def test_cut_repr_evaluates_back():
+    """IV-35: `repr(cut)` is an expression that gives the cut back, for every kind of value and both sides"""
+    import multiinterval
+    namespace = {**vars(multiinterval), 'Fraction': Fraction}
+    for value in (0, -3, 2 ** 70, 10 ** 4300, 0.5, -1.25, Fraction(1, 3), Fraction(-7, 2 ** 80)):
+        for side in Side:
+            cut = Cut(value, side)
+            assert eval(repr(cut), namespace) == cut and repr(cut).endswith(f'Side.{side.name})'), repr(cut)

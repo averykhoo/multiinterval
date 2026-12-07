@@ -658,6 +658,33 @@ def test_reductions(name, library, arity):
             f([1, 2], [3])
 
 
+def test_reductions_an_exact_zero_rounded_down_is_negative_zero():
+    """IV-39: 1788 12.12.12 rounds an exact zero down to -0; the library keeps one zero, the layer gives 1788's.
+    a result that is only rounded to zero from above stays +0 (the sign of the exact value)"""
+    cases = [('sum', [[1, -1]]), ('sum', [[]]), ('sum', [[0.0]]), ('sum', [[-0.0]]),
+             ('sumAbs', [[0.0, -0.0]]), ('sumAbs', [[]]), ('sumSquare', [[0.0]]), ('sumSquare', [[]]),
+             ('dot', [[1, 1], [1, -1]]), ('dot', [[], []])]
+    for name, args in cases:
+        f = ieee1788.NAMES[name]
+        assert math.copysign(1, f(*args, rounding='down')) == -1 and f(*args, rounding='down') == 0, (name, args)
+        for rounding in ('nearest', 'up'):
+            assert math.copysign(1, f(*args, rounding=rounding)) == 1, (name, args, rounding)
+    for name, args in [('dot', [[1e-300], [1e-300]]), ('sumSquare', [[1e-300]])]:
+        assert math.copysign(1, ieee1788.NAMES[name](*args, rounding='down')) == 1, (name, args)
+
+
+def test_sum_abs_and_sum_square_an_infinity_before_nan():
+    """IV-39: 1788 12.12.12: sumAbs and sumSquare of an operand list with an infinity are +inf, nan or not;
+    sum and dot keep NaN for inf + -inf, 0 * inf and a nan operand"""
+    for name in ('sumAbs', 'sumSquare'):
+        f = ieee1788.NAMES[name]
+        for operands in ([INF, math.nan], [math.nan, -INF], [1.0, math.nan, -INF, 2.0]):
+            for rounding in ('nearest', 'down', 'up'):
+                assert f(operands, rounding=rounding) == INF, (name, operands, rounding)
+        assert math.isnan(f([1.0, math.nan]))
+    assert math.isnan(ieee1788.sum_([INF, math.nan])) and math.isnan(ieee1788.dot([INF], [math.nan]))
+
+
 @pytest.mark.parametrize('name, kinds, library', BOOLEAN_TABLE, ids=[n for n, _, _ in BOOLEAN_TABLE])
 @settings(max_examples=40, deadline=None)
 @given(data=st.data())

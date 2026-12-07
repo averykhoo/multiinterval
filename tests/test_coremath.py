@@ -71,11 +71,11 @@ def test_the_sample_is_correctly_rounded(name, monkeypatch):
     deepest = {'p': 0}
     loop = elementary._ziv
 
-    def counted(enclose, direction):
+    def counted(enclose, direction, cap=None):
         def enclose_counted(p):
             deepest['p'] = max(deepest['p'], p)
             return enclose(p)
-        return loop(enclose_counted, direction)
+        return loop(enclose_counted, direction, cap)
     monkeypatch.setattr(elementary, '_ziv', counted)
     wrong, deep = [], 0
     with backend._use('python'):

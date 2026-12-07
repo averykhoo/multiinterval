@@ -120,7 +120,7 @@ class Cut(_CutBase):
         return super().__new__(cls, normalize_value(value), Side(side))
 
     def __repr__(self) -> str:
-        return f'Cut({_value_repr(self.value)}, {self.side.name})'
+        return f'Cut({_value_repr(self.value)}, Side.{self.side.name})'  # evaluates back with Side in scope
 
 
 def _value_repr(v) -> str:

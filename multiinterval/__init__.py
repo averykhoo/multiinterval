@@ -62,6 +62,15 @@ from multiinterval.time_interval import TimeDeltaInterval
 EMPTY = MultiInterval()
 REALS = MultiInterval(-_math.inf, _math.inf)  # the affine extended reals, both infinities included
 
+def __getattr__(name):
+    """`multiinterval.__version__`: the installed package's version, read from its metadata when first asked for
+    (pyproject.toml's `version` is the one source; `importlib.metadata` stays off the import path)"""
+    if name == '__version__':
+        from importlib.metadata import version
+        return version('multiinterval')
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
+
+
 __all__ = [
     'MultiInterval',
     'OutwardMultiInterval',

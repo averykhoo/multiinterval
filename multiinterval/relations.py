@@ -78,15 +78,25 @@ class TruthSet:
     def __hash__(self):
         return hash(self.values)
 
-    def __repr__(self) -> str:
+    def _name(self) -> str:
         return {frozenset(): 'NEITHER', frozenset({True}): 'TRUE', frozenset({False}): 'FALSE',
                 frozenset({True, False}): 'BOTH'}[self.values]
+
+    def __repr__(self) -> str:
+        return f'TruthSet.{self._name()}'  # evaluates back
+
+    def __str__(self) -> str:
+        return self._name()
+
+    def __reduce__(self):  # the immutability guard refuses copy's and pickle's default state restore
+        return TruthSet, (tuple(self.values),)
 
 
 NEITHER = TruthSet()
 TRUE = TruthSet({True})
 FALSE = TruthSet({False})
 BOTH = TruthSet({True, False})
+TruthSet.NEITHER, TruthSet.TRUE, TruthSet.FALSE, TruthSet.BOTH = NEITHER, TRUE, FALSE, BOTH  # what repr names
 
 
 def _normalized(*operands) -> bool:

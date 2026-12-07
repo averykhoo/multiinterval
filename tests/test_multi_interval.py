@@ -422,3 +422,12 @@ def test_no_shifts():
         for shift in (lambda: x << 1, lambda: x >> 1, lambda: 1 << x, lambda: 1 >> x):
             with pytest.raises(TypeError):
                 shift()
+
+
+def test_degenerate_points_is_a_frozenset():
+    """IV-36: an immutable, hashable set, for every class"""
+    for cls in (MultiInterval, OutwardMultiInterval):
+        for mi in (cls(1) | cls(2, 3), cls(1, 3), cls(), cls(1) | cls(5)):
+            points = mi.degenerate_points
+            assert type(points) is frozenset and hash(points) == hash(frozenset(points))
+    assert (MultiInterval(1) | MultiInterval(2, 3)).degenerate_points == {1}

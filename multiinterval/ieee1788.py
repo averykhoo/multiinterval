@@ -707,6 +707,9 @@ def overlap(a, b) -> Overlap:
 
 # REDUCTIONS: the library's, with 1788's NaN where the library raises for a value that has none
 
+_INFINITY_FIRST = ('sum_abs', 'sum_square')
+
+
 def _reduction(name: str, library):
     def reduction(*sequences, rounding: str = 'nearest') -> float:
         sequences = [list(s) for s in sequences]
@@ -714,12 +717,19 @@ def _reduction(name: str, library):
         if len({len(s) for s in sequences}) > 1:
             return library(*sequences, rounding=rounding)  # dot of different lengths: the ValueError
         try:
-            return library(*sequences, rounding=rounding)
+            result = library(*sequences, rounding=rounding)
         except ValueError:  # a nan operand, inf + -inf, 0 * inf: 1788's NaN
+            if name in _INFINITY_FIRST and any(isinstance(x, float) and math.isinf(x) for x in sequences[0]):
+                return math.inf  # 12.12.12: sumAbs and sumSquare of an infinity are +inf, whatever else is NaN
             return math.nan
+        if result == 0 and rounding == 'down' and library(*sequences, rounding='up') == 0:
+            return -0.0  # an exact zero rounded down is -0 (754 6.3); the library has one zero, +0
+        return result
     reduction.__name__ = reduction.__qualname__ = name
     reduction.__doc__ = (f"ieee 1788's `{name}`: `multiinterval.{library.__name__}`, but `nan` for a nan operand, "
-                         f"`inf + -inf` or `0 * inf`, as 1788 has it (the library raises ValueError)")
+                         f"`inf + -inf` or `0 * inf`, as 1788 has it (the library raises ValueError); "
+                         f"12.12.12's two more rules: an infinity operand of sumAbs and sumSquare gives `inf` "
+                         f"before NaN, and an exact zero rounded down is `-0.0`")
     return reduction
 
 

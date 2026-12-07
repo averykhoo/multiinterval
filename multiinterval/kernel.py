@@ -41,7 +41,7 @@ def piece(lo, hi, lo_closed: bool = True, hi_closed: bool = True) -> Pair:
     the cut pair for one piece; reversed values are a ValueError, `[1, 1)` is an (empty) pair
 
     >>> piece(1, 2, hi_closed=False)
-    (Cut(1, BELOW), Cut(2, BELOW))
+    (Cut(1, Side.BELOW), Cut(2, Side.BELOW))
     """
     start, end = start_cut(lo, lo_closed), end_cut(hi, hi_closed)
     if start.value > end.value:
@@ -65,9 +65,9 @@ def normalize(pairs: Iterable[Pair]) -> Cuts:
     >>> normalize([piece(-1, 1.0), piece(-1.0, 1)]) == normalize([piece(-1.0, 1), piece(-1, 1.0)])
     True
     >>> normalize([piece(-1.0, 1), piece(-1, 1.0)])
-    (Cut(-1, BELOW), Cut(1, ABOVE))
+    (Cut(-1, Side.BELOW), Cut(1, Side.ABOVE))
     >>> normalize([piece(0.0, 0)])
-    (Cut(0, BELOW), Cut(0, ABOVE))
+    (Cut(0, Side.BELOW), Cut(0, Side.ABOVE))
     """
     # the hot path of every operation: a cut's value is read as `cut[0]`, and a type is compared before a value
     # (a tie costs about 1.2x the plain sweep's time, measured 2026-10-08)
@@ -184,7 +184,7 @@ def sweep(cut_tuples: Iterable[Cuts], keep: Callable[[int], bool], first_wins: b
     first operand's (`restrict`)
 
     >>> intersection(normalize([piece(0.0, 1)]), normalize([piece(0, math.inf)]))
-    (Cut(0, BELOW), Cut(1, ABOVE))
+    (Cut(0, Side.BELOW), Cut(1, Side.ABOVE))
     """
     events = []
     for i, cuts in enumerate(cut_tuples):
@@ -243,9 +243,9 @@ def restrict(a: Cuts, region: Cuts) -> Cuts:
 
     >>> unit = normalize([piece(-1, 1)])
     >>> restrict(normalize([piece(-1.0, 2.0)]), unit), intersection(normalize([piece(-1.0, 2.0)]), unit)
-    ((Cut(-1.0, BELOW), Cut(1, ABOVE)), (Cut(-1, BELOW), Cut(1, ABOVE)))
+    ((Cut(-1.0, Side.BELOW), Cut(1, Side.ABOVE)), (Cut(-1, Side.BELOW), Cut(1, Side.ABOVE)))
     >>> restrict(normalize([piece(-1.0000000000000002, -1.0)]), unit)
-    (Cut(-1, BELOW), Cut(-1, ABOVE))
+    (Cut(-1, Side.BELOW), Cut(-1, Side.ABOVE))
     """
     return sweep((a, region), lambda depth: depth == 2, first_wins=True)
 
@@ -293,7 +293,7 @@ def interior(cuts: Cuts) -> Cuts:
     reals. pieces stay apart, since a normalized tuple has a missing point between any two
 
     >>> interior(normalize([piece(0, 1), piece(2, 2), piece(3, math.inf)]))
-    (Cut(0, ABOVE), Cut(1, BELOW), Cut(3, ABOVE), Cut(inf, BELOW))
+    (Cut(0, Side.ABOVE), Cut(1, Side.BELOW), Cut(3, Side.ABOVE), Cut(inf, Side.BELOW))
     """
     return tuple(cut for start, end in pairs(cuts) if start.value < end.value
                  for cut in (above(start.value), below(end.value)))

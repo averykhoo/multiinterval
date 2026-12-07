@@ -482,3 +482,27 @@ def test_no_step_functions():
     """floor has no derivative a solver could use: it is not a method of Dual"""
     with pytest.raises(AttributeError):
         Dual.variable(MultiInterval(1)).floor()
+
+
+def _duals():
+    return [Dual.variable(MultiInterval(1, 2)), Dual.variable(OutwardMultiInterval(1, 2)),
+            Dual.variable(DecoratedInterval(MultiInterval(1, 2)))]
+
+
+def test_dual_pickles_and_copies():
+    """IV-31: pickle, copy and deepcopy give back an equal Dual of the same part types"""
+    import copy
+    import pickle
+    for d in _duals():
+        for e in (pickle.loads(pickle.dumps(d)), copy.copy(d), copy.deepcopy(d)):
+            assert type(e) is Dual and e == d
+            assert type(e.value) is type(d.value) and type(e.derivative) is type(d.derivative)
+
+
+def test_dual_equality_and_hash():
+    """IV-31: equal parts are an equal, hash-equal Dual; any other part or type is not"""
+    for d in _duals():
+        same = Dual(d.value, d.derivative)
+        assert d == same and not d != same and hash(d) == hash(same) and len({d, same}) == 1
+        assert d != Dual(d.value, d.value) and d != Dual(d.derivative, d.derivative)
+        assert d.__eq__(3) is NotImplemented and d != 3 and d != d.value

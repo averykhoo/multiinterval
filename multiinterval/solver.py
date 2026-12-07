@@ -53,9 +53,9 @@ False (0.09999999999999999, 10]
 import itertools
 import math
 import warnings
+from dataclasses import dataclass
 from fractions import Fraction
 from numbers import Real
-from typing import NamedTuple
 from typing import Tuple
 
 from multiinterval.autodiff import Dual
@@ -72,11 +72,15 @@ _SPAN = 16  # a piece wider than this factor in magnitude is split in the middle
 _PAST_TOL = 8  # newton steps on a piece already narrower than tol, to prove its zero unique
 
 
-class Root(NamedTuple):
+@dataclass(frozen=True)
+class Root:
     """a connected piece of `x` holding every zero of `f` in it that `newton` did not put in another
     piece; `unique`: it holds exactly one zero, proved (False says nothing: none, one or several)"""
     interval: MultiInterval
     unique: bool
+
+    def __iter__(self):  # `interval, unique = root`, pinned to these two fields
+        return iter((self.interval, self.unique))
 
 
 def newton(f, x, *, tol=1e-10, max_steps=10_000) -> Tuple[Root, ...]:
@@ -268,11 +272,15 @@ def _bisect(piece: MultiInterval, below_one: bool = False):
 
 # SEVERAL VARIABLES (M16, H3's second part): a square system F(x) = 0 over a box
 
-class RootBox(NamedTuple):
+@dataclass(frozen=True)
+class RootBox:
     """a box, one connected set per coordinate, holding every zero of `F` in it that `solve` did not
     put in another box; `unique`: it holds exactly one zero, proved (False says nothing)"""
     box: Tuple[MultiInterval, ...]
     unique: bool
+
+    def __iter__(self):  # `box, unique = root_box`, pinned to these two fields
+        return iter((self.box, self.unique))
 
 
 def solve(F, xs, *, tol=1e-10, max_steps=10_000) -> Tuple[RootBox, ...]:

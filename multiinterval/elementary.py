@@ -51,9 +51,18 @@ _START_PRECISION = 64
 #   `references/owner-questions-2026-10-03/pown.md` §0); past it the result is a float enclosure
 # * EXACT_POWER_LIMIT, for a float operand: the rounded double is the same either way, so the exact build
 #   is a speed choice only, kept short (`rounded_pow`'s ziv route costs the same for any n)
+# both are constants, not settings (IV-33): the marker premise check (`ops._check_marker_premises`) reads them at
+# import, so assigning to them afterwards is unsupported and can stall (IV-22); the public contract is the
+# 'a power too long to build' rule and `PowerLimitWarning`, not these names
 EXACT_RESULT_LIMIT = 1 << 22
 EXACT_POWER_LIMIT = 100000
 _MAX_PRECISION = 1 << 22  # a guard against a missed exact case, which would otherwise loop forever
+# `rounded_pow` of exact operands whose power sits within 2**-k of a rounding breakpoint (IV-5) stalls ziv for k bits
+# of log/exp in pure python; so ziv gives up at _ZIV_EXACT_CAP bits (float hard cases end by 128-256, so a float
+# corner never reaches it) and the exact power is built if it is at most _AFFORDABLE_POWER bits (`exact_power_bits`):
+# 2**26 bits builds and rounds in about 0.6 s on this laptop (2026-12-06; 2**27 1.3 s, 2**28 3 s)
+_ZIV_EXACT_CAP = 1 << 12
+_AFFORDABLE_POWER = 1 << 26
 
 Fix = Tuple[int, int]  # a fixed-point enclosure at an implied precision p
 
@@ -754,9 +763,12 @@ def rounded(name: str, x, direction: int, base=None) -> float:
     return _ziv(lambda p: _enclose(name, x, p, base), direction)
 
 
-def _ziv(enclose, direction: int) -> float:
+def _ziv(enclose, direction: int, cap=None) -> Optional[float]:
+    """the double the enclosures round to; with a `cap`, None once p passes it (the caller has another way)"""
     p = _START_PRECISION
     while p <= _MAX_PRECISION:
+        if cap is not None and p > cap:
+            return None
         try:
             lo, hi = enclose(p)
         except _Retry:
@@ -888,6 +900,13 @@ def rounded_pow(x, y, direction: int) -> float:
     def enclose(p):
         q = p + extra
         return _exp_fix(_mul(_log_rational(x, q), _fix(y, q), q), q)
+    answer = _ziv(enclose, direction, _ZIV_EXACT_CAP)
+    if answer is not None:
+        return answer
+    # ziv stalled: the power is within 2**-_ZIV_EXACT_CAP of a breakpoint, or exact and long (IV-5)
+    value = exact_pow(x, y, _AFFORDABLE_POWER, None)
+    if value is not None:
+        return round_rational(value, direction)
     return _ziv(enclose, direction)
 
 

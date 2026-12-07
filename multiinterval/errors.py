@@ -37,7 +37,8 @@ class HullWarning(IntervalWarning):
 
 class PowerLimitWarning(IntervalWarning):
     """
-    an exact operand's power is rational but longer than `elementary.EXACT_RESULT_LIMIT` bits, so it
+    an exact operand's power is rational but longer than `elementary.EXACT_RESULT_LIMIT` bits (a constant, not a
+    setting: do not assign to it), so it
     was not built: its tightest float enclosure was returned, in both classes (`M(2) ** 2 ** 60` and
     `M(2) ** M(2 ** 60)` = `(MAX, inf)`). pown, pow, exp2 and
     exp10 emit it. ignored by default; `warnings.simplefilter('error', PowerLimitWarning)` makes it an

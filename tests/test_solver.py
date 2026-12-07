@@ -312,3 +312,17 @@ def test_warnings_stay_inside(recwarn):
     """1/x at the piece [0] is an indeterminate point: silenced inside, and nothing leaks"""
     newton(lambda x: 1 / x - 1, M(0, 2))
     assert not recwarn.list
+
+
+def test_root_is_a_frozen_dataclass_that_unpacks():
+    """IV-30: a frozen dataclass (no tuple), `interval, unique = root` still works, hashable, picklable"""
+    import dataclasses
+    import pickle
+    root = Root(MultiInterval(1, 2), True)
+    interval, unique = root
+    assert (interval, unique) == (root.interval, root.unique) == (MultiInterval(1, 2), True)
+    assert dataclasses.is_dataclass(root) and not isinstance(root, tuple)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        root.unique = False
+    assert hash(root) == hash(Root(MultiInterval(1, 2), True)) and pickle.loads(pickle.dumps(root)) == root
+    assert repr(root) == f'Root(interval={MultiInterval(1, 2)!r}, unique=True)'

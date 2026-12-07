@@ -18,7 +18,6 @@ from numbers import Real
 from typing import FrozenSet
 from typing import Iterable
 from typing import Iterator
-from typing import Set
 from typing import Tuple
 
 from multiinterval import fmt
@@ -742,7 +741,7 @@ class MultiInterval:
 
         >>> A, B = MultiInterval(1, 3), MultiInterval(2, 4)
         >>> A.weakly_less(B), B.weakly_less(A), A <= B
-        (True, False, BOTH)
+        (True, False, TruthSet.BOTH)
         >>> MultiInterval.parse('[0, 1] | [5, 6]').weakly_less(MultiInterval(2, 6))
         True
         >>> MultiInterval().weakly_less(MultiInterval()), MultiInterval().weakly_less(A)
@@ -897,8 +896,9 @@ class MultiInterval:
         return self._cuts[-1]
 
     @property
-    def degenerate_points(self) -> Set[Value]:
-        return {lo for lo, _, hi, _ in kernel.pieces(self._cuts) if lo == hi}
+    def degenerate_points(self) -> FrozenSet[Value]:
+        """the values of the single-point pieces, as an immutable (hashable) set"""
+        return frozenset(lo for lo, _, hi, _ in kernel.pieces(self._cuts) if lo == hi)
 
     @property
     def hull(self) -> 'MultiInterval':

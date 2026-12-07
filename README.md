@@ -96,7 +96,7 @@ Interval(float('-inf'), float('inf'))
 ## what it does
 
 * **values**: int and Fraction are exact and never rounded, but for a power too long to build (past
-  2**22 bits, about 1.26M digits: pown, pow, `exp2`, `exp10`), which becomes a float like an
+  2**22 bits, about 1.26M digits: pown, pow, `exp2`, `exp10`; a fixed limit, not a setting), which becomes a float like an
   irrational value, with a `PowerLimitWarning` (ignored by default; make it an error to forbid it);
   float endpoints go through a rounding hook (identity by default). each end keeps its own type: a value
   computed from a float is a float, but what is known exactly stays exact, from float operands too: the
@@ -107,8 +107,8 @@ Interval(float('-inf'), float('inf'))
 * **set algebra**: `| & ^ ~`, `difference()`, `issubset()`, `in`, slicing `x[a:b]` (restricts to
   `[a, b]`), `hull`, `interior` (every end opened), `expand()`, `size` (rays, length, isolated
   points, ordered lexicographically)
-* **relations**: `< <= > >=` and `eq_pointwise()` return a `TruthSet` (`TRUE`, `FALSE`, `BOTH`,
-  empty); `before after adjoins overlaps contains within` return bool; `allen()` gives the Allen
+* **relations**: `< <= > >=` and `eq_pointwise()` return a `TruthSet` (`TruthSet.TRUE`, `.FALSE`, `.BOTH`,
+  `.NEITHER` for an empty operand; `repr` evaluates back, `print` shows the bare name); `before after adjoins overlaps contains within` return bool; `allen()` gives the Allen
   relation of two contiguous sets, and `allen_matrix()` and `allen_relations()` that of every pair
   of pieces, as a matrix or as the set of relations holding; `weakly_less()` and `strictly_less()` are 1788's interval orders, on the ends (the
   hull's), and return bool. `==` is structural and `MultiInterval` is hashable and immutable
@@ -144,7 +144,8 @@ Interval(float('-inf'), float('inf'))
   specifies (`mid` to nearest, `rad`, `wid` and `mag` up, `mig` down), in both classes alike
 * **reductions**: `sum_()`, `sum_abs()`, `sum_sqr()`, `dot()` over sequences of numbers (1788's
   reductions): the exact value, rounded once to a float, to nearest by default or
-  `rounding='down'` / `'up'`, so the order of the operands never matters
+  `rounding='down'` / `'up'`, so the order of the operands never matters. always a float, also for int and
+  Fraction operands (an exact sum of exact numbers is python's `sum`)
 * **reverse ops** (1788's reverse-mode functions): `sqr_rev(c, x)`, `abs_rev(c, x)`,
   `pown_rev(c, n, x)`, `cosh_rev(c, x)` are the set `{t ∈ x : f(t) ∈ c}` as an exact union, not
   1788's hull (`sqr_rev(MI(1, 4))` is `[-2, -1] ∪ [1, 2]`); `x` defaults to `[-inf, inf]`, and an
@@ -183,14 +184,14 @@ Interval(float('-inf'), float('inf'))
   elementary functions) carry a derivative beside the value, each a set, by the chain rule over the
   library's own ops; `derivative(f, X)` encloses `f'` over `X`. with `DecoratedInterval` parts the
   decorations prove `f` C¹ on `X` (dac or better on both), which an enclosure of `f'` alone does not
-* **interval newton** (M15): `newton(f, X)` returns `Root(interval, unique)`s holding every zero of
+* **interval newton** (M15): `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as `interval, unique = root`) holding every zero of
   `f` in `X` (any multi-interval, unbounded included), `unique` when exactly one zero is proved. its
   step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one step cuts the piece in
   two, where a connected interval type would get the hull; the step runs only where the
   decorations prove `f` C¹, elsewhere the pieces are pruned by range and bisected. it computes in
   `OutwardMultiInterval`, so every root encloses
 * **several variables** (M16a): `gradient(f, xs)` and `jacobian(F, xs)` are n passes of forward-mode
-  autodiff, one variable seeded each. `solve(F, xs)` returns `RootBox(box, unique)`es holding every
+  autodiff, one variable seeded each. `solve(F, xs)` returns `RootBox(box, unique)`es (frozen dataclasses, unpacking as `box, unique = root_box`) holding every
   zero of a square system `F` in the box `xs`: gauss-seidel with `mul_rev` narrows (a partial holding
   0 splits the box in one step), krawczyk's test proves a zero unique, on the closed hull and, for a
   converged box, once more on the box inflated within the part of the input it stands for; a zero at
@@ -371,16 +372,27 @@ adapter compares closed hulls in binary64 (`docs/archive/v2/v2-plan.md` "ieee 17
 | decorations | on every op; decided in binary64 | only on `DecoratedInterval`; decided on the exact set, per piece | "decorations (com/dac/def/trv/ill)"; "M13's proposed categories and choices" (c), (d); "2026-09-26 revision: M13g part 3" |
 | mulRevToPair's decoration | the first interval as `c / b` | `mul_rev` is one op, trv; 1788's pair is `ieee1788.mul_rev_to_pair` | "the 1788 layer (M16b)" (c) (the owner's question closed as built, 2026-10-03); rows: decoration expectations |
 | numbers of the empty set | NaN | `ValueError`; `mig`/`mag` of the set, not the hull; `ieee1788`'s are NaN | "1788's numeric ops on a multi-interval"; the layer: "the 1788 layer (M16b)" (b) (the owner's answer, 2026-10-03) |
-| reductions | NaN for nan, `inf + -inf`, `0 * inf` | `ValueError`; `ieee1788`'s are NaN | "2026-09-26 revision: owner answers to the open questions"; the layer: "the 1788 layer (M16b)" (b) |
-| zero | signed | one zero | "2026-09-22 revision: signed zero dropped" |
+| reductions | NaN for nan, `inf + -inf`, `0 * inf` | `ValueError`; `ieee1788`'s are 1788's: NaN, but `inf` for an infinity operand of sumAbs and sumSquare, and `-0.0` for an exact zero rounded down | "2026-09-26 revision: owner answers to the open questions"; the layer: "the 1788 layer (M16b)" (b) |
+| zero | signed | one zero (but the layer's reductions give 1788's signed zero) | "2026-09-22 revision: signed zero dropped" |
 | warnings | none | `EmptySetPropagationWarning`, `DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning` | "empties and warnings" |
 
 not departures but additions with no 1788 counterpart: `%`, `//`, `divmod`, `round(ndigits)`, the
 Allen relations and matrices, `TruthSet` comparisons.
 
+## stability
+
+public, kept through 2.x: the names in `multiinterval.__all__` and the methods and properties of those classes, the
+`multiinterval.ieee1788` module, `MULTIINTERVAL_BACKEND` and `backend.name()`, the text `str` prints and `parse` reads,
+and the `repr`s that evaluate back. internal, free to change in any release: every other module's names (`kernel`,
+`applicator`, `ops`, `functions`, `elementary`, `rounding`, `steps`, `modulo`, `numeric`, `fmt`, `numpy_compat`, the
+rest of `backend`, `literals.Literal`, `reverse.Branch`). provisional, free to gain keyword arguments and fields (and
+return types to widen) in a 2.x: `newton`, `solve`, `Root`, `RootBox`, `Dual`, `derivative`, `gradient`, `jacobian`, and
+`allen_matrix()` / `allen_relations()`. raising the python floor is a minor release. `elementary.EXACT_POWER_LIMIT` and
+`EXACT_RESULT_LIMIT` are constants, not settings. `multiinterval.__version__` is the installed version.
+
 ## layout
 
-* `multiinterval/` — the package: `cuts` (the representation), `kernel` (set algebra on cut tuples),
+* `multiinterval/` — the package (the layout names modules; `## stability` says which names are public): `cuts` (the representation), `kernel` (set algebra on cut tuples),
   `fmt` (printing and parsing), `multi_interval` (the two classes), `relations`, `applicator` and
   `ops` (arithmetic), `modulo`, `steps` (floor, ceil, round, sign), `functions` and `elementary`
   (the elementary functions over sets, and at one point), `numeric` (midpoint, radius, width,

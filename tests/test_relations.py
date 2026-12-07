@@ -74,7 +74,7 @@ def test_truth_set_modalities(truth, certainly, possibly):
 
 def test_truth_set_misc():
     assert ~TRUE == FALSE and ~BOTH == BOTH and ~NEITHER == NEITHER
-    assert repr(BOTH) == 'BOTH' and len({TRUE, TruthSet([True])}) == 1
+    assert repr(BOTH) == 'TruthSet.BOTH' and str(BOTH) == 'BOTH' and len({TRUE, TruthSet([True])}) == 1
     with pytest.raises(ValueError):
         TruthSet({1, 2})
 
@@ -551,3 +551,14 @@ def test_the_relations_are_the_ones_listed():
         'certainly_before', 'certainly_equal', 'contains', 'disjoint', 'eq_pointwise', 'equals', 'ge', 'gt',
         'le', 'lt', 'overlaps', 'possibly_after', 'possibly_before', 'possibly_equal', 'strictly_less',
         'weakly_less', 'within'])
+
+
+def test_truth_set_repr_evaluates_back_and_pickles():
+    """IV-35: `repr` is an expression (`TruthSet.BOTH`), `str` the bare name; pickle and copy work"""
+    import copy
+    import multiinterval
+    import pickle
+    for t, name in ((NEITHER, 'NEITHER'), (TRUE, 'TRUE'), (FALSE, 'FALSE'), (BOTH, 'BOTH')):
+        assert repr(t) == f'TruthSet.{name}' and str(t) == name
+        assert eval(repr(t), vars(multiinterval)) is t
+        assert pickle.loads(pickle.dumps(t)) == t and copy.copy(t) == t and copy.deepcopy(t) == t

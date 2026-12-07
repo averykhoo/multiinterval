@@ -399,8 +399,8 @@ def test_past_the_int_str_limit():
     for x in (MultiInterval(HUGE), OutwardMultiInterval(-HUGE, Fraction(1, HUGE)), MultiInterval(3) ** 2 ** 21):
         text = repr(x)  # raised ValueError, and so did str() and format()
         assert eval(text, NAMESPACE) == x and type(x).parse(str(x)) == x and format(x) == str(x)
-    assert repr(Cut(HUGE, Side.BELOW)) == f'Cut({hex(HUGE)}, BELOW)'
-    assert repr(Cut(Fraction(-1, HUGE), Side.ABOVE)) == f'Cut(Fraction(-1, {hex(HUGE)}), ABOVE)'
+    assert repr(Cut(HUGE, Side.BELOW)) == f'Cut({hex(HUGE)}, Side.BELOW)'
+    assert repr(Cut(Fraction(-1, HUGE), Side.ABOVE)) == f'Cut(Fraction(-1, {hex(HUGE)}), Side.ABOVE)'
     with pytest.raises(ValueError, match='hex'):  # python's own limit, kept: it guards the whole process
         parse('1' * 4301)
     with pytest.raises(ValueError, match='hex'):

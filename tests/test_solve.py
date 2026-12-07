@@ -700,3 +700,17 @@ def test_evaluation_budgets():
     assert _calls(lambda x, y: (x ** 2 + y ** 2 - 1, x - y), [M(-1e300, 1e300)] * 2) <= 160
     assert _calls(lambda x, y: (x ** 2 - y, y - x ** 3), [M(-2, 2)] * 2) <= 560
     assert _calls(F7, [M(-6, 6)] * 2) <= 50
+
+
+def test_root_box_is_a_frozen_dataclass_that_unpacks():
+    """IV-30: a frozen dataclass (no tuple), `box, unique = root_box` still works, hashable, picklable"""
+    import dataclasses
+    import pickle
+    root = RootBox((MultiInterval(1, 2), MultiInterval(3)), True)
+    box, unique = root
+    assert (box, unique) == (root.box, root.unique) == ((MultiInterval(1, 2), MultiInterval(3)), True)
+    assert dataclasses.is_dataclass(root) and not isinstance(root, tuple)
+    with pytest.raises(dataclasses.FrozenInstanceError):
+        root.unique = False
+    assert hash(root) == hash(RootBox((MultiInterval(1, 2), MultiInterval(3)), True))
+    assert pickle.loads(pickle.dumps(root)) == root

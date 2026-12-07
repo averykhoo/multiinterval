@@ -68,6 +68,7 @@ CALLS.update({
     'sqrRevBin': ('sqrRev', _SAME), 'absRevBin': ('absRev', _SAME), 'coshRevBin': ('coshRev', _SAME),
     'sinRevBin': ('sinRev', _SAME), 'cosRevBin': ('cosRev', _SAME), 'tanRevBin': ('tanRev', _SAME),
     'mulRevTen': ('mulRev', _SAME),
+    'log1p': ('logp1', _SAME),  # cuinterval's spelling (custom.itl)
     'pownRevBin': ('pownRev', lambda args: (args[0], args[2], args[1])),  # c x n -> c n x
     'sum_nearest': ('sum', _SAME), 'sum_abs_nearest': ('sumAbs', _SAME),
     'sum_sqr_nearest': ('sumSquare', _SAME), 'dot_nearest': ('dot', _SAME),

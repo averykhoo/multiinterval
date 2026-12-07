@@ -216,6 +216,17 @@ def test_result_is_a_float_and_never_negative_zero():
     assert sum_([2, 3]) == 5.0 and isinstance(sum_([2, 3]), float)
 
 
+@pytest.mark.parametrize('rounding', ['nearest', 'down', 'up'])
+@pytest.mark.parametrize('operands', [[1, 2, 3], [Fraction(1, 3)] * 3, [], [Fraction(2), 5]], ids=['ints', 'fractions', 'empty', 'mixed'])
+@pytest.mark.parametrize('op', [sum_, sum_abs, sum_sqr, lambda xs, rounding: dot(xs, xs, rounding=rounding)],
+                         ids=['sum_', 'sum_abs', 'sum_sqr', 'dot'])
+def test_always_a_float_even_for_exact_operands(op, operands, rounding):
+    """IV-32 / D-95: the reductions answer a float for exact operands too (no Fraction or int comes back)"""
+    r = op(operands, rounding=rounding) if op is not sum_ else sum_(operands, rounding=rounding)
+    assert type(r) is float
+    assert type(sum_([Fraction(1, 3)] * 3)) is float and sum_([Fraction(1, 3)] * 3) == 1.0
+
+
 def test_overflow_by_direction():
     big = 10 ** 400
     assert (sum_([big]), sum_([big], rounding='down'), sum_([big], rounding='up')) == (INF, MAX, INF)

@@ -8,6 +8,16 @@ disjoint intervals over the affine extended reals, each piece open or closed at 
 optional readers); it needs python 3.12 or later. every operation returns exactly the set of values attained.
 what the README calls "what it does" is the full list; what changed from v1:
 
+### stability
+
+what 2.x keeps: the names in `multiinterval.__all__` and the methods and properties of those classes, the
+`multiinterval.ieee1788` module, the `MULTIINTERVAL_BACKEND` variable and `backend.name()`, the text `str` prints and
+`parse` reads, and the `repr`s that evaluate back. every other module's names (`kernel`, `applicator`, `ops`,
+`functions`, `elementary`, `rounding`, ...) are internal and may change in any release. provisional, and free to gain
+keyword arguments and fields (return types may widen) in a 2.x: the solver stack (`newton`, `solve`, `Root`,
+`RootBox`, `Dual`, `derivative`, `gradient`, `jacobian`) and `allen_matrix()` / `allen_relations()`. raising the
+python floor is a minor release. `elementary.EXACT_POWER_LIMIT` and `EXACT_RESULT_LIMIT` are constants, not settings.
+
 ### new
 
 * **exact or correctly rounded**: `int` and `Fraction` ends stay exact; float results are correctly rounded by a
@@ -17,7 +27,8 @@ what the README calls "what it does" is the full list; what changed from v1:
   (`**`), `fma`, `minimum`, `maximum`, `mid`, `wid`, `mig`, and the step functions (`floor`, `ceil`, `round`, `trunc`),
   which return the set of values attained.
 * **IEEE 1788**: `DecoratedInterval` and its decorations, the standard's constructors and signals, its reverse
-  operations (`mul_rev`, `sqr_rev`, ...) and `cancel_minus`; the test suite runs every vendored 1788 vector.
+  operations (`mul_rev`, `sqr_rev`, ...) and `cancel_minus`; the test suite runs every vendored 1788 vector; and the
+  reductions `sum_`, `sum_abs`, `sum_sqr`, `dot`, always a float, also for int and Fraction operands (D-95).
 * **solvers**: automatic differentiation and `solve`, built on the interval operations.
 * **time sets**: `DateTimeInterval` and `TimeDeltaInterval` on the v2 class, with `pandas` `Timestamp` and
   `Timedelta` read exactly.
@@ -51,6 +62,18 @@ what the README calls "what it does" is the full list; what changed from v1:
 * `INFINITY_IS_NOT_FINITE` and `CONSISTENCY_CHECK`; `apply_monotonic_unary_function` and
   `apply_monotonic_binary_function`; `random_multi_interval` (the tests use hypothesis strategies); the public `apply()`.
 * the v1 code itself (`interval.py`, `multi_interval.py`, `time_interval.py` as they were): git history has it.
+
+### since 2.0.0rc1
+
+* `Root` and `RootBox` are frozen dataclasses, not named tuples: `interval, unique = root` still unpacks, but indexing,
+  `len()`, comparison with a tuple and `isinstance(root, tuple)` are gone.
+* `Dual` pickles and copies, and has `==` and `hash` (equal value and derivative).
+* `Cut`'s `repr` is `Cut(1, Side.BELOW)` and `TruthSet`'s is `TruthSet.BOTH`, both evaluating back (`print` and `str`
+  of a `TruthSet` still give `BOTH`); a `TruthSet` pickles and copies.
+* `MultiInterval.degenerate_points` is a `frozenset`.
+* `multiinterval.__version__` is the installed package's version (its metadata, so `pyproject.toml`'s).
+* `ieee1788`'s reductions follow 1788 12.12.12 where the library keeps one rule: `sum_abs` and `sum_square` of an
+  infinity operand are `inf` before NaN, and an exact zero rounded down is `-0.0`.
 
 the full v1 to v2 map, and the audit that every v1 capability is possible in v2 (558 rows, 2026-10-04), are in
 `docs/archive/v2/v2-implementation-plan.md` section 4 and `references/v1-parity-2026-10-04/`.

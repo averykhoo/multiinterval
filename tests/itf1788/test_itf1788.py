@@ -2,8 +2,9 @@
 ieee 1788 conformance: itf1788 vectors through the adapter in v2-plan.md "ieee 1788"
 
 the vendored `.itl` files are unmodified copies of all 19 at https://github.com/oheim/ITF1788 (the
-maintained fork of nehmeier's; each file's licence is in its header, and README.md pins the commit
-and lists them). the adapter's rules:
+maintained fork of nehmeier's; each file's licence is in its header), plus `custom.itl` of
+https://github.com/neilkichler/cuinterval (MIT, `LICENSE.cuinterval`); README.md pins the commits
+and lists them. the adapter's rules:
 
 * **input rule**: a 1788 unbounded bound is our open-at-inf, `[1, infinity]` is `[1, inf)` and
   `[entire]` is `(-inf, inf)`, because 1788 never attains infinity. a finite bound is closed
@@ -126,7 +127,7 @@ FILES = ('libieeep1788_elem.itl', 'libieeep1788_set.itl', 'libieeep1788_bool.itl
          'libieeep1788_overlap.itl', 'libieeep1788_rec_bool.itl', 'libieeep1788_cancel.itl',
          'libieeep1788_class.itl', 'libieeep1788_mul_rev.itl', 'libieeep1788_reduction.itl',
          'libieeep1788_rev.itl', 'abs_rev.itl', 'pow_rev.itl', 'atan2.itl', 'c-xsc.itl', 'fi_lib.itl', 'mpfi.itl',
-         'ieee1788-constructors.itl', 'ieee1788-exceptions.itl')
+         'ieee1788-constructors.itl', 'ieee1788-exceptions.itl', 'custom.itl')
 
 _ENTIRE = MultiInterval.parse('(-inf, inf)')
 
@@ -162,6 +163,7 @@ OPS = {
                                           'asinh', 'acosh', 'atanh', 'expm1', 'cbrt', 'cot', 'sec', 'csc',
                                           'acot', 'coth', 'csch', 'sech', 'acoth')},
     'logp1': lambda a: a.log1p(),
+    'log1p': lambda a: a.log1p(),  # cuinterval's spelling of logp1 (custom.itl)
     'rootn': lambda a, n: a.rootn(n),
     'hypot': lambda a, b: a.hypot(b),
     # an interval exponent is 1788's pow (D11), never pown
@@ -280,6 +282,8 @@ REASONS = ('degenerate infinities', 'decoration expectations',
 
 _LOG = ('degenerate infinities: the operand meets the domain [0, inf] only at 0, and log(0) is '
         '-inf here (the limit from the one side the domain has); 1788 drops 0 from the domain')
+_LOG1P = ('degenerate infinities: the operand meets the domain [-1, inf] only at -1, and log1p(-1) is '
+         '-inf here (the limit from the one side the domain has); 1788 drops -1 from the domain')
 _ATANH = ('degenerate infinities: the operand meets the domain [-1, 1] only at an end, and atanh(±1) '
           'is ±inf here (the limit from inside); 1788 drops ±1 from the domain')
 _NAI = ('no NaI: invalid input raises: NaI is not a set, and the package has none (D16, owner '
@@ -308,6 +312,9 @@ _CANCEL_EMPTY = ('cancellation as a Minkowski difference: with B = ∅ every X h
 DIVERGENCES = {
     'log [-infinity,0.0] = [empty]': _LOG,
     'log [-infinity,-0.0] = [empty]': _LOG,
+    'log [-10.0, 0.0] = [empty]': _LOG,  # cuinterval's custom.itl, the same divergence
+    'log [0.0, 0.0] = [empty]': _LOG,
+    'log1p [-10.0, -1.0] = [empty]': _LOG1P,
     'log2 [-infinity,0.0] = [empty]': _LOG,
     'log2 [-infinity,-0.0] = [empty]': _LOG,
     'log10 [-infinity,0.0] = [empty]': _LOG,
@@ -527,7 +534,7 @@ PROPAGATED = frozenset({
     'pos', 'neg', 'abs', 'add', 'sub', 'mul', 'div', 'recip', 'sqr', 'pown', 'fma', 'min', 'max', 'floor',
     'ceil', 'trunc', 'roundTiesToEven', 'roundTiesToAway', 'sign', 'sqrt', 'exp', 'exp2', 'exp10', 'log',
     'log2', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan', 'sinh', 'cosh', 'tanh', 'asinh', 'acosh',
-    'atanh', 'expm1', 'cbrt', 'cot', 'sec', 'csc', 'acot', 'coth', 'csch', 'sech', 'acoth', 'logp1', 'rootn',
+    'atanh', 'expm1', 'cbrt', 'cot', 'sec', 'csc', 'acot', 'coth', 'csch', 'sech', 'acoth', 'logp1', 'log1p', 'rootn',
     'hypot', 'pow', 'atan2', 'intersection', 'convexHull', 'cancelMinus', 'cancelPlus', *REVERSE})
 BARE_PART = frozenset(OPS) - PROPAGATED - DECORATED - REDUCTIONS - {'b-textToInterval', 'b-numsToInterval'}
 # M13g part 3: rows on a decoration alone, for the plain pass only, keyed on the statement WITH its
@@ -1107,13 +1114,13 @@ def test_every_op_has_vectors():
 
 def test_every_file_is_used():
     """every vendored file is read, and every file read has statements"""
-    assert {p.name for p in HERE.glob('*.itl')} == set(FILES) and len(FILES) == 19
+    assert {p.name for p in HERE.glob('*.itl')} == set(FILES) and len(FILES) == 20
     for name in FILES:
         assert any(v.source.startswith(f'{name}:') for v in VECTORS) or SKIPPED[name], name
 
 
 def test_nothing_is_skipped():
-    """M13's exit: no statement of the 19 files is skipped. every op of every file is in OPS, so an op
+    """M13's exit: no statement of the 20 files is skipped. every op of every file is in OPS, so an op
     dropped from OPS, or a file gaining one, goes red here (`test_parser_drops_nothing` only checks that
     an op in OPS is not skipped, and `test_every_op_has_vectors` checks OPS against the vectors)"""
     assert set(SKIPPED) == set(FILES)

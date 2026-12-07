@@ -6,7 +6,8 @@
 # the run dir holds tests/, README.md, pyproject.toml (its pytest config, and two tests read its extras) and
 # tools/coremath.py (test_coremath loads it); NO multiinterval/ dir. tests/test_gate_ledger.py and
 # tests/test_sabotage_tool.py test the repo's own tooling (they read tools/, .github/, the source tree) and are
-# ignored: they are not about the published package. the run aborts if multiinterval does not come from site-packages.
+# ignored: they are not about the published package. test_coremath.py::test_the_scalar_closure_is_read_from_the_source
+# reads multiinterval/ source through tools/coremath.py::closure(), so it is deselected (IV-28). the run aborts if multiinterval does not come from site-packages.
 set -u
 PY=${1:?python path}; REPO=${2:?repo path}; shift 2
 RUN=$(mktemp -d "${TMPDIR:-/tmp}/mi-installed-run.XXXXXX")
@@ -28,7 +29,8 @@ if [ $# -eq 0 ]; then
   set -- tests README.md --pyargs multiinterval
 fi
 PYTHONPATH="$RUNP" "$PY" -m pytest -p _installed_check -p no:cacheprovider -q \
-  --ignore=tests/test_gate_ledger.py --ignore=tests/test_sabotage_tool.py "$@"
+  --ignore=tests/test_gate_ledger.py --ignore=tests/test_sabotage_tool.py \
+  --deselect tests/test_coremath.py::test_the_scalar_closure_is_read_from_the_source "$@"
 rc=$?
 echo "installed-trial: pytest exit $rc"
 exit $rc

@@ -791,3 +791,16 @@ def test_package_exports_unchanged():
     for name in ('add', 'mul', 'OpDescriptor', 'apply_binary', 'mod', 'floordiv', 'floor', 'sqrt', 'sign',
                  'fma', 'apply', 'step'):
         assert not hasattr(multiinterval, name), name
+
+
+def test_version_is_the_package_metadata():
+    """IV-34: `multiinterval.__version__` is the installed metadata, which is pyproject.toml's `version`
+    (a stale editable install fails here: `pip install -e . --no-deps` again)"""
+    import importlib.metadata
+    import tomllib
+    from pathlib import Path
+    declared = tomllib.loads((Path(__file__).parents[1] / 'pyproject.toml').read_text(encoding='utf-8'))['project']['version']
+    assert multiinterval.__version__ == importlib.metadata.version('multiinterval') == declared
+    assert '__version__' not in multiinterval.__all__
+    with pytest.raises(AttributeError):
+        multiinterval.__no_such_name__

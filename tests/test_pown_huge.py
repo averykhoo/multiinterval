@@ -616,3 +616,63 @@ def test_an_exponent_past_4300_digits():
 def test_pown_matches_pow(x, n, one_ulp):
     a = O(x, math.nextafter(x, INF)) if one_ulp and x < MAX else O(x)
     assert repr(a ** n) == repr(a ** O(n)), (a, n)
+
+
+# AN EXACT CORNER NEAR A ROUNDING BREAKPOINT (IV-5): ziv would need 2M bits, the exact build takes a second
+
+NEAR_BREAKPOINT = [
+    ('O(3 + Fraction(1, 2 ** 2100000)) ** 2', "O.parse('(9.0, 9.000000000000002)')"),
+    ('M(3 + Fraction(1, 2 ** 2100000)) ** 2', "M.parse('(9.0, 9.000000000000002)')"),
+    ('O(3 + Fraction(1, 2 ** 1400000)) ** 3', "O.parse('(27.0, 27.000000000000004)')"),
+    ('O(3 + Fraction(1, 2 ** 2100000)) ** O(2)', "O.parse('(9.0, 9.000000000000002)')"),
+]
+
+
+def test_a_corner_near_a_breakpoint_past_the_limit_finishes():
+    """one interpreter under one time bound: a stalled ziv is a `TimeoutExpired`, red"""
+    code = _PRELUDE + ''.join(f'print(repr({expr}))\n' for expr, _ in NEAR_BREAKPOINT)
+    r = subprocess.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    namespace = {}
+    exec(_PRELUDE, namespace)
+    expected = [repr(eval(want, namespace)) for _, want in NEAR_BREAKPOINT]
+    assert r.stdout.splitlines() == expected
+
+
+_BASE = Fraction(2 ** 1000 + 1, 2 ** 1000)
+_FALLBACK_CASES = [  # exact, and past EXACT_POWER_LIMIT (100000 bits), so the first exact_pow declines
+    (_BASE, 200), (_BASE, -200), (_BASE ** 3, Fraction(200, 3)), (_BASE ** 2, Fraction(-201, 2)),
+    (_BASE ** 5, 40), (Fraction(2 ** 1000 + 3, 2 ** 1000), -300),
+]
+
+
+@pytest.mark.parametrize('x, y', _FALLBACK_CASES)
+def test_the_exact_fallback_rounds_like_ziv(x, y, monkeypatch):
+    """the exact build is reached (asked with the affordable bound and no `too_long`, and it answered)"""
+    from multiinterval import elementary
+    want = [elementary.rounded_pow(x, y, d) for d in (-1, 0, 1)]  # ziv's own answer, at the default cap
+    calls = []
+    real = elementary.exact_pow
+
+    def spy(*a):
+        result = real(*a)
+        calls.append((a[2:], result is not None))
+        return result
+    monkeypatch.setattr(elementary, '_ZIV_EXACT_CAP', 1)
+    monkeypatch.setattr(elementary, 'exact_pow', spy)
+    got = [elementary.rounded_pow(x, y, d) for d in (-1, 0, 1)]
+    assert got == want
+    assert ((elementary._AFFORDABLE_POWER, None), True) in calls
+
+
+def test_the_fallback_declines_past_the_affordable_power(monkeypatch):
+    from multiinterval import elementary
+    x = Fraction(2 ** 1000 + 1, 2 ** 1000)
+    want = [elementary.rounded_pow(x, 200, d) for d in (-1, 1)]  # 200200 bits: past EXACT_POWER_LIMIT, so ziv
+    builds = []
+    real = elementary.exact_pow
+    monkeypatch.setattr(elementary, '_ZIV_EXACT_CAP', 1)
+    monkeypatch.setattr(elementary, '_AFFORDABLE_POWER', 1000)
+    monkeypatch.setattr(elementary, 'exact_pow', lambda x_, y, *a: builds.append(a) or real(x_, y, *a))
+    assert [elementary.rounded_pow(x, 200, d) for d in (-1, 1)] == want
+    assert builds == [(), (1000, None), (), (1000, None)]  # asked within the bound, refused, ziv went on

@@ -5,7 +5,8 @@ of numbers, each the exact value through `Fraction`, rounded once to a double
 they are point operations, not interval ones. the operands are real numbers (int, Fraction or float,
 mixed freely, ±inf included) and the result is one float: the exact value rounded to nearest, ties to
 even, or `rounding='down'` / `'up'` for the largest double below it or the smallest above. nothing in
-between is rounded, so the order of the operands never matters, as it does for float arithmetic:
+between is rounded, so the order of the operands never matters, as it does for float arithmetic. the result is always a
+float, also for int and Fraction operands (an exact sum of exact numbers is python's `sum`; D-95):
 
 >>> (1e100 + 1.0) - 1e100, sum_([1e100, 1.0, -1e100])
 (0.0, 1.0)
@@ -14,6 +15,8 @@ between is rounded, so the order of the operands never matters, as it does for f
 (0.3, 0.3, 0.30000000000000004)
 >>> dot([2 ** 52 + 1, 2 ** 104], [2 ** 52 - 1, -1])  # float products would cancel to 0
 -1.0
+>>> sum_([Fraction(1, 3)] * 3), sum_([1, 2])  # floats, not Fraction(1) and 3
+(1.0, 3.0)
 
 ±inf are ordinary points, as everywhere in the package: a sum reaching one infinity is that infinity
 in every rounding. an operand that is `nan`, and a value that has none (`inf + -inf`, `0 * inf`),
@@ -98,7 +101,7 @@ def _product(a: Exact, b: Exact) -> Exact:
 
 def sum_(xs: Iterable, *, rounding: str = 'nearest') -> float:
     """
-    the sum of the numbers, exact, rounded once (1788's `sum`)
+    the sum of the numbers, exact, rounded once to a float, always a float (1788's `sum`)
 
     >>> sum_([1, Fraction(1, 3), 0.5])  # 11/6
     1.8333333333333333
@@ -108,7 +111,7 @@ def sum_(xs: Iterable, *, rounding: str = 'nearest') -> float:
 
 def sum_abs(xs: Iterable, *, rounding: str = 'nearest') -> float:
     """
-    the sum of the numbers' absolute values, exact, rounded once (1788's `sumAbs`)
+    the sum of the numbers' absolute values, exact, rounded once to a float, always a float (1788's `sumAbs`)
 
     >>> sum_abs([1, -2.5, Fraction(-1, 2)])
     4.0
@@ -118,7 +121,7 @@ def sum_abs(xs: Iterable, *, rounding: str = 'nearest') -> float:
 
 def sum_sqr(xs: Iterable, *, rounding: str = 'nearest') -> float:
     """
-    the sum of the numbers' squares, exact, rounded once (1788's `sumSquare`)
+    the sum of the numbers' squares, exact, rounded once to a float, always a float (1788's `sumSquare`)
 
     >>> sum_sqr([1e200, 1e200]), sum_sqr([1e200, 1e200], rounding='down')  # past the largest double
     (inf, 1.7976931348623157e+308)
@@ -128,7 +131,8 @@ def sum_sqr(xs: Iterable, *, rounding: str = 'nearest') -> float:
 
 def dot(xs: Iterable, ys: Iterable, *, rounding: str = 'nearest') -> float:
     """
-    the dot product of two sequences of numbers of the same length, exact, rounded once (1788's `dot`)
+    the dot product of two sequences of numbers of the same length, exact, rounded once to a float, always a float
+    (1788's `dot`)
 
     >>> dot([1, 2, 3], [4, 5, 6.0])
     32.0

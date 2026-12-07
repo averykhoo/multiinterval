@@ -89,7 +89,7 @@ def test_orders_coerce_numbers_only():
 def test_orders_are_not_pointwise():
     """D10: `<` and `<=` stay pointwise; the orders are the named methods"""
     a, b = M(1, 3), M(2, 4)
-    assert repr(a < b) == 'BOTH' and repr(a <= b) == 'BOTH'
+    assert str(a < b) == 'BOTH' and repr(a <= b) == 'TruthSet.BOTH'
     assert a.weakly_less(b) and a.strictly_less(b)
 
 

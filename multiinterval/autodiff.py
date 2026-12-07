@@ -90,6 +90,18 @@ class Dual:
     def __delattr__(self, name):
         raise AttributeError(f'{type(self).__name__} is immutable')
 
+    def __reduce__(self):  # pickle and copy: the immutability guard refuses the default state restore
+        return type(self), (self._value, self._derivative)
+
+    def __eq__(self, other):
+        """equal parts, equal Duals (a MultiInterval and an OutwardMultiInterval part compare as they do alone)"""
+        if not isinstance(other, Dual):
+            return NotImplemented
+        return self._value == other._value and self._derivative == other._derivative
+
+    def __hash__(self):
+        return hash((self._value, self._derivative))
+
     def __repr__(self) -> str:
         return f'{type(self).__name__}({self._value!r}, {self._derivative!r})'
 
