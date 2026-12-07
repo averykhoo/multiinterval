@@ -11,3 +11,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** release version is the owner's pick
 - **control:** individual: publish.yml tag-vs-version check
 - **from:** IV-3, session 2026-12-03c
+
+## RISK-2: (3+2^-2M)^600 still stalls
+
+- **affects:** callers raising near-integer bases to huge powers
+- **why not eliminated:** the capped ziv and exact_pow(..., 1<<26) both give up before it finishes
+- **control:** individual: tests/test_pown_huge.py pins the cases that do finish
+- **from:** IV-5, session 2026-12-07a

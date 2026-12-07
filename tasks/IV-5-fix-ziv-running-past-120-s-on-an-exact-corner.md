@@ -4,13 +4,15 @@ id: IV-5
 title: Fix ziv running past 120 s on an exact corner of about 2M bits
 brief: 'Ready, extreme sizes only: a corner within about 2 ** -(its size) of a rounding breakpoint, past EXACT_RESULT_LIMIT'
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-11-02a
 created: 2026-11-02
-moved: 2026-11-02a
-updated: 2026-11-02a
+moved: 2026-12-07a
+updated: 2026-12-07a
 aliases: [pown-ziv]
+status: deprecated
+closed: 2026-12-07a
 ---
 
 Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, section "open items (ranked)", row 5 of 8 (id `pown-ziv`). The cells below are verbatim.
@@ -20,3 +22,8 @@ What: an exact corner of about 2M bits within about 2 ** -(its size) of a roundi
 Status / blocker: ready, not scheduled; extreme sizes only
 
 Spec: `docs/archive/v2/v2-implementation-plan.md` §2 "owner-answers"; `references/owner-questions-2026-10-03/streams/pown.md` step 6
+
+## Log
+
+- 2026-12-07a (claude-code/claude-opus-5-5): closed: done: huge pow/pown via capped ziv then exact_pow
+  residual risk: RISK-2
