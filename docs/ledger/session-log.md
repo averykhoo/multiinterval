@@ -4,12 +4,35 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-07a · kind: open
+## 2026-12-07a · kind: close
 
-- **opened:** 2026-12-07T11:31:34+08:00 by claude-code/claude-opus-5-5
-- **start head:** ac79a1a951406bd100a8c07a8b54f6a2f35b7ea8
 - **tasks:** IV-28, IV-29, IV-30, IV-31, IV-32, IV-33, IV-34, IV-35, IV-36, IV-39, IV-5, IV-4, IV-6,
   IV-9, IV-22
+- **rows:** IV-28 (closed); IV-29 (closed); IV-30 (closed); IV-31 (closed); IV-32 (closed); IV-33
+  (closed); IV-34 (closed); IV-35 (closed); IV-36 (closed); IV-39 (closed); IV-5 (closed); IV-4
+  (closed); IV-6 (closed, won't do); IV-9 (closed, close only); IV-22 (closed, close only); PAU-1
+  (resumed)
+- **receipts:**
+  - guards: gate:itf 27878 passed, gate:rest 7289 passed, fuzz-x10 27878+7289 passed, gate:gmpy2
+    35167 passed on 99392ce; lint clean
+  - read: PAU-1, docs/evidence/IV-8-surface-work-2026-12-07.md, agent reports in .scratch
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+- **summary** (the owner digest):
+  - Resumed PAU-1: the 15 IV-8 surface items are committed (b5ef996) and closed; gate fix to a
+    coremath test wrapper rode along.
+  - Prepush first failed gate:gmpy2 (IV-5 fallback tests spied past backend.fast); fixed in 99392ce,
+    verified with sabotage; prepush now exits 0.
+  - D-97..D-104 recorded PROVISIONAL (agent calls), plus D-95/D-96 (fable rulings): awaiting owner
+    review; RISK-2 fields for IV-5 were filled by an agent.
+  - Answered: signed zero is dropped in the core (D-41); ieee1788 keeps it only in inf/sup and
+    exact-zero-down reductions; nearest-rounded gaps remain.
+- **Still owed:**
+  - push master (prepush green on 99392ce): needs the owner's go, then a CI watcher
+  - whether to run the full CORE-MATH check (elementary.py changed since 2026-10-08)
+  - review D-95..D-104 and RISK-2; planner call 8 (ieee1788.dot underflow -0.0) not filed; 2.0.0
+    bump and classifier wait for the owner
+- **start head:** ac79a1a951406bd100a8c07a8b54f6a2f35b7ea8
 
 ---
 
