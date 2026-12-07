@@ -4,10 +4,25 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-07b · kind: open
+## 2026-12-07b · kind: close
 
-- **opened:** 2026-12-07T15:07:39+08:00 by claude-code/claude-opus-5-5
 - **continues:** 2026-12-07a
+- **rows:** push 2839798 (ci green, fuzz green); IV-40, IV-41, IV-42, IV-43 (filed, LATER)
+- **receipts:**
+  - guards: gate not run this session: push gate was prepush on 99392ce (fuzz-x10 27878+7289 passed,
+    gate:gmpy2 35167 passed); lint clean
+  - read: session 2026-12-07a close, tools/gate.py status --require push
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+- **summary** (the owner digest):
+  - Pushed master bcd9ded..2839798 on the owner's go after prepush exited 0; CI ci run 47769340780
+    and fuzz run 47769340802 both green.
+  - Filed IV-40..IV-42 (signed-zero gaps in the ieee1788 layer and README) and IV-43 (ci_watch.sh
+    missed finished runs).
+- **Still owed:**
+  - local commit 513ca79 and this close are unpushed (records only)
+  - whether to run the full CORE-MATH check (elementary.py changed since 2026-10-08)
+  - review D-95..D-104 and RISK-2; 2.0.0 bump, classifier and tag wait for the owner
 - **start head:** 1a267472b0e16ee781d28d0b649a5bef9f0bb6fa
 
 ---
