@@ -9,7 +9,7 @@ deps: [IV-1, IV-2, IV-3, IV-28, IV-29, IV-30, IV-31, IV-32, IV-33, IV-34, IV-35,
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-12-03c
-updated: 2026-12-06d
+updated: 2026-12-07c
 aliases: [H1]
 ---
 
@@ -30,3 +30,4 @@ Spec: `docs/decisions.md` D5, D17, D36, H1 in "owner answers to the open questio
   D-93 installed trial (sonnet reader; env multiinterval-pypi-trial, python 3.12, `multiinterval[test]==2.0.0rc1` from the index, removed after and confirmed absent): `tools/installed_trial.sh` gave `1 failed, 34912 passed in 773.79s`. The failure is tests/test_coremath.py::test_the_scalar_closure_is_read_from_the_source: it reads multiinterval/ source files via tools/coremath.py::closure(), which the installed run has none of by design (passes in the repo env). Harness, not package: before 2.0.0, add it to installed_trial.sh's skips beside test_gate_ledger.py and test_sabotage_tool.py. Wheel: 26 multiinterval/*.py + dist-info, nothing else. sdist from the index: 38 files (CHANGELOG.md, LICENSE, MANIFEST.in, PKG-INFO, README.md, pyproject.toml, setup.cfg, 26 modules, 5 egg-info); no tests/tasks/docs/tools/notes. PyPI metadata: requires_python >=3.12, MIT, project_urls all github.com/averykhoo/multiinterval, description is the README.
 - 2026-12-03e (claude-code/claude-opus-5-5): 2026-12-03e: owner asked what to do before 2.0 and what to hide; fable review (read-only) at references/v2-surface-review-2026-12-03.md. Verdict: hide nothing; must-do = a stability paragraph naming the public set and marking the solver stack and allen_matrix/allen_relations provisional; Root/RootBox namedtuple -> frozen dataclass; Dual pickling/eq/hash; decide reductions' return type; EXACT_*_LIMIT documented as constants. Good-to-have: __version__, eval-able Cut/TruthSet reprs, degenerate_points frozenset. Not in 2.0: py.typed, module renames. Awaiting the owner's go.
 - 2026-12-03f (claude-code/claude-opus-5-5): Owner, 2026-12-03, verbatim: "Yes file all of them but don't start just yet, tag them to the 2.0 release but if there are new things not needed for 2.0 then just file them for later". Filed IV-29..IV-36 as deps of IV-8; IV-37 (py.typed, 2.x) and IV-38 (property/method naming, 3.0) at LATER, no dep. IV-32 needs the owner's call on the reductions' return type. The version/CHANGELOG bump and the Beta->Stable classifier (owner's taste) stay in IV-8 itself.
+- 2026-12-07c (claude-code/claude-opus-5-5): 2026-12-07c: full CORE-MATH check clean at 92ad545 (17959805 inputs, 0 mismatches, 3890 s on 6 jobs; a first run on 4 jobs was killed at the 2-hour background limit at 8600/8993 chunks, 0 mismatches). Left for 2.0.0: owner review of D-95..D-104 and RISK-2, the version/classifier/CHANGELOG bump, then docs/runbooks/release.md.

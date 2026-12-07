@@ -9,7 +9,7 @@ deps: []
 source: session 2026-12-02b
 created: 2026-12-02
 moved: 2026-12-02b
-updated: 2026-12-02b
+updated: 2026-12-07c
 ---
 
 Make tools/ci_watch.sh stop waiting for a fuzz run that paths-ignore skipped.
@@ -23,3 +23,5 @@ Make tools/ci_watch.sh stop waiting for a fuzz run that paths-ignore skipped.
 - none yet
 
 ## Log
+
+- 2026-12-07c (claude-code/claude-opus-5-5): 2026-12-07c: again on 4186590 (records-only push): fuzz skipped by paths-ignore, tools/ci_watch.sh waited until the harness's 2-hour background limit stopped it with no verdict; the watcher got the verdict from gh run list (ci 47795457605 success, no fuzz run).

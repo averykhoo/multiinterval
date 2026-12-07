@@ -4,9 +4,33 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-07c · kind: open
+## 2026-12-07c · kind: close
 
-- **opened:** 2026-12-07T17:59:41+08:00 by claude-code/claude-opus-5-5
+- **rows:** push 4186590 (ci 47795457605 green, fuzz skipped by paths-ignore); IV-44 (filed, LATER,
+  owner words); IV-8 (commented: CORE-MATH clean, what is left); IV-27 (commented: recurred on
+  4186590)
+- **receipts:**
+  - guards: tools/gate.py status --require commit: rc=0, the gate is green on this code (gate:itf
+    27878 passed, gate:rest 7289 passed, 2026-12-07 13:04/13:06); context-engine lint: clean
+  - read: orient; IV-8; D-95..D-104 headers; RISK-2; docs/runbooks/procedures.md § Clean close;
+    context-engine DEC-161, ASK-26
+  - asked: none (orient listed none)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+  - pushed: 4186590: pushed before session start 2026-12-07c, on the owner's go; ci 47795457605
+    success, fuzz skipped
+- **summary** (the owner digest):
+  - Pushed master 2839798..4186590 on the owner's go (records only); CI green, fuzz skipped (IV-27).
+    Full CORE-MATH check clean at 92ad545: 17959805 inputs, 0 mismatches, 3890 s on 6 jobs; a first
+    run was killed at the harness's 2-hour background limit at 8600/8993 chunks. Owner: split the
+    check into resumable parts, jobs sized by CPU load: filed IV-44 (LATER). The 2-hour limit went
+    into docs/context-engine-feedback.md. ASK-26 (context-engine): owner re-confirmed delete; only
+    C:/Users/user/intervals-backup-2026-11-02 was left, sent to the Recycle Bin. Left for 2.0.0
+    (IV-8): owner review of D-95..D-104 and RISK-2, then the version/classifier/CHANGELOG bump and
+    release.md.
+- **Still owed:**
+  - owner: push 92ad545 and this close (records only) owner: review D-95..D-104 and RISK-2; 2.0.0
+    bump, classifier and tag wait for the owner
 - **start head:** 41865903ba9859e46ebe7833ebc0d0d67cc01319
 
 ---
