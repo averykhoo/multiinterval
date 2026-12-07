@@ -650,6 +650,7 @@ _FALLBACK_CASES = [  # exact, and past EXACT_POWER_LIMIT (100000 bits), so the f
 def test_the_exact_fallback_rounds_like_ziv(x, y, monkeypatch):
     """the exact build is reached (asked with the affordable bound and no `too_long`, and it answered)"""
     from multiinterval import elementary
+    monkeypatch.setattr(elementary.backend, 'fast', None)  # the pure path, as under gmpy2 `fast` answers first
     want = [elementary.rounded_pow(x, y, d) for d in (-1, 0, 1)]  # ziv's own answer, at the default cap
     calls = []
     real = elementary.exact_pow
@@ -667,6 +668,7 @@ def test_the_exact_fallback_rounds_like_ziv(x, y, monkeypatch):
 
 def test_the_fallback_declines_past_the_affordable_power(monkeypatch):
     from multiinterval import elementary
+    monkeypatch.setattr(elementary.backend, 'fast', None)  # the pure path, as under gmpy2 `fast` answers first
     x = Fraction(2 ** 1000 + 1, 2 ** 1000)
     want = [elementary.rounded_pow(x, 200, d) for d in (-1, 1)]  # 200200 bits: past EXACT_POWER_LIMIT, so ziv
     builds = []
