@@ -903,7 +903,7 @@ def test_the_pure_give_up_is_the_one_difference_gmpy2_answers_tight(monkeypatch)
     `PrecisionLimitWarning` and the neighbouring double (D-108), where gmpy2 rounds the dyadic operand in MPFR to the
     tight one, silently: equal, or the pure path warned and its double is the outward neighbour of gmpy2's
     """
-    monkeypatch.setattr(elementary, '_POWER_BUDGET', 1 << 32)
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 32)
     x = 2 + Fraction(1, 2 ** 1000000)
     with backend._use('gmpy2'), warnings.catch_warnings():
         warnings.simplefilter('error')
@@ -912,3 +912,24 @@ def test_the_pure_give_up_is_the_one_difference_gmpy2_answers_tight(monkeypatch)
     with backend._use('python'), pytest.warns(PrecisionLimitWarning):
         loose = elementary.rounded_pow(x, 600, DOWN)
     assert loose == math.nextafter(tight, -INF)
+
+
+@pytest.mark.parametrize('name, inverse', [('sin', lambda c: c.div(c.const_pi(), 6)), ('log', lambda c: c.exp(1))])
+def test_the_pure_give_up_of_a_named_function_is_the_same_difference(monkeypatch, name, inverse):
+    """
+    the same for a named function at a 64000-bit dyadic just below f's inverse at a double (IV-46, D-115): sin of
+    pi/6 and log of e there are within 2**-64000 of 1/2 and 1, just below. gmpy2 rounds UP to that double, tight and
+    silent; the pure path gives up at its budget with the outward neighbour, warned
+    """
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
+    k = 64000
+    value = inverse(gmpy2.context(precision=k + 64))
+    exact = Fraction(*value.as_integer_ratio())
+    x = Fraction(math.floor(exact * 2 ** k), 2 ** k)
+    with backend._use('gmpy2'), warnings.catch_warnings():
+        warnings.simplefilter('error')
+        tight = elementary.rounded(name, x, UP)
+    assert tight == {'sin': 0.5, 'log': 1.0}[name]
+    with backend._use('python'), pytest.warns(PrecisionLimitWarning, match=f'^{name}: .*MULTIINTERVAL_BACKEND=gmpy2'):
+        loose = elementary.rounded(name, x, UP)
+    assert loose == math.nextafter(tight, INF)

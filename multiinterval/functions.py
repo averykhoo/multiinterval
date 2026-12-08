@@ -346,6 +346,11 @@ class _Function:
           exact end is the lower for DOWN and the higher for UP: no compare
         * otherwise (both rounded to nearest, a float end) `elementary.compare` decides, as before
 
+        where `compare` decides and the two doubles are equal or neighbours, the values may be within 2^-K of each
+        other for any K, so `compare` is metered there (D-116): when its budget runs out it warns
+        (`PrecisionLimitWarning`) and the outer of the two doubles is given, closed (the lower for DOWN, the higher for
+        UP): one of the two candidates, so at most one ulp past the right end, and closed where that may be open
+
         monotonicity holds only between roundings in ONE direction: a double to nearest below another rounded DOWN
         can still stand for the greater value (f(b) just above d rounded DOWN to d, f(a) just below next(d) to nearest next(d)). so when one
         end is rounded to nearest (a float end of a non-outward class) and the other is not, the doubles say nothing
@@ -363,8 +368,11 @@ class _Function:
                 return end_b
             if is_float(va) != is_float(vb):  # one end exact, the other rounded in the `want` direction
                 return end_b if is_float(va) else end_a
-        # IV-46 wave 3: the meter goes here (D-116: on give-up take the end closed, with PrecisionLimitWarning)
-        return end_a if elementary.compare(self.name, a, b) * -want < 0 else end_b
+        (va, _), (vb, _) = end_a, end_b
+        order = elementary.compare(self.name, a, b, self.name if _neighbours(va, vb) else None)
+        if order == 0:  # the meter ran out (D-116): the outer double, closed
+            return (min(va, vb) if want == DOWN else max(va, vb)), True
+        return end_a if order * -want < 0 else end_b
 
     def _rounds_directed(self, x) -> bool:
         """whether `end` rounds x's value in the `want` direction (an exact x, or a float x of an outward class), not to nearest"""
@@ -451,12 +459,16 @@ class _Function:
         if left is None and right is None:
             # order the two ends by their rounded values, as `lower_end` (rounding is monotone): by the DOWN values,
             # then by the UP values, then, flags alike on both, either order gives the same piece; compare last
+            # `compare` is metered where the doubles are equal or neighbours, and when it runs out the outer doubles
+            # are given, closed, as in `lower_end`
             a, b = left_x, right_x
             if self._rounds_directed(a[0]) != self._rounds_directed(b[0]):  # one end to nearest: see `lower_end`
-                # IV-46 wave 3: the meter goes here, as in `lower_end`
-                a_low = elementary.compare(self.name, a[0], b[0]) < 0
-                low, high = (a, b) if a_low else (b, a)
-                return self.between(low, high)
+                down_a, down_b, up_a, up_b = self.end(*a, DOWN), self.end(*b, DOWN), self.end(*a, UP), self.end(*b, UP)
+                near = _neighbours(down_a[0], down_b[0]) and _neighbours(up_a[0], up_b[0])
+                order = elementary.compare(self.name, a[0], b[0], self.name if near else None)
+                if order == 0:
+                    return _settled(min(down_a[0], down_b[0]), True, max(up_a[0], up_b[0]), True)
+                return _settled(*down_a, *up_b) if order < 0 else _settled(*down_b, *up_a)
             down_a, down_b = self.end(*a, DOWN), self.end(*b, DOWN)
             up_a = up_b = None
             if down_a[0] != down_b[0]:
@@ -468,8 +480,10 @@ class _Function:
                 elif down_a[1] == down_b[1] and up_a[1] == up_b[1]:
                     a_low = True
                 else:
-                    # IV-46 wave 3: the meter goes here, as in `lower_end`
-                    a_low = elementary.compare(self.name, a[0], b[0]) < 0
+                    order = elementary.compare(self.name, a[0], b[0], self.name)  # equal doubles: neighbours
+                    if order == 0:
+                        return _settled(down_a[0], True, up_a[0], True)
+                    a_low = order < 0
             if a_low:
                 return _settled(*down_a, *(up_b or self.end(*b, UP)))
             return _settled(*down_b, *(up_a or self.end(*a, UP)))
@@ -481,6 +495,17 @@ class _Function:
             return _settled(lo, lo_closed, v, v_closed)
         hi, hi_closed = self.end(*x_end, UP)
         return _settled(v, v_closed, hi, hi_closed)
+
+
+def _neighbours(u, v) -> bool:
+    """whether two end values are equal, or two neighbouring doubles (an exact int or Fraction counts as the double it equals)"""
+    if u == v:
+        return True
+    try:
+        fu, fv = float(u), float(v)
+    except OverflowError:
+        return False
+    return fu == u and fv == v and math.nextafter(fu, fv) == fv
 
 
 def _inside_k(lo, hi, offset: Fraction) -> Tuple[int, int]:

@@ -446,8 +446,9 @@ class _Periodic(NamedTuple):
 
 def _trig_branch(g: str, image: Cuts, sign: int, m: int, increasing: bool) -> Branch:
     """the branch whose inverse is `m pi + sign * g(v)`: rational only at m = 0 where g(v) = 0"""
+    op = {'asin': 'sin_rev', 'acos': 'cos_rev', 'atan': 'tan_rev'}[g]  # the reverse op, for a give-up's warning
     return Branch(image, lambda v: 0 if m == 0 and elementary.exact(g, v) == 0 else None,
-                  lambda v, direction: elementary.rounded_inverse_trig(g, v, sign, m, direction), increasing)
+                  lambda v, direction: elementary.rounded_inverse_trig(g, v, sign, m, direction, op), increasing)
 
 
 _UNIT = _one(-1, 1)

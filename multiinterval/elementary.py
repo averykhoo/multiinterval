@@ -20,6 +20,8 @@ correctly rounded one, and both are the same on every platform.
 the enclosures are fixed-point intervals: a pair of ints `(lo, hi)` standing for
 `[lo / 2**p, hi / 2**p]`, where every operation rounds its low end down and its high end up.
 """
+import contextlib
+import contextvars
 import math
 import struct
 from fractions import Fraction
@@ -67,21 +69,88 @@ _MAX_PRECISION = 1 << 22  # a guard against a missed exact case, which would oth
 _ZIV_EXACT_CAP = 1 << 12
 _AFFORDABLE_POWER = 1 << 26
 # past both (a power too long to build, within 2**-_ZIV_EXACT_CAP of a breakpoint: `(2 + 2**-2000000) ** 600`, RISK-2)
-# ziv goes on under a metered work budget (D-108): per iteration at working precision q it charges
-# `(k_log + k_exp + 12) * q * isqrt(q) + q * q // 4` units (the series terms summed, 12 squarings, ln 2; about 0.25 ns
-# a unit here, 2026-12-08), and gives up before a doubling that would take the total past _POWER_BUDGET. integers
-# only and no clock (D-106: a clock makes the answer depend on the machine and its load), so every machine gives
-# up at the same precision, and the result is then the outward double of the last enclosure with a `PrecisionLimitWarning`:
-# a valid bound, one ulp looser than the tight one at most (NEAREST: the even one of the two doubles it straddles).
-# 2**36 (owner, D-109) is about 17 s nominal, 8.4 s to 17 s observed here (2026-12-08). a fixed precision would not do:
-# at one precision the cost differs about 90 times between inputs. a private constant, not a setting (yet)
-_POWER_BUDGET = 1 << 36
+# ziv goes on under a metered work budget (D-108), and so does every other ziv loop on an exact argument whose value
+# may sit within 2**-K of a rounding breakpoint for any K (`sin` of a 64000-bit approximation of pi/6, atan2, the
+# periodic reverse ops; D-113, D-115): `_Work`, below. the kernels charge by formula at their own precision (series
+# terms times q * isqrt(q), the constants by their size; about 0.25 ns a unit here, 2026-12-08), and ziv gives up
+# before a doubling predicted to take the total past _WORK_BUDGET, once its enclosure rounds to two neighbouring
+# doubles. integers only and no clock (D-106: a clock makes the answer depend on the machine and its load), so every
+# machine gives up at the same precision, and the result is then the outward double of the last enclosure with a
+# `PrecisionLimitWarning`: a valid bound, one ulp looser than the tight one at most (NEAREST: the even one of the two
+# doubles it straddles). the budget is per value rounded (one end of one result), not per operation. 2**36 (owner,
+# D-109) is about 17 s nominal, 8.4 s to 17 s observed for a power here (2026-12-08). a fixed precision would not do:
+# at one precision the cost differs about 90 times between inputs. a private constant, not a setting (D-112), read at
+# each call
+_WORK_BUDGET = 1 << 36
 
 Fix = Tuple[int, int]  # a fixed-point enclosure at an implied precision p
 
 
 class _Retry(Exception):
     """the enclosure at this precision cannot answer (a divisor or a sign straddles zero)"""
+
+
+# THE WORK METER (D-108, D-115)
+
+class _Work:
+    """
+    the metered work of one value's ziv iterations, in integers. the kernels charge `now` through `_charge` while the
+    `_Work` is the active meter (`_METER`, set by `_metered`), by formula and never by real work: the constants are
+    cached, so real work would depend on what the process ran before. `_ziv` zeroes `now` before each iteration,
+    `can_double` moves it into `spent`, and `last` is the last enclosure `(lo, hi)` that did not settle
+
+    `begin`, `cost`, `q`, `terms` and `ln2` are the explicit meter `literals` orders its far ends with (`_log_rational`'s
+    `work` argument adds its terms there): a separate count, never the active meter's
+    """
+    __slots__ = ('spent', 'now', 'last', 'q', 'terms', 'ln2')
+
+    def __init__(self):
+        self.spent = self.now = self.q = self.terms = 0
+        self.last = None
+        self.ln2 = False
+
+    def begin(self, q: int) -> None:
+        self.q, self.terms, self.ln2 = q, 0, False
+
+    @staticmethod
+    def cost(q: int, terms: int, ln2: bool) -> int:
+        return (terms + 12) * q * math.isqrt(q) + (q * q // 4 if ln2 else 0)
+
+    def can_double(self) -> bool:
+        """
+        charge the iteration just run (`now`); then is the next one within the budget? it is predicted at 181/32 (4
+        sqrt 2) of this one: twice the precision, twice the terms and a q * isqrt(q) that grows 2 sqrt 2. a constant's
+        charge grows 4, so it is over-predicted a little: a give-up can only come earlier, never later
+        """
+        self.spent += self.now
+        following, self.now = self.now * 181 // 32, 0
+        return self.spent + following <= _WORK_BUDGET
+
+
+# the active meter: a context variable, so two threads or two asyncio tasks never charge each other's (D-108)
+_METER = contextvars.ContextVar('multiinterval.elementary._METER', default=None)
+
+
+def _charge(units: int) -> None:
+    """add `units` to the active meter's iteration, if one is active"""
+    work = _METER.get()
+    if work is not None:
+        work.now += units
+
+
+def _units(q: int) -> int:
+    """the charge of one term of a series at precision q: a multiplication of q-bit ints, about q * sqrt(q)"""
+    return q * math.isqrt(q)
+
+
+@contextlib.contextmanager
+def _metered(work):
+    """`work` (a `_Work`, or None for none) as the active meter inside the block, the one outside restored after"""
+    token = _METER.set(work)
+    try:
+        yield work
+    finally:
+        _METER.reset(token)
 
 
 # FIXED-POINT INTERVAL ARITHMETIC
@@ -173,15 +242,36 @@ def _guard(p: int) -> int:
     return p.bit_length() + 8
 
 
-def _cached(compute):
-    """a constant computed at the next multiple of 64 bits and cached there"""
-    at = lru_cache(maxsize=16)(compute)
+def _cached(charge):
+    """
+    a constant computed at the next multiple of 64 bits and cached there. an active meter is charged `charge(top)` on
+    every call, and the computation runs with none, so a cache miss charges what a hit does (D-115)
+    """
+    def wrap(compute):
+        at = lru_cache(maxsize=16)(compute)
 
-    def constant(p: int) -> Fix:
-        top = (p + 63) // 64 * 64
-        return _shift(at(top), p - top)
-    constant.__doc__ = compute.__doc__
-    return constant
+        def constant(p: int) -> Fix:
+            top = (p + 63) // 64 * 64
+            work = _METER.get()
+            if work is None:
+                return _shift(at(top), p - top)
+            work.now += charge(top)
+            with _metered(None):
+                return _shift(at(top), p - top)
+        constant.__doc__ = compute.__doc__
+        constant.cache_clear = at.cache_clear
+        return constant
+    return wrap
+
+
+def _constant_units(top: int) -> int:
+    """ln 2 and ln 10, two series of about top / 3 terms on top-bit ints (IV-45's ln 2 charge)"""
+    return top * top // 4
+
+
+def _pi_units(top: int) -> int:
+    """pi, by binary splitting: about log(top) levels of top-bit products"""
+    return _units(top) * top.bit_length() // 4
 
 
 _CHUDNOVSKY_A, _CHUDNOVSKY_B, _CHUDNOVSKY_C = 13591409, 545140134, 640320
@@ -205,7 +295,7 @@ def _chudnovsky_split(a: int, b: int) -> Tuple[int, int, int]:
     return p1 * p2, q1 * q2, q2 * t1 + p1 * t2
 
 
-@_cached
+@_cached(_pi_units)
 def _pi(p: int) -> Fix:
     """
     chudnovsky: pi = 426880 sqrt(10005) / S, S = sum of t_j, t_j = (-1)**j (6j)! (A + B j) / ((3j)! (j!)**3 C**(3j)),
@@ -233,14 +323,14 @@ def _pi(p: int) -> Fix:
     return lo, hi
 
 
-@_cached
+@_cached(_constant_units)
 def _ln2(p: int) -> Fix:
     """ln 2 = 2 atanh(1/3)"""
     q = p + _guard(p)
     return _shift(_scale(_series_atan_inv(3, q, False), 2), p - q)
 
 
-@_cached
+@_cached(_constant_units)
 def _ln10(p: int) -> Fix:
     """ln 10 = 3 ln 2 + ln(5/4) = 3 ln 2 + 2 atanh(1/9)"""
     q = p + _guard(p)
@@ -252,8 +342,9 @@ def _ln10(p: int) -> Fix:
 def _exp_fix(x: Fix, p: int, work=None) -> Tuple[Fraction, Fraction]:
     """
     exp over an enclosure x (|x| < 2**12), as Fractions: x = k ln 2 + r, then exp(r / 2**s) by taylor
-    and s squarings. the squarings double the relative error s times, which the guard bits pay for. a `work` meters
-    the terms; ln 2 is left out where k is 0
+    and s squarings. the squarings double the relative error s times, which the guard bits pay for. it charges the
+    active meter its terms and squarings; a `work` (literals' explicit meter) counts the terms; ln 2 is left out where
+    k is 0
     """
     s = 12
     mid = float(Fraction(x[0] + x[1], 2 << p))  # an estimate: any k that leaves |r| small is correct
@@ -271,6 +362,7 @@ def _exp_fix(x: Fix, p: int, work=None) -> Tuple[Fraction, Fraction]:
         m = _magnitude(term)
         if m <= 1:
             break
+    _charge((n + s) * _units(q))
     if work is not None:
         work.terms += n
         work.ln2 = work.ln2 or k != 0
@@ -285,8 +377,8 @@ def _exp_fix(x: Fix, p: int, work=None) -> Tuple[Fraction, Fraction]:
 
 def _log_rational(x: Fraction, p: int, work=None) -> Fix:
     """
-    ln x for an exact x > 0: x = 2**e y with y in [2/3, 4/3], ln y = 2 atanh((y - 1) / (y + 1)). a `work` meters the
-    terms; ln 2 is left out where e is 0
+    ln x for an exact x > 0: x = 2**e y with y in [2/3, 4/3], ln y = 2 atanh((y - 1) / (y + 1)). it charges the active
+    meter its terms; a `work` (literals' explicit meter) counts them; ln 2 is left out where e is 0
     """
     # y = N / D with ints, never normalised: a Fraction would take a gcd of size-bit ints, and that was 26 s at 10**1000000
     e = x.numerator.bit_length() - x.denominator.bit_length()
@@ -311,6 +403,7 @@ def _log_rational(x: Fraction, p: int, work=None) -> Fix:
         if m <= 1:
             break
     atanh = _widen(total, 2 * m + 2)
+    _charge(k * _units(q))
     if work is not None:
         work.terms += k
         work.ln2 = work.ln2 or e != 0
@@ -354,6 +447,7 @@ def _atan_rational(x: Fraction, p: int) -> Fix:
         m = _magnitude(term)
         if m <= 1:
             break
+    _charge((k + 3) * _units(q))  # the terms, and the three halvings' divisions (their roots charge themselves)
     return _shift(_scale(_widen(total, 2 * m + 2), 8), p - q)
 
 
@@ -364,6 +458,7 @@ def _atan_fractions(lo: Fraction, hi: Fraction, p: int) -> Tuple[Fraction, Fract
 
 def _sqrt_fix(a: Fix, p: int) -> Fix:
     """sqrt over an enclosure of a value >= 0"""
+    _charge(_units(p))
     lo = math.isqrt(max(a[0], 0) << p)
     h = max(a[1], 0) << p
     r = math.isqrt(h)
@@ -372,6 +467,7 @@ def _sqrt_fix(a: Fix, p: int) -> Fix:
 
 def _sqrt_fractions(x: Fraction, p: int) -> Tuple[Fraction, Fraction]:
     """sqrt of an exact x > 0 with p bits of relative precision: sqrt(n / d) = sqrt(n d) / d"""
+    _charge(_units(p))
     n = x.numerator * x.denominator
     k = max(0, p - n.bit_length() // 2)
     s = math.isqrt(n << (2 * k))
@@ -420,6 +516,7 @@ def _series_sin_cos(first: Fix, r2: Fix, q: int, odd: int) -> Fix:
         m = _magnitude(term)
         if m <= 1:
             break
+    _charge((n - odd) // 2 * _units(q))
     return _widen(total, 2 * m + 2)
 
 
@@ -856,9 +953,10 @@ _AT_INFINITY = {
 
 # ROUNDING
 
-def rounded(name: str, x, direction: int, base=None) -> float:
+def rounded(name: str, x, direction: int, base=None, op: Optional[str] = None) -> float:
     """
-    f(x) rounded to a double (DOWN, NEAREST or UP) for an exact x inside the domain
+    f(x) rounded to a double (DOWN, NEAREST or UP) for an exact x inside the domain. `op` is the operation the caller
+    used, for the give-up warning (the name by default)
 
     >>> rounded('exp', 1, DOWN), rounded('exp', 1, UP)
     (2.718281828459045, 2.7182818284590455)
@@ -870,11 +968,12 @@ def rounded(name: str, x, direction: int, base=None) -> float:
     value = exact(name, x, base, EXACT_POWER_LIMIT)
     if value is not None:
         return value if is_infinite(value) else round_rational(value, direction)
-    if is_infinite(x):  # atan(±inf) = ±pi/2, acot(-inf) = pi
-        if name == 'acot':
-            return _ziv(lambda p: _fractions(_pi(p), p), direction)
-        sign = 1 if x > 0 else -1
-        return sign * _ziv(lambda p: _fractions(_shift(_pi(p), -1), p), direction * sign)
+    if is_infinite(x):  # atan(±inf) = ±pi/2, acot(-inf) = pi: pi is no hard case, so no meter
+        with _metered(None):
+            if name == 'acot':
+                return _ziv(lambda p: _fractions(_pi(p), p), direction)
+            sign = 1 if x > 0 else -1
+            return sign * _ziv(lambda p: _fractions(_shift(_pi(p), -1), p), direction * sign)
     x = Fraction(x)
     outside = _beyond(name, x, base)
     if outside is not None:
@@ -882,58 +981,93 @@ def rounded(name: str, x, direction: int, base=None) -> float:
     fast = backend.fast  # read at each call: the backend only picks the double (multiinterval._gmpy2)
     if fast is not None and (answer := fast.rounded(name, x, direction, base)) is not None:
         return answer
-    return _ziv(lambda p: _enclose(name, x, p, base), direction)
+    with _metered(_Work()) as work:
+        answer = _ziv(lambda p: _enclose(name, x, p, base), direction)
+    if answer is not None:
+        return answer
+    remedy = _GMPY2_REMEDY.format('arguments') if _gmpy2_answers(name, base) else ''
+    return _give_up(work.last, direction, op or name, 'the value at an exact argument', '', remedy)
 
 
-class _Work:
+# the names `_gmpy2.rounded` answers for a dyadic argument within its bound, tight: its NATIVE ones, and atan and acot
+# of any rational (pinned to `_gmpy2.NATIVE` by tests/test_precision_limit.py); rootn for 0 < n < 2**31, not log to a
+# base (a quotient), not acoth
+_GMPY2_NAMES = frozenset((
+    'sqrt', 'exp', 'exp2', 'exp10', 'log', 'log2', 'log10', 'sin', 'cos', 'tan', 'asin', 'acos', 'atan',
+    'sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh', 'expm1', 'log1p', 'cbrt', 'cot', 'sec', 'csc',
+    'coth', 'csch', 'sech', 'acot'))
+_GMPY2_REMEDY = '; for the tight answer on smaller dyadic {}: MULTIINTERVAL_BACKEND=gmpy2'
+
+
+def _gmpy2_answers(name: str, base) -> bool:
+    """whether gmpy2 rounds f at a short dyadic argument tight, where the pure path gave up: the remedy to name"""
+    if name == 'rootn':
+        return 0 < base < 1 << 31
+    return name in _GMPY2_NAMES and not (name == 'log' and base is not None)
+
+
+def _ziv(enclose, direction: int, cap=None, start=_START_PRECISION) -> Optional[float]:
     """
-    the metered work of ziv's iterations (D-108), in integers: `begin(q)` opens an iteration, `_log_rational` and
-    `_exp_fix` add the series terms they sum to `terms` and say in `ln2` that they used ln 2 (charged by formula, never
-    by real work: `_ln2` is cached, so real work would depend on what the process ran before)
+    the double the enclosures round to; with a `cap`, None once p passes it (the caller has another way). under an
+    active meter (`_metered`), whose `_Work` `enclose`'s kernels charge, it is metered: its `last` is left holding the
+    last enclosure that did not settle, and it is None as well once the next iteration is predicted to take the work
+    past `_WORK_BUDGET` and that enclosure rounds to two neighbouring doubles (`_give_up` then gives the outward one, at
+    most one ulp loose). an enclosure that is not that narrow yet is never given up on: ziv goes on, so a give-up's
+    one-ulp promise holds without exception (D-115). an iteration that raised `_Retry` is charged
     """
-    __slots__ = ('spent', 'q', 'terms', 'ln2')
-
-    def __init__(self):
-        self.spent = self.q = self.terms = 0
-        self.ln2 = False
-
-    def begin(self, q: int) -> None:
-        self.q, self.terms, self.ln2 = q, 0, False
-
-    @staticmethod
-    def cost(q: int, terms: int, ln2: bool) -> int:
-        return (terms + 12) * q * math.isqrt(q) + (q * q // 4 if ln2 else 0)
-
-    def can_double(self) -> bool:
-        """charge the iteration just run; then is the next one (twice q, twice the terms) within the budget?"""
-        self.spent += self.cost(self.q, self.terms, self.ln2)
-        return self.spent + self.cost(2 * self.q, 2 * self.terms, self.ln2) <= _POWER_BUDGET
-
-
-def _ziv(enclose, direction: int, cap=None, last=None, work=None, start=_START_PRECISION) -> Optional[float]:
-    """
-    the double the enclosures round to; with a `cap`, None once p passes it (the caller has another way). `last`,
-    a list, is left holding the last enclosure `(lo, hi)` that did not settle. `work`, a `_Work` that `enclose` meters
-    into, makes it None as well once the next iteration would take the metered work past `_POWER_BUDGET`
-    """
+    work = _METER.get()
     p = start
     while p <= _MAX_PRECISION:
         if cap is not None and p > cap:
             return None
+        if work is not None:
+            work.now = 0
         try:
             lo, hi = enclose(p)
         except _Retry:
+            if work is not None:
+                work.can_double()  # charged; with no enclosure there is nothing to give up with
             p *= 2
             continue
         a, b = round_rational(lo, direction), round_rational(hi, direction)
         if a == b:
             return a
-        if last is not None:
-            last[:] = [(lo, hi)]
-        if work is not None and not work.can_double():
-            return None
+        if work is not None:
+            work.last = lo, hi
+            if not work.can_double() and math.nextafter(a, b) == b:
+                return None
         p *= 2
     raise ArithmeticError('the enclosure never narrowed to one double: an exact case was missed')
+
+
+def _give_up(last: Tuple[Fraction, Fraction], direction: int, op: str, subject: str, cause: str, remedy: str) -> float:
+    """
+    the double for a value whose ziv loop ran out of budget, from `last`, its last enclosure (any sign already applied),
+    which rounds to two neighbouring doubles (`_ziv`'s condition), with a `PrecisionLimitWarning` naming `op`.
+    directed: the outward one, a valid bound whose neighbour is the tight one. NEAREST: the enclosure straddles a
+    midpoint, so either neighbour is within half an ulp and a hair, and the even one is what the midpoint rounds to
+    (symmetric, whichever side the enclosure leans); the largest finite double where that is inf, the value being
+    finite. the texts: `subject` is what was rounded, `cause` a parenthesis after the budget, `remedy` a sentence
+    after the one to fail instead
+    """
+    lo, hi = last
+    if direction == NEAREST:
+        a, b = round_rational(lo, NEAREST), round_rational(hi, NEAREST)
+        assert math.nextafter(a, b) == b, (a, b)
+        warn(PrecisionLimitWarning, f'{op}: {subject} is too close to a midpoint between two doubles to tell which is '
+             f'nearer within the work budget{cause}; the double given is one of the two nearest, within one ulp of the '
+             f'value and may not be the nearest. to fail instead: warnings.simplefilter("error", '
+             f'PrecisionLimitWarning){remedy}')
+        picked = a if _even_mantissa(a) else b
+        # the overflow midpoint (between the largest double and 2**1024) rounds to inf, but the value is finite
+        return math.copysign(MAX, picked) if math.isinf(picked) else picked
+    outward = round_rational(lo if direction == DOWN else hi, direction)
+    tight = round_rational(hi if direction == DOWN else lo, direction)
+    assert math.nextafter(outward, tight) == tight, (outward, tight)
+    warn(PrecisionLimitWarning, f'{op}: {subject} is too close to a rounding boundary to settle within the work '
+         f'budget{cause}; the bound given is the neighbouring double, at most one ulp wider than the tightest. to fail '
+         f'instead: warnings.simplefilter("error", PrecisionLimitWarning){remedy}')
+    return outward
 
 
 def _beyond(name: str, x: Fraction, base):
@@ -1117,47 +1251,25 @@ def rounded_pow(x, y, direction: int, name: str = 'pow') -> float:
         return answer
     extra = max(0, abs(y.numerator).bit_length() - y.denominator.bit_length()) + 16
 
-    work = _Work()
-
     def enclose(p):
         q = p + extra
-        work.begin(q)
-        return _exp_fix(_mul(_log_rational(x, q, work), _fix(y, q), q), q, work)
-    answer = _ziv(enclose, direction, _ZIV_EXACT_CAP)
+        return _exp_fix(_mul(_log_rational(x, q), _fix(y, q), q), q)
+    with _metered(None):  # unmetered to the cap, as IV-45 has it: the meter starts past it
+        answer = _ziv(enclose, direction, _ZIV_EXACT_CAP)
     if answer is not None:
         return answer
     # ziv stalled: the power is within 2**-_ZIV_EXACT_CAP of a breakpoint, or exact and long (IV-5)
     value = exact_pow(x, y, _AFFORDABLE_POWER, None)
     if value is not None:
         return round_rational(value, direction)
-    last = []
-    answer = _ziv(enclose, direction, None, last, work, 2 * _ZIV_EXACT_CAP)  # on from where the first stopped
+    with _metered(_Work()) as work:
+        answer = _ziv(enclose, direction, start=2 * _ZIV_EXACT_CAP)  # on from where the first stopped
     if answer is not None:
         return answer
     # still unsettled at the budget (RISK-2, D-105, D-108): the last enclosure, far narrower than a double, rounds to two
     # neighbouring doubles
-    lo, hi = last[0]
-    if direction == NEAREST:
-        # it straddles a midpoint: either neighbour is within half an ulp and a hair, and the even one is what the
-        # midpoint rounds to: symmetric, whichever side the enclosure leans
-        a, b = round_rational(lo, NEAREST), round_rational(hi, NEAREST)
-        warn(PrecisionLimitWarning, f'{name}: the power of exact operands is too close to a midpoint between two doubles '
-             'to tell which is nearer within the work budget (an exact power too long to build, or an irrational one); '
-             'the double given is one of the two nearest, within one ulp of the value and may not be the nearest. to '
-             'fail instead: warnings.simplefilter("error", PrecisionLimitWarning); for the tight answer on smaller '
-             'dyadic operands: MULTIINTERVAL_BACKEND=gmpy2')
-        picked = a if _even_mantissa(a) else b
-        # the overflow midpoint (between the largest double and 2**1024) rounds to inf, but the value is finite
-        return math.copysign(MAX, picked) if math.isinf(picked) else picked
-    # the outward one is a valid bound, and the tight one is its neighbour
-    outward = round_rational(lo if direction == DOWN else hi, direction)
-    tight = round_rational(hi if direction == DOWN else lo, direction)
-    assert math.nextafter(outward, tight) == tight, (outward, tight)
-    warn(PrecisionLimitWarning, f'{name}: the power of exact operands is too close to a rounding boundary to settle '
-         'within the work budget (an exact power too long to build, or an irrational one); the bound given is the '
-         'neighbouring double, at most one ulp wider than the tightest. to fail instead: warnings.simplefilter("error", PrecisionLimitWarning); for the tight '
-         'answer on smaller dyadic operands: MULTIINTERVAL_BACKEND=gmpy2')
-    return outward
+    return _give_up(work.last, direction, name, 'the power of exact operands',
+                    ' (an exact power too long to build, or an irrational one)', _GMPY2_REMEDY.format('operands'))
 
 
 def _even_mantissa(d: float) -> bool:
@@ -1206,7 +1318,7 @@ def rounded_angle(q, m: int, direction: int) -> float:
     if q == 0 and m == 0:
         return 0.0
     if m == 0:  # atan2's value there is atan q: `rounded` has the tiny rows, and gmpy2's atan of any rational
-        return rounded('atan', q, direction)
+        return rounded('atan', q, direction, op='atan2')
     fast = backend.fast
     if fast is not None and (answer := fast.rounded_angle(q, m, direction)) is not None:
         return answer
@@ -1214,7 +1326,14 @@ def rounded_angle(q, m: int, direction: int) -> float:
     def enclose(p):
         lo, hi = _fractions(_add(_atan_rational(q, p), _scale(_shift(_pi(p), -1), m)), p)
         return lo, hi
-    return _ziv(enclose, direction)
+    with _metered(_Work()) as work:
+        answer = _ziv(enclose, direction)
+    if answer is not None:
+        return answer
+    # gmpy2 answers these m by atan2 of two ints (`_gmpy2.rounded_angle`), any rational q within its bound
+    gmpy2 = m in (1, -1) or (m == 2 and q < 0) or (m == -2 and q > 0)
+    return _give_up(work.last, direction, 'atan2', 'the angle of exact coordinates', '',
+                    _GMPY2_REMEDY.format('coordinates') if gmpy2 else '')
 
 
 # PI, FOR THE PERIODIC FUNCTIONS
@@ -1244,7 +1363,7 @@ def floor_over_pi(x, offset: Fraction) -> Tuple[int, bool]:
         p *= 2
 
 
-def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int) -> float:
+def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int, op: Optional[str] = None) -> float:
     """
     `k pi + sign * f(v)` rounded to a double (DOWN, NEAREST or UP), f one of asin, acos, atan at an exact
     v in its domain (atan also at ±inf, where it is ±pi/2), sign ±1 and k an int: the ends of the
@@ -1252,7 +1371,8 @@ def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int) -> flo
     into k; then the value is rational only where k = 0 and f(v) = 0, so ziv's loop ends everywhere
     else: `k pi + r` for a rational r != 0 would make v the transcendental sin, cos or tan of a
     rational, and asin(±1), atan(±inf) are odd multiples of pi/2. the working precision grows with k's
-    bits, since the value's size does
+    bits, since the value's size does. `op` is the reverse op the caller is, for the give-up warning (the name by
+    default)
 
     >>> rounded_inverse_trig('asin', 1, 1, 0, UP) == math.nextafter(math.pi / 2, INF)
     True
@@ -1271,7 +1391,7 @@ def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int) -> flo
         return round_rational(sign * value, direction)
     if k == 0 and not is_infinite(v):
         # the value is sign * f(v), and rounding a negation swaps DOWN and UP: `rounded` has the tiny and near-1 cases and gmpy2
-        return sign * rounded(name, v, direction * sign) + 0.0
+        return sign * rounded(name, v, direction * sign, op=op or name) + 0.0
     fast = backend.fast
     if fast is not None and (answer := fast.rounded_inverse_trig(name, v, sign, k, direction)) is not None:
         return answer
@@ -1291,37 +1411,65 @@ def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int) -> flo
                 lo, hi = -hi, -lo
         k_lo, k_hi = _fractions(_scale(_pi(q), k), q)
         return lo + k_lo, hi + k_hi
-    return _ziv(enclose, direction)
+    with _metered(_Work()) as work:
+        answer = _ziv(enclose, direction)
+    if answer is not None:
+        return answer
+    # no gmpy2 remedy: it answers k = 0 only, which went through `rounded` above
+    return _give_up(work.last, direction, op or name, 'a branch end of the reverse of a periodic function', '', '')
 
 
 def _inverse_enclosure(name: str, v: Fraction, q: int) -> Tuple[Fraction, Fraction]:
     """
     f(v) to at least precision q, computed at the next multiple of 64 bits and kept: the periodic
     reverse ops round `k pi + f(v)` at one v for thousands of k, whose sizes move q (trig-rev-far). a
-    tighter enclosure rounds to the same double, the correctly rounded one
+    tighter enclosure rounds to the same double, the correctly rounded one. the active meter is charged what the
+    computation charged, on every call: a cache hit charges what a miss does (D-115)
     """
-    return _inverse_enclosure_at(name, v, (q + 63) // 64 * 64)
+    lo, hi, units = _inverse_enclosure_at(name, v, (q + 63) // 64 * 64)
+    _charge(units)
+    return lo, hi
 
 
 @lru_cache(maxsize=64)
-def _inverse_enclosure_at(name: str, v: Fraction, p: int) -> Tuple[Fraction, Fraction]:
-    return _enclose(name, v, p)
+def _inverse_enclosure_at(name: str, v: Fraction, p: int) -> Tuple[Fraction, Fraction, int]:
+    """the enclosure and the units it charges, computed under a meter of its own"""
+    with _metered(_Work()) as work:
+        lo, hi = _enclose(name, v, p)
+    return lo, hi, work.now
 
 
-def compare(name: str, x, y) -> int:
-    """the sign of f(x) - f(y) for exact x, y where the two values are known to differ"""
+def compare(name: str, x, y, op: Optional[str] = None) -> int:
+    """
+    the sign of f(x) - f(y) for exact x, y where the two values are known to differ. with an `op` (the caller's
+    operation) it is metered as a value rounded is (D-116): 0 once the next iteration would take the work past
+    `_WORK_BUDGET`, with a `PrecisionLimitWarning` saying the outer of the two ends' doubles is given, closed. a
+    caller passes `op` only where the two doubles are equal or neighbours, so that end is at most one ulp wider
+    """
+    work = None if op is None else _Work()
     p = _START_PRECISION
-    while p <= _MAX_PRECISION:
-        try:
-            a, b = _point_enclosure(name, x, p), _point_enclosure(name, y, p)
-        except _Retry:
+    with _metered(work):
+        while p <= _MAX_PRECISION:
+            if work is not None:
+                work.now = 0
+            try:
+                a, b = _point_enclosure(name, x, p), _point_enclosure(name, y, p)
+            except _Retry:
+                if work is not None:
+                    work.can_double()
+                p *= 2
+                continue
+            if a[1] < b[0]:
+                return -1
+            if b[1] < a[0]:
+                return 1
+            if work is not None and not work.can_double():
+                warn(PrecisionLimitWarning, f'{op}: the values at two ends of a piece are too close to order within '
+                     'the work budget; the end given is the outer of their two doubles, closed: at most one ulp wider '
+                     'than the tightest, and closed where the tightest may be open. to fail instead: '
+                     'warnings.simplefilter("error", PrecisionLimitWarning)')
+                return 0
             p *= 2
-            continue
-        if a[1] < b[0]:
-            return -1
-        if b[1] < a[0]:
-            return 1
-        p *= 2
     raise ArithmeticError('the two values never separated: they are equal')
 
 

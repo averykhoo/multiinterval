@@ -90,9 +90,9 @@ def spy(monkeypatch):
     calls = []
     real = elementary.compare
 
-    def counted(name, x, y):
+    def counted(name, x, y, op=None):
         calls.append((name, x, y))
-        return real(name, x, y)
+        return real(name, x, y, op)
 
     monkeypatch.setattr(elementary, 'compare', counted)
     return calls
