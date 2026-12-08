@@ -4,6 +4,13 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-08a · kind: open
+
+- **opened:** 2026-12-08T11:41:44+08:00 by claude-code/claude-opus-5-5
+- **start head:** b6066d898e3a96d6d93ac4429fbc0349802bcb83
+
+---
+
 ## 2026-12-07c · kind: close
 
 - **rows:** push 4186590 (ci 47795457605 green, fuzz skipped by paths-ignore); IV-44 (filed, LATER,
