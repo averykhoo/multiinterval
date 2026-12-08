@@ -19,3 +19,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **control:** individual: tests/test_pown_huge.py pins the cases that do finish
 - **from:** IV-5, session 2026-12-07a
 - **retired:** session 2026-12-08a (claude-code/claude-opus-5-5): IV-45 ffe488d: rounded_pow gives up at a metered work budget with PrecisionLimitWarning, D-108; kept so its id is never reused
+
+## RISK-3: the periodic residual's guard 42*(bits(d)+size)+2 rests on Mahler's bound alone; a guard factor of 30 still passes every test, so the tests cannot tell a too-small factor
+
+- **affects:** callers of sin/cos/tan/cot/sec/csc at long exact arguments, only if the bound were wrong
+- **why not eliminated:** the guard is unreachable on any real argument, so no input can exercise it
+- **control:** individual: individual: the Mahler argument in elementary._residual's comment and docs/evidence/IV-46-wave3b-periodic-residual-2026-12-09.md
+- **from:** IV-46, session 2026-12-08b
