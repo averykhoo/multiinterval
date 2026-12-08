@@ -184,13 +184,53 @@ def _cached(compute):
     return constant
 
 
+_CHUDNOVSKY_A, _CHUDNOVSKY_B, _CHUDNOVSKY_C = 13591409, 545140134, 640320
+_CHUDNOVSKY_C3_24 = _CHUDNOVSKY_C ** 3 // 24
+_CHUDNOVSKY_BITS = 45  # every term is smaller than the last by at least this many bits, see `_pi`
+
+
+def _chudnovsky_split(a: int, b: int) -> Tuple[int, int, int]:
+    """(P, Q, T) of the terms a <= j < b of the chudnovsky series, by binary splitting; T / Q is their sum from j = a at P(a)/Q(a) = 1"""
+    if b - a == 1:
+        if a == 0:
+            p = q = 1
+        else:
+            p = (6 * a - 5) * (2 * a - 1) * (6 * a - 1)
+            q = a * a * a * _CHUDNOVSKY_C3_24
+        t = p * (_CHUDNOVSKY_A + _CHUDNOVSKY_B * a)
+        return p, q, -t if a & 1 else t
+    m = (a + b) // 2
+    p1, q1, t1 = _chudnovsky_split(a, m)
+    p2, q2, t2 = _chudnovsky_split(m, b)
+    return p1 * p2, q1 * q2, q2 * t1 + p1 * t2
+
+
 @_cached
 def _pi(p: int) -> Fix:
-    """machin: pi = 16 atan(1/5) - 4 atan(1/239)"""
-    q = p + _guard(p)
-    a = _scale(_series_atan_inv(5, q, True), 16)
-    b = _scale(_series_atan_inv(239, q, True), 4)
-    return _shift(_sub(a, b), p - q)
+    """
+    chudnovsky: pi = 426880 sqrt(10005) / S, S = sum of t_j, t_j = (-1)**j (6j)! (A + B j) / ((3j)! (j!)**3 C**(3j)),
+    the first N terms by binary splitting as exact ints T / Q (quasi-linear in p, where machin's two series were
+    quadratic)
+
+    the enclosure: the t_j alternate and shrink (below), so S lies between T / Q and T / Q + t_N, within |t_N| of
+    T / Q. the ratio |t_(j+1) / t_j| = 24 (6a-5)(2a-1)(6a-1) / (a**3 C**3) * (A + B a) / (A + B (a-1)), a = j + 1:
+    at a = 1 it is 120 (A + B) / A / C**3 < 4934 / C**3; for a >= 2 the first factor is 1728 a**3 times
+    (1 - 5/6a)(1 - 1/2a)(1 - 1/6a) < 1, so it is below 1728 / C**3, and the second factor falls from
+    (A + 2B) / (A + B) < 1.98, so the ratio is below 3425 / C**3. so every ratio is below 4934 / C**3 < 2**-45.5 (C**3 > 2**57.8), and with t_0 = A < 2**24,
+    |t_N| < 2**(24 - 45 N). N = (p + 64) // 45 + 2 makes that below 2**-(p + 41), and S is a bit over 13.5 million
+    (t_1 / t_0 is below 1e-8). sqrt(10005) 2**p lies in [s, s + 1) for s = isqrt(10005 * 4**p). the ends are floor and ceil
+    of the exact quotients at the worst corners, so the width is at most 3 units (the test holds it at 4)
+    """
+    n = (p + 64) // _CHUDNOVSKY_BITS + 2
+    _, q, t = _chudnovsky_split(0, n)
+    m = p + 40  # S is within 2**-m of T / Q: between (T 2**m - Q) / (Q 2**m) and (T 2**m + Q) / (Q 2**m)
+    s = math.isqrt(10005 << (2 * p))
+    k = 426880
+    lo = k * s * q << m
+    lo //= (t << m) + q
+    hi = k * (s + 1) * q << m
+    hi = -(-hi // ((t << m) - q))
+    return lo, hi
 
 
 @_cached
@@ -248,15 +288,17 @@ def _log_rational(x: Fraction, p: int, work=None) -> Fix:
     ln x for an exact x > 0: x = 2**e y with y in [2/3, 4/3], ln y = 2 atanh((y - 1) / (y + 1)). a `work` meters the
     terms; ln 2 is left out where e is 0
     """
+    # y = N / D with ints, never normalised: a Fraction would take a gcd of size-bit ints, and that was 26 s at 10**1000000
     e = x.numerator.bit_length() - x.denominator.bit_length()
-    y = x / Fraction(2) ** e
-    if y > Fraction(4, 3):
-        y, e = y / 2, e + 1
-    elif y < Fraction(2, 3):
-        y, e = y * 2, e - 1
+    num, den = (x.numerator, x.denominator << e) if e >= 0 else (x.numerator << -e, x.denominator)
+    if 3 * num > 4 * den:
+        den, e = den << 1, e + 1
+    elif 3 * num < 2 * den:
+        num, e = num << 1, e - 1
     q = p + _guard(p) + abs(e).bit_length()
-    t = (y - 1) / (y + 1)  # |t| <= 1/5
-    tt = _fix(t, q)
+    # t = (y - 1) / (y + 1), |t| <= 1/5; `_fix` of it, floor and ceiling of the same exact quotient
+    top, bottom = (num - den) << q, num + den
+    tt = top // bottom, -(-top // bottom)
     t2 = _mul(tt, tt, q)
     total = power = tt
     k = 0
@@ -337,15 +379,27 @@ def _sqrt_fractions(x: Fraction, p: int) -> Tuple[Fraction, Fraction]:
     return Fraction(s, d), Fraction(s + 1, d)
 
 
+def _round_half_even(num: int, den: int) -> int:
+    """`round(Fraction(num, den))` for den > 0, without the gcd"""
+    k, rest = divmod(2 * num + den, 2 * den)  # floor(num/den + 1/2)
+    return k - 1 if rest == 0 and k & 1 else k  # a tie rounded up to an odd k: the even one is below
+
+
 def _sin_cos(x: Fraction, p: int) -> Tuple[Fix, Fix]:
     """(sin x, cos x) for an exact x: x = k pi/2 + r with |r| <= pi/4 (plus a hair), then taylor"""
-    size = max(0, abs(x.numerator).bit_length() - x.denominator.bit_length()) + 2
-    w = p + size + _guard(p)
-    half_pi = _shift(_pi(w), -1)
-    xw = _fix(x, w)
-    k = round(Fraction(xw[0] + xw[1], half_pi[0] + half_pi[1]))
     q = p + _guard(p)
-    r = _shift(_sub(xw, _scale(half_pi, k)), q - w)
+    if 4 * abs(x.numerator) <= 3 * x.denominator:
+        # |x| <= 3/4 < pi/4: k is 0 (as the division below would find: |x| / (pi/2) < 1/2) and r is x. no pi. `_fix(x, q)` is
+        # the very pair the general route reaches, floors of the floor of x 2**w, and ceilings of the ceiling
+        k, r = 0, _fix(x, q)
+    else:
+        size = max(0, abs(x.numerator).bit_length() - x.denominator.bit_length()) + 2
+        w = p + size + _guard(p)
+        half_pi = _shift(_pi(w), -1)
+        xw = _fix(x, w)
+        # k = round(mid x / mid half_pi) by integers (a Fraction of size-bit ints costs a gcd)
+        k = _round_half_even(xw[0] + xw[1], half_pi[0] + half_pi[1])
+        r = _shift(_sub(xw, _scale(half_pi, k)), q - w)
     r2 = _mul(r, r, q)
     s = _series_sin_cos(r, r2, q, 1)
     c = _series_sin_cos(_one(q), r2, q, 0)
@@ -403,7 +457,14 @@ def _enclose(name: str, x: Fraction, p: int, base=None) -> Tuple[Fraction, Fract
         if abs(x) == 1:
             lo, hi = _fractions(_shift(_pi(p), -1), p)
             return (lo, hi) if x > 0 else (-hi, -lo)
-        # asin x = atan(x / sqrt(1 - x**2)), |x| < 1
+        if abs(x) > Fraction(1, 2):
+            # asin x = ±(pi/2 - acos |x|), and acos has no cancellation near 1, where sqrt(1 - x**2) straddles 0 until the
+            # precision passes the distance to 1 (a `_Retry` at every precision before: 31 s at 1 - 2**-400000)
+            acos_lo, acos_hi = _enclose('acos', abs(x), p)
+            half_lo, half_hi = _fractions(_shift(_pi(p), -1), p)
+            lo, hi = half_lo - acos_hi, half_hi - acos_lo
+            return (lo, hi) if x > 0 else (-hi, -lo)
+        # asin x = atan(x / sqrt(1 - x**2)), |x| <= 1/2
         root = _sqrt_fix(_fix(1 - x * x, p), p)
         return _atan_fractions(*_fractions(_div(_fix(x, p), root, p), p), p)
     if name == 'acos':
@@ -617,17 +678,51 @@ def _exact_sqrt(x: Fraction) -> Optional[Fraction]:
 
 
 def _iroot(n: int, k: int) -> int:
-    """the floor of the k-th root of an int n >= 0 (newton's method from above)"""
+    """
+    the floor of the k-th root of an int n >= 0 (newton's method from above). a long n starts from the root of its
+    top bits: with m = n >> (k s) and r the floor root of m, (r + 1) 2**s is above the root of n ((r + 1)**k > m, so
+    >= m + 1, so ((r + 1) 2**s)**k >= (m + 1) 2**(k s) > n), and about half the root's bits are right, so newton's
+    steps from there double the right bits instead of removing a fraction of a bit each
+    """
     if n < 2 or k == 1:
         return n
-    if k >= n.bit_length():
+    bits = n.bit_length()
+    if k >= bits:
         return 1
-    x = 1 << -(-n.bit_length() // k)
+    if bits <= 4 * k + 128:
+        x = 1 << -(-bits // k)
+    else:
+        s = max(1, (bits // k - 64) // 2)
+        x = (_iroot(n >> (k * s), k) + 1) << s
     while True:
         y = ((k - 1) * x + n // x ** (k - 1)) // k
         if y >= x:
             return x
         x = y
+
+
+_RESIDUE_PRIMES = tuple(p for p in range(3, 2000) if all(p % f for f in range(2, math.isqrt(p) + 1)))
+
+
+def _not_a_power(n: int, k: int) -> bool:
+    """
+    True only where the int n >= 2 is certainly no k-th power; False says nothing. for a prime p and g = gcd(k, p - 1),
+    a k-th power m**k not divisible by p has (m**k)**((p-1)/g) = (m**(p-1))**(k/g) = 1 mod p, so a residue n mod p
+    other than 0 that does not is no k-th power. the first 24 primes below 2000 with g > 1 are tried: a far larger
+    power than a `_iroot` is worth running on (a long n that is no power is the common case, and the root's cost is
+    the size of n)
+    """
+    tried = 0
+    for p in _RESIDUE_PRIMES:
+        g = math.gcd(k, p - 1)
+        if g > 1:
+            r = n % p
+            if r and pow(r, (p - 1) // g, p) != 1:
+                return True
+            tried += 1
+            if tried == 24:
+                break
+    return False
 
 
 def _exact_root(x: Fraction, k: int) -> Optional[Fraction]:
@@ -636,6 +731,8 @@ def _exact_root(x: Fraction, k: int) -> Optional[Fraction]:
         r = _exact_root(-x, k)
         return None if r is None else -r
     n, d = x.numerator, x.denominator
+    if k > 1 and (n > 1 and _not_a_power(n, k) or d > 1 and _not_a_power(d, k)):
+        return None
     rn, rd = _iroot(n, k), _iroot(d, k)
     return Fraction(rn, rd) if rn ** k == n and rd ** k == d else None
 
@@ -1004,10 +1101,23 @@ def _even_mantissa(d: float) -> bool:
 
 def _ln_bracket(x: Fraction) -> Tuple[Fraction, Fraction]:
     """two rationals of one sign holding ln x (x > 0, x != 1), within a factor of 3.1 of each other"""
-    if Fraction(1, 2) <= x <= 2:
-        # ln x = 2 atanh(t) with |t| <= 1/3, and atanh(t) lies between t and t / (1 - t**2)
-        t = (x - 1) / (x + 1)
-        return tuple(sorted((2 * t, 2 * t / (1 - t * t))))
+    n, d = x.numerator, x.denominator
+    if 2 * n >= d and n <= 2 * d:
+        # ln x = 2 atanh(t), t = a / b for a = n - d, b = n + d, |t| <= 1/3, and atanh(t) lies between t and
+        # t / (1 - t**2) <= 9t/8. only the top 64 bits of |a| and b are read (the exact t is a Fraction of
+        # size-bit ints: a gcd that took 19 s at 2 - 2**-2000000): |a| is in [A 2**sa, (A + 1) 2**sa), b in
+        # [B 2**sb, (B + 1) 2**sb), and with nothing cut off (s = 0) it is A, B exactly. each end is then
+        # within 1 + 2**-63 of t, so hi / lo < 9/8 (1 + 2**-63)**2 < 1.13
+        a, b = n - d, n + d
+        sa, sb = max(0, abs(a).bit_length() - 64), max(0, b.bit_length() - 64)
+        top_a, top_b = abs(a) >> sa, b >> sb
+        s = sa - sb
+
+        def scaled(num: int, den: int) -> Fraction:
+            return Fraction(num << max(s, 0), den << max(-s, 0))
+        low = 2 * scaled(top_a, top_b + (sb > 0))
+        high = Fraction(9, 4) * scaled(top_a + (sa > 0), top_b)
+        return (low, high) if a > 0 else (-high, -low)
     # x lies in (2**(e-1), 2**(e+1)), and ln 2 in (0.69, 0.7)
     e = x.numerator.bit_length() - x.denominator.bit_length()
     low, high = Fraction(69, 100), Fraction(7, 10)
@@ -1052,11 +1162,18 @@ def floor_over_pi(x, offset: Fraction) -> Tuple[int, bool]:
         v = -offset
         return math.floor(v), v.denominator == 1
     p = _START_PRECISION + max(0, abs(x.numerator).bit_length() - x.denominator.bit_length())
+    n, d = x.numerator, x.denominator
+    offset = Fraction(offset)
+    on, od = offset.numerator, offset.denominator
     while True:
-        lo, hi = _fractions(_pi(p), p)
-        a, b = sorted((x / hi, x / lo))
-        if math.floor(a - offset) == math.floor(b - offset):
-            return math.floor(a - offset), False
+        lo, hi = _pi(p)
+        # floor(x / pi - on/od) with pi at `den` / 2**p, by one integer floor each: ((n od 2**p) - (on d den)) // (d den od).
+        # floors rise with the value and x / pi is monotone in pi, so the two ends' floors are equal exactly when
+        # the interval's are (no Fraction division, whose gcd of size-bit ints was most of the time)
+        a = ((n * od << p) - on * d * hi) // (d * hi * od)
+        b = ((n * od << p) - on * d * lo) // (d * lo * od)
+        if a == b:
+            return a, False
         p *= 2
 
 

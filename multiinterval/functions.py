@@ -323,17 +323,53 @@ class _Function:
             return [self.between(*(ends if rising else ends[::-1]))]
         # one extremum inside: it is one end of the result, the lower of the piece's ends the other
         if first % 2 == 0:
-            lo, lo_closed = self.end(*self.lower_end(ends), DOWN)
+            lo, lo_closed = self.lower_end(ends, DOWN)
             return [_settled(lo, lo_closed, one, True)]
-        hi, hi_closed = self.end(*self.lower_end(ends, sign=-1), UP)
+        hi, hi_closed = self.lower_end(ends, UP)
         return [_settled(-one, True, hi, hi_closed)]
 
-    def lower_end(self, ends, sign: int = 1):
-        """the end with the lower value (sign=1) or the higher one (sign=-1); closed if either is, on a tie"""
+    def lower_end(self, ends, want: int = DOWN):
+        """
+        the result end `(f(x), closed)` of a piece with one extremum inside: the lower of f at the piece's two ends,
+        rounded DOWN (`want` DOWN), or the higher, rounded UP (`want` UP); the ends are ordered by their rounded values
+
+        why that is exact: rounding is monotone, so `round(f(a)) < round(f(b))` in one direction implies `f(a) < f(b)`,
+        and the rounding of the lesser of two values is the lesser of their roundings. so the order of the two values
+        is read from the two doubles `end` already returns, and no value is compared at more than 64-odd bits (the
+        old `elementary.compare` ran two enclosures until they separated, which for two values a few 2^-K apart is
+        K bits; cos over [-1/3, 1/3 + 2^-64000] timed out). when the doubles are equal and so are the flags, the two
+        ends give the same result and either is returned (the same value and the same flag). when the flags differ:
+
+        * one end's value is exact (an int or Fraction, `exact` gave it, e.g. sin 0) and the other's was rounded in
+          the `want` direction from an exact irrational one: the rounded value r (DOWN: the largest double below the
+          irrational) equal to the exact one means the irrational is strictly above it (UP: strictly below), so the
+          exact end is the lower for DOWN and the higher for UP: no compare
+        * otherwise (both rounded to nearest, a float end) `elementary.compare` decides, as before
+
+        monotonicity holds only between roundings in ONE direction: a double to nearest below another rounded DOWN
+        can still stand for the greater value (f(b) just above d rounded DOWN to d, f(a) just below next(d) to nearest next(d)). so when one
+        end is rounded to nearest (a float end of a non-outward class) and the other is not, the doubles say nothing
+        and `compare` decides, as before; floats are short, so it settles in a few thousand bits
+        """
         (a, a_closed), (b, b_closed) = ends
         if self.name == 'cos' and a == -b:  # cos is even: the only way two points share a value
-            return a, a_closed or b_closed
-        return (a, a_closed) if elementary.compare(self.name, a, b) * sign < 0 else (b, b_closed)
+            return self.end(a, a_closed or b_closed, want)
+        end_a, end_b = self.end(a, a_closed, want), self.end(b, b_closed, want)
+        if self._rounds_directed(a) == self._rounds_directed(b):  # one rounding rule on both: monotone
+            (va, ca), (vb, cb) = end_a, end_b
+            if va != vb:
+                return end_a if (va < vb) == (want == DOWN) else end_b
+            if ca == cb:
+                return end_b
+            if is_float(va) != is_float(vb):  # one end exact, the other rounded in the `want` direction
+                return end_b if is_float(va) else end_a
+        # IV-46 wave 3: the meter goes here (D-116: on give-up take the end closed, with PrecisionLimitWarning)
+        return end_a if elementary.compare(self.name, a, b) * -want < 0 else end_b
+
+    def _rounds_directed(self, x) -> bool:
+        """whether `end` rounds x's value in the `want` direction (an exact x, or a float x of an outward class), not to nearest"""
+        as_float = is_float(x) if self.float_operands is None else self.float_operands and not is_infinite(x)
+        return not as_float or self.outward
 
     def critical_inside(self, lo, hi) -> Tuple[int, int]:
         """the k with the critical point strictly inside (lo, hi), as a range `first..last`"""
@@ -413,10 +449,30 @@ class _Function:
             (a, a_closed), (b, b_closed) = sorted((left, right), key=lambda v: v[0])
             return _settled(a, a_closed, b, b_closed)
         if left is None and right is None:
-            ends = [left_x, right_x]
-            low_end = self.lower_end(ends)
-            high_end = right_x if low_end[0] == left_x[0] else left_x
-            return self.between(low_end, high_end)
+            # order the two ends by their rounded values, as `lower_end` (rounding is monotone): by the DOWN values,
+            # then by the UP values, then, flags alike on both, either order gives the same piece; compare last
+            a, b = left_x, right_x
+            if self._rounds_directed(a[0]) != self._rounds_directed(b[0]):  # one end to nearest: see `lower_end`
+                # IV-46 wave 3: the meter goes here, as in `lower_end`
+                a_low = elementary.compare(self.name, a[0], b[0]) < 0
+                low, high = (a, b) if a_low else (b, a)
+                return self.between(low, high)
+            down_a, down_b = self.end(*a, DOWN), self.end(*b, DOWN)
+            up_a = up_b = None
+            if down_a[0] != down_b[0]:
+                a_low = down_a[0] < down_b[0]
+            else:
+                up_a, up_b = self.end(*a, UP), self.end(*b, UP)
+                if up_a[0] != up_b[0]:
+                    a_low = up_a[0] < up_b[0]
+                elif down_a[1] == down_b[1] and up_a[1] == up_b[1]:
+                    a_low = True
+                else:
+                    # IV-46 wave 3: the meter goes here, as in `lower_end`
+                    a_low = elementary.compare(self.name, a[0], b[0]) < 0
+            if a_low:
+                return _settled(*down_a, *(up_b or self.end(*b, UP)))
+            return _settled(*down_b, *(up_a or self.end(*a, UP)))
         known, x_end = (left, right_x) if right is None else (right, left_x)
         v, v_closed = known
         # +inf, and -1 (the top of a negative branch), sit above the rest of their segment
