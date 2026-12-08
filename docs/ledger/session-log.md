@@ -4,9 +4,29 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-08a · kind: open
+## 2026-12-08a · kind: close
 
-- **opened:** 2026-12-08T11:41:44+08:00 by claude-code/claude-opus-5-5
+- **tasks:** IV-45
+- **rows:** IV-45: built, verified x3, committed ffe488d, closed; RISK-2: retired; IV-46: filed
+  (LATER); D-95..D-104: accepted (covered by D-105)
+- **receipts:**
+  - guards: gate:itf PASSED 27878, gate:rest PASSED 7305, gate:gmpy2 PASSED 35183 on c:ffe488d's
+    code; tools/gate.py status --require commit rc=0; lint clean
+  - read: HANDOFF via orient; D-95..D-104; RISK-2
+  - asked: none (no open questions; owner choices asked in chat and recorded as D-107, D-109, D-111)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+- **summary** (the owner digest):
+  - Owner accepted D-95..D-104 (D-105). Built IV-45 (RISK-2): pow no longer stalls near a rounding
+    boundary; a deterministic metered work budget (1<<36, private, D-108/D-112, fable) stops it,
+    DOWN/UP give the outward neighbour, NEAREST the even one, with a new loud PrecisionLimitWarning
+    (D-110). Committed ffe488d after three verified rounds; RISK-2 retired. Filed IV-46: named
+    functions stall the same way on tiny exact arguments. For owner review: D-106, D-108, D-110,
+    D-112 (PROVISIONAL; D-110 adds the public name PrecisionLimitWarning). Not pushed: a push needs
+    the x10 fuzz (prepush) and the owner's go.
+- **Still owed:**
+  - owner: review D-106, D-108, D-110, D-112; decide whether IV-46 blocks 2.0.0; push (prepush x10
+    fuzz first) on the owner's go; then the 2.0.0 bump (IV-8)
 - **start head:** b6066d898e3a96d6d93ac4429fbc0349802bcb83
 
 ---
