@@ -566,8 +566,9 @@ for label in ('sin', 'log', 'atan', 'sinh', 'atan2', 'sin_rev', 'corner'):
 
 def test_the_former_stalls_return_and_warn():
     """
-    the six hard cases at K = 64000 and the compare corner, pure, at 2**32: before the meter 12 s (sinh) to 74 s
-    (sin_rev) each, and over 60 s for the corner; now each gives up in about a second (2026-12-09, this laptop)
+    the hard cases at K = 64000 and the compare corner, pure, at 2**32: before the meter 12 s (sinh) to 74 s
+    (sin_rev) each, and 33 s for the corner (docs/evidence/IV-46-wave3-meter-and-give-up-2026-12-09.md); now each is done in
+    under 4 s (this test's bound; 2026-12-09, this laptop)
     """
     code = _STALLS.format(tests=str(ROOT / 'tests'))
     r = subprocess.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, text=True, timeout=120)

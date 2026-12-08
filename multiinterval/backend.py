@@ -11,10 +11,10 @@ the backend is an implementation detail with one public knob, the environment va
   else the pure path, silently
 * anything else: `ValueError` at import
 
-both give the same doubles and the same flags, with one exception: a power of exact operands too long
-to build and too close to a double for the pure path to round within its work budget
-(`elementary._POWER_BUDGET`) is given up on there, with a `PrecisionLimitWarning` and a neighbouring double,
-where gmpy2 (exact dyadic operands up to 2**20 bits) returns the tight one. the pure path is correctly
+both give the same doubles and the same flags, with one exception: a value of an exact argument (a power of
+exact operands, too long to build or irrational, or a named function's) too close to a double for the pure path to round within its
+work budget (`elementary._WORK_BUDGET`) is given up on there, with a `PrecisionLimitWarning` and a neighbouring double,
+where gmpy2 (the functions `_gmpy2` answers, at exact dyadic operands up to 2**20 bits; atan, acot and atan2 at any rational of that size) returns the tight one. the pure path is correctly
 rounded in every direction otherwise, and gmpy2 answers only "which double", after every exactness,
 flag and attainment decision the pure path makes (`multiinterval._gmpy2`). apart from that the only
 difference is speed, and the failure mode of a

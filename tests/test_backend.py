@@ -1,8 +1,9 @@
 """
 the gmpy2 backend (`multiinterval/_gmpy2.py`) against the pure path, and the switch (`multiinterval/backend.py`)
 
-the backend's whole contract is "the same doubles and the same flags, faster" (bar the pure path's give-up on a power
-too long to build and too close to a double, `PrecisionLimitWarning`: tight under gmpy2): at every input the pure
+the backend's whole contract is "the same doubles and the same flags, faster" (bar the pure path's give-up on a value of an
+exact argument too close to a double to round within `elementary._WORK_BUDGET`, `PrecisionLimitWarning`: tight under
+gmpy2 where `_gmpy2` answers): at every input the pure
 path accepts it returns the same float with the same sign bit, or None, and then the pure path runs.
 no flag is the backend's (exactness, attainment and the shortcuts past the float range run first, in
 `elementary` and the applicator), so the doubles are what is compared. each primitive is checked three

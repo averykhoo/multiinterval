@@ -17,7 +17,7 @@ what 2.x keeps: the names in `multiinterval.__all__` and the methods and propert
 keyword arguments and fields (return types may widen) in a 2.x: the solver stack (`newton`, `solve`, `Root`,
 `RootBox`, `Dual`, `derivative`, `gradient`, `jacobian`) and `allen_matrix()` / `allen_relations()`. raising the
 python floor is a minor release. `elementary.EXACT_POWER_LIMIT` and `EXACT_RESULT_LIMIT` are constants, not settings, and
-so is the work budget past which a power that cannot be rounded is given up on. a 2.x keeps the name `PrecisionLimitWarning`
+so is the work budget past which a value (a power, or a named function's) that cannot be rounded is given up on. a 2.x keeps the name `PrecisionLimitWarning`
 and its guarantee (a directed result is a valid bound at most one ulp loose; a nearest result is within one ulp of the
 value). it does not keep the budget's value or unit: which inputs warn, and which double they get, may change, and a 2.x
 may return the tight double where 2.0.0 gave up.
@@ -69,12 +69,30 @@ may return the tight double where 2.0.0 gave up.
 
 ### since 2.0.0rc1
 
-* a power of exact operands too close to a double to round, too long to build or irrational (`(2 + Fraction(1, 2 ** 2000000)) ** 600`)
+* IV-45: a power of exact operands too close to a double to round, too long to build or irrational (`(2 + Fraction(1, 2 ** 2000000)) ** 600`)
   no longer runs for hours: past a work budget (a count of integer work, about 2**36 units or 17 s on one laptop, never a
   clock) `rounded_pow` gives up and returns the outward double (at most one ulp looser than the tight one, still a valid
   bound; to nearest, the even one of the two doubles around the value, which may not be the nearest) with a new
   `PrecisionLimitWarning`, not ignored by default. `PowerLimitWarning` keeps its meaning and stays ignored.
-* a 1788 literal end whose magnitude is a power of ten too long to build (`10**k <= |end| < 10**(k + 1)` with
+* IV-46: one work meter for every place the evaluator refines an exact argument until it rounds (the named functions,
+  `atan2`, the reverse trigonometric operations, the order of two ends of a piece): a value that needs more than the
+  budget (`elementary._WORK_BUDGET`, a private 2**36 units, never a clock or a setting) is given up on with a
+  `PrecisionLimitWarning`, as pow's is: a directed bound is the outward neighbouring double (at most one ulp loose,
+  `+-inf` only where that is a valid bound at overflow), to nearest the even one of the two around the value, never
+  `+-inf` for a finite value; two ends of a piece too close to order give the outer double, closed. before, `sin`, `log`,
+  `atan`, `atan2` or a reverse operation of an exact argument within 2**-64000 of a rounding boundary ran 27 s to 74 s,
+  and a compare of two such ends 33 s; now each gives up in about 0.3 s to 10 s on this laptop (2026-12-09). the
+  message names `MULTIINTERVAL_BACKEND=gmpy2` as the remedy only for a function gmpy2 answers (gmpy2 then gives the tight double at a dyadic argument up to 2**20 bits; atan, acot and atan2 at any rational of that size).
+* IV-46: values near a zero, a pole or an extremum are found first, with no rounding loop: `sin`, `tan` and kin at
+  |x| <= 2**-1077, the pole functions at 2**-1025, `cos`, `cosh`, `exp`, ... at 2**-60, logs within 2**-1080 of 1,
+  `acos` within 2**-2160 of 1, and an `asin` or reverse-operation branch index `k` past 2**1026 or as large as 10**100000, and an `atan2` just off the positive x axis (`m` = 0, a tiny `q` = y/x), answer in under half a second (the asin at k = 10**100000 0.005 s, sin_rev over k up to 10**100000 0.46 s, that atan2 8e-5 s; `docs/evidence/IV-46-wave2-*.md`) where some took over a minute. for an exact trigonometric argument that sits near a multiple of pi/2, even
+  millions of bits long, the residual `x - k pi/2` decides a zero, pole or extremum tightly, with no give-up (its cost
+  is bounded by the input's length: a tan pole at 4.3e6 bits is tight in about 47 s where it raised `ArithmeticError`).
+  elsewhere, results and flags are unchanged.
+* IV-46: faster exact arguments, same doubles and flags: pi by Chudnovsky binary splitting, integer floors for the
+  period, Newton integer roots, a short bracket for the log of a number near 1 (`floor_over_pi(10**100000)` 8.1 s to
+  0.37 s, `cbrt(10**10**6)` 31.8 s to 0.17 s, `cos` over `[-1/3, 1/3 + 2**-64000]` 59.5 s to 1 ms).
+* IV-46: a 1788 literal end whose magnitude is a power of ten too long to build (`10**k <= |end| < 10**(k + 1)` with
   `|k| > 1048576`, i.e. past `elementary.EXACT_RESULT_LIMIT` bits; `2**k` with `|k| > 2097152` for a hex end; the
   mantissa's zeros and point counted, so `[0x1<524288 zeros>p-2097153]` is still exactly `1/2`) is no longer built: that
   end is its tightest float enclosure, open, as `M(10) ** e` gives (`[1e100000000]` is `(MAX, inf)`), with a

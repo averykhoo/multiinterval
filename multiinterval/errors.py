@@ -2,7 +2,7 @@
 warning and exception classes
 
 empty-set propagation and domain clipping are normal events in a solver loop, so they are
-ignored by default, and so is a power of exact operands too long to build (`PowerLimitWarning`). giving up on a
+ignored by default, and so is a power of exact operands, or a literal's end, too long to build (`PowerLimitWarning`). giving up on a
 value that needs too much work (`PrecisionLimitWarning`) is not ignored: it costs up to one ulp.
 the filters are appended to the *end* of the warnings filter list, so any filter the user
 installs -- before or after importing this package -- takes precedence. to use one as a
@@ -42,7 +42,8 @@ class PowerLimitWarning(IntervalWarning):
     setting: do not assign to it), so it
     was not built: its tightest float enclosure was returned, in both classes (`M(2) ** 2 ** 60` and
     `M(2) ** M(2 ** 60)` = `(MAX, inf)`). pown, pow, exp2,
-    exp10 and a 1788 literal's end whose power is too long to build (`multiinterval.literals`) emit it.
+    exp10 (`ops`, `functions`) and a 1788 literal's end whose power of ten or two is too long to build
+    (`multiinterval.literals`) emit it.
     ignored by default; `warnings.simplefilter('error', PowerLimitWarning)` makes it an
     error instead
     """
@@ -51,21 +52,37 @@ class PowerLimitWarning(IntervalWarning):
 class PrecisionLimitWarning(IntervalWarning):
     """
     a value was given up on: rounding it needed more work than the budget allows, so the result is a neighbouring
-    double, not the tightest one. pow, pown and the powers of exact operands emit it where the power is so close to a
-    rounding boundary (a double, or a midpoint between two) that settling it takes millions of bits: an exact power too
-    long to build (`(2 + Fraction(1, 2 ** 2000000)) ** 600`), or an irrational one (`(4 + Fraction(1, 2 ** 20000)) ** Fraction(1, 2)`). the budget is a count of integer work, never a clock, so every machine
-    gives up at the same place. it is not a setting (a private constant: today 2**36 units, about 17 s on one laptop
-    in 2026, past about 8192 bits of working precision), and neither its value nor its unit is promised: which inputs
-    warn, and which double they get, may change in a 2.x, which may return the tight double where 2.0.0 gave up. what
-    is kept is this class and its guarantee:
-    * a directed result (the lower end rounded down, the upper rounded up, and so the outward class) is still a valid
-      bound, at most one ulp looser than the tight one
-    * a result rounded to nearest is one of the two doubles around the value: the one with the even mantissa, within
-      one ulp of the value, and it may not be the nearest
+    double, not the tightest one. emitted wherever a value is rounded by the Ziv loop (`elementary._ziv`, through
+    `_give_up`) on an exact argument that may sit within 2**-K of a rounding boundary for any K: pow, pown and the
+    powers of exact operands (an exact power too long to build, `(2 + Fraction(1, 2 ** 2000000)) ** 600`, or an
+    irrational one), and the named functions (`exp`, `log`, `sin`, `atan`, `sinh`, ... in every rounding direction,
+    `atan2`, the reverse trigonometric operations) of an exact argument that is close to such a boundary. one more
+    emitter, `elementary.compare` (called from `functions.py`'s `lower_end` and `segment`): where two ends of a piece
+    have equal or neighbouring doubles and it cannot order their values within the budget, the outer of the two doubles is given,
+    closed (the lower for DOWN, the higher for UP): at most one ulp past the right end, and closed where the tight
+    end may be open
+    * a directed result (the lower end rounded down, the upper rounded up, and so the outward class) is the outward
+      neighbour of the tight double: still a valid bound, at most one ulp looser. a directed give-up at overflow can be
+      `+-inf` (a valid enclosure of a value a hair below the largest double)
+    * a result rounded to nearest is one of the two doubles around the value, the one with the even mantissa, within
+      one ulp of the value; it may not be the nearest, and it is never `+-inf` for a finite value (the largest finite
+      double where the midpoint rounds to inf)
+    the budget is a private deterministic integer work meter (`elementary._WORK_BUDGET`, 2**36 units), never a clock and
+    never a setting, so every machine gives up at the same place; it is charged per value rounded (one end of one
+    result) and a give-up only comes from an enclosure already narrow enough to round to two neighbouring doubles.
+    nominally about 17 s; measured on one laptop (pure path, cold process, 2026-12-09): the interval
+    `(2 + Fraction(1, 2 ** 2000000)) ** 600` (one end, or the whole interval) 7 s to 8 s, and the named-function hard cases of
+    `tests/test_precision_limit.py` at 64000 bits from a boundary 0.3 s (`sin`), 0.4 s (`atan`, `atan2`), 0.8 s (`log`),
+    3.8 s (the compare corner) and 10 s (`sin_rev`). neither its value nor its unit is promised:
+    which inputs warn, and which double they get, may change in a 2.x, which may return the tight double where 2.0.0
+    gave up. what is kept is this class and the guarantee above
     two remedies: `warnings.simplefilter('error', PrecisionLimitWarning)` fails instead of returning the neighbour,
-    and `MULTIINTERVAL_BACKEND=gmpy2` rounds exact dyadic operands (numerator and denominator up to 2**20 bits) in
-    MPFR, so it returns the tight double, without the warning. not ignored by default (unlike `PowerLimitWarning`,
-    where nothing is lost); `warnings.simplefilter('ignore', PrecisionLimitWarning)` silences it
+    and `MULTIINTERVAL_BACKEND=gmpy2` rounds a short dyadic argument (numerator and denominator up to 2**20 bits) of
+    the functions gmpy2 answers in MPFR, so it returns the tight double, without the warning. that is only some
+    sites: the message names the remedy exactly where gmpy2 answers the function, and not for `log` to
+    a base, `acoth`, `rootn` with n < 1 or n >= 2**31, a reverse operation off its principal branch, or the compare corner. not ignored by
+    default (unlike `PowerLimitWarning`, where nothing is lost); `warnings.simplefilter('ignore',
+    PrecisionLimitWarning)` silences it
     """
 
 
