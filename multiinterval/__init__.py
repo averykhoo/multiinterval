@@ -9,6 +9,7 @@ from multiinterval.errors import HullWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import IntervalWarning
 from multiinterval.errors import PowerLimitWarning
+from multiinterval.errors import PrecisionLimitWarning
 from multiinterval.kernel import Builder
 from multiinterval.kernel import Size
 from multiinterval.multi_interval import MultiInterval
@@ -88,6 +89,7 @@ __all__ = [
     'IndeterminateResultWarning',
     'HullWarning',
     'PowerLimitWarning',
+    'PrecisionLimitWarning',
     'sum_',
     'sum_abs',
     'sum_sqr',

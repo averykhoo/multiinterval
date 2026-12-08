@@ -31,6 +31,7 @@ and the owner's answers of 2026-10-03 (`references/owner-questions-2026-10-03/po
 """
 import math
 import subprocess
+import re
 import sys
 import warnings
 from fractions import Fraction
@@ -44,9 +45,11 @@ from hypothesis import strategies as st
 
 from multiinterval import DecoratedInterval
 from multiinterval import IndeterminateResultWarning
+from multiinterval import IntervalWarning
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import PowerLimitWarning
+from multiinterval import PrecisionLimitWarning
 from multiinterval import elementary
 from multiinterval import kernel
 from multiinterval import ops
@@ -678,3 +681,213 @@ def test_the_fallback_declines_past_the_affordable_power(monkeypatch):
     monkeypatch.setattr(elementary, 'exact_pow', lambda x_, y, *a: builds.append(a) or real(x_, y, *a))
     assert [elementary.rounded_pow(x, 200, d) for d in (-1, 1)] == want
     assert builds == [(), (1000, None), (), (1000, None)]  # asked within the bound, refused, ziv went on
+
+
+# A POWER TOO LONG TO BUILD AND TOO CLOSE TO A DOUBLE TO ROUND (RISK-2, IV-45, D-105, D-108):
+# the outward double and a `PrecisionLimitWarning` at the metered work budget, where ziv used to run to 2**22 bits
+
+# (base, power, the double the power sits just above): 2 ** 600 and 3 ** 32 are doubles, the bases a hair more,
+# the power too long to build (past `_AFFORDABLE_POWER` bits), so the tight bounds are the double (DOWN) and its
+# successor (UP); the lower enclosure reaches below the double, so DOWN comes out one ulp loose
+_NEAR_A_DOUBLE = [
+    ('2 + Fraction(1, 2 ** 2000000)', 600, 2.0 ** 600, None),  # at the default budget, 2**36
+    ('3 + Fraction(1, 2 ** 2200000)', 32, float(3 ** 32), 1 << 33),  # at a smaller one: the default is 12 s a direction
+]
+
+_ROUND_NEAR = '''
+import warnings
+from multiinterval import elementary, PrecisionLimitWarning
+if {budget}:
+    elementary._POWER_BUDGET = {budget}
+for d in (-1, 0, 1):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        r = elementary.rounded_pow({base}, {power}, d)
+    print(r.hex(), sum(issubclass(x.category, PrecisionLimitWarning) for x in w))
+'''
+
+
+def _round_near_a_double(base, power, budget=None):
+    """(double, number of PrecisionLimitWarnings) for DOWN, NEAREST, UP, in one interpreter under one time bound"""
+    code = _PRELUDE + _ROUND_NEAR.format(base=base, power=power, budget=budget)
+    r = subprocess.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    return [(float.fromhex(a), int(b)) for a, b in (line.split() for line in r.stdout.splitlines())]
+
+
+@pytest.mark.parametrize('base, power, double, budget', _NEAR_A_DOUBLE)
+def test_a_power_too_long_and_too_close_gives_the_outward_double(base, power, double, budget):
+    """
+    under one time bound (an unmetered ziv is a `TimeoutExpired`, red): the bound is valid (the true value is just
+    above `double`) and one ulp from the tight one, and warns; to nearest it settles and is silent
+    """
+    (down, down_warns), (nearest, nearest_warns), (up, up_warns) = _round_near_a_double(base, power, budget)
+    assert down == math.nextafter(double, -INF)  # <= the true value, one ulp under the tight `double`
+    assert up == math.nextafter(double, INF)  # the tight one
+    assert nearest == double
+    assert (down_warns, nearest_warns, up_warns) == (1, 0, 1)
+
+
+def test_a_power_that_converges_does_not_warn(monkeypatch):
+    """
+    the same shape with a power that settles in ziv's second loop (past the 4096 bits of the first, at 8192): it is
+    seen to get there, and the tight pair comes back silent
+    """
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    runs = []
+    real = elementary._ziv
+    monkeypatch.setattr(elementary, '_ziv', lambda *a, **k: runs.append(a) or real(*a, **k))
+    x = 1 + Fraction(1, 2 ** 6000)  # x ** 20000 has 1.2e8 bits: past the affordable build
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PrecisionLimitWarning)
+        down, up = elementary.rounded_pow(x, 20000, DOWN), elementary.rounded_pow(x, 20000, UP)
+    assert (down, up) == (1.0, math.nextafter(1.0, INF))
+    assert len(runs) == 4  # two loops for each of the two directions: the second one answered
+
+
+# the powers the old fixed 8192-bit give-up loosened though they settled in under a second (verifier F1, 2026-12-08):
+# the work budget leaves them tight, and the ln 2 skip (a log or exp whose multiplier of ln 2 is 0 does not compute
+# it) is what brings the last within it
+_SETTLES = [
+    (1 + Fraction(1, 2 ** 10000), 10000, 1.0),
+    (1 + Fraction(1, 2 ** 30000), 3000, 1.0),
+    (1 + Fraction(1, 2 ** 100000), 1000, 1.0),
+    (1 + Fraction(1, 2 ** 300000), 600, 1.0),
+    (8 + Fraction(1, 2 ** 30000), Fraction(1, 3), 2.0),
+]
+
+
+@pytest.mark.parametrize('x, y, double', _SETTLES)
+def test_a_power_that_settles_within_the_budget_stays_tight(monkeypatch, x, y, double):
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PrecisionLimitWarning)  # a give-up is a failure here
+        assert elementary.rounded_pow(x, y, DOWN) == double
+        assert elementary.rounded_pow(x, y, UP) == math.nextafter(double, INF)
+
+
+def test_the_give_up_warning_is_a_warning_and_the_bound_is_outward(monkeypatch):
+    """in process, on the pure path, at a small budget: the warning can be an error, and the bound is the outward end"""
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_POWER_BUDGET', 1 << 30)
+    x = 3 + Fraction(1, 2 ** 2200000)
+    with pytest.warns(PrecisionLimitWarning, match='at most one ulp.*MULTIINTERVAL_BACKEND=gmpy2'):
+        assert elementary.rounded_pow(x, 32, DOWN) == math.nextafter(float(3 ** 32), -INF)
+    with pytest.warns(PrecisionLimitWarning, match='at most one ulp.*MULTIINTERVAL_BACKEND=gmpy2'):
+        assert elementary.rounded_pow(x, 32, UP) == math.nextafter(float(3 ** 32), INF)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PrecisionLimitWarning)
+        with pytest.raises(PrecisionLimitWarning):
+            elementary.rounded_pow(x, 32, DOWN)
+
+
+def test_the_budget_is_integer_work_the_same_on_every_run(monkeypatch):
+    """the meter counts series terms, not seconds: two runs give up after the same iterations"""
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_POWER_BUDGET', 1 << 30)
+    x = 3 + Fraction(1, 2 ** 2200000)
+    seen = []
+    real = elementary._Work.can_double
+
+    def spy(self):
+        seen.append((self.q, self.terms, self.ln2))
+        return real(self)
+    monkeypatch.setattr(elementary._Work, 'can_double', spy)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', PrecisionLimitWarning)
+        elementary.rounded_pow(x, 32, DOWN)
+        first, seen[:] = list(seen), []
+        elementary.rounded_pow(x, 32, DOWN)
+    assert first and first == seen
+
+
+_NEAREST_FALLBACK = '''
+import warnings
+from fractions import Fraction
+from multiinterval import MultiInterval, PrecisionLimitWarning, elementary
+elementary._POWER_BUDGET = 1 << 34
+for sign in (-1, 1):
+    with warnings.catch_warnings(record=True) as w:
+        warnings.simplefilter("always")
+        r = MultiInterval(3.0) ** MultiInterval(34 + sign * Fraction(1, 2 ** 2000000))
+    print(repr(r), any(issubclass(x.category, PrecisionLimitWarning) and "may not be the nearest" in str(x.message) for x in w))
+'''
+
+
+def test_nearest_in_the_fallback_is_the_even_neighbour():
+    """
+    3.0 ** (34 -+ 2**-2000000): 3 ** 34 = 16677181699666569 is odd, 54 bits, so a midpoint between ...568 (even
+    mantissa) and ...570, and the power is just under it for the first, just over for the second. to nearest the
+    fallback cannot tell, and gives the even neighbour for both: the right one for the first and, for the second,
+    one ulp off the nearest and within one ulp of the value. the warning says it may not be the nearest (D-108;
+    MPFR at 2000200 bits: 568 and 570)
+    """
+    code = _PRELUDE + _NEAREST_FALLBACK
+    r = subprocess.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    even = repr(MultiInterval(float(16677181699666568)))
+    assert r.stdout.splitlines() == [f'{even} True', f'{even} True']
+
+
+def test_the_give_up_warning_is_not_ignored_by_default():
+    """a loss of up to one ulp is loud: `PrecisionLimitWarning` is in no ignore filter, `PowerLimitWarning` still is"""
+    code = (
+        'import warnings; import multiinterval as m\n'
+        'for n in ("PowerLimitWarning", "PrecisionLimitWarning"):\n'
+        '    c = getattr(m, n)\n'
+        '    print(any(f[0] == "ignore" and f[2] is not Warning and issubclass(c, f[2]) for f in warnings.filters))')
+    r = subprocess.run([sys.executable, '-c', code], cwd=ROOT, capture_output=True, text=True, timeout=60)
+    assert r.returncode == 0, r.stderr
+    assert r.stdout.split() == ['True', 'False']
+    assert not issubclass(PrecisionLimitWarning, PowerLimitWarning)
+    assert issubclass(PrecisionLimitWarning, IntervalWarning)
+
+
+def test_the_meter_gives_up_at_a_pinned_place(monkeypatch):
+    """
+    where the budget stops the loop, pinned: the q that `can_double` sees at each give-up check, and the total spent,
+    for `(3 + 2**-2200000) ** 32` DOWN at 4.8e10 (between the third check charged and not). a check before charging the iteration, or a second loop that
+    restarts at 64 instead of `start=2 * _ZIV_EXACT_CAP`, moves them
+    """
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_POWER_BUDGET', 48_000_000_000)
+    seen, works = [], []
+    real = elementary._Work.can_double
+
+    def spy(self):
+        seen.append(self.q)
+        works.append(self)
+        return real(self)
+    monkeypatch.setattr(elementary._Work, 'can_double', spy)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', PrecisionLimitWarning)
+        elementary.rounded_pow(3 + Fraction(1, 2 ** 2200000), 32, DOWN)
+    assert seen == [8213, 16405], seen
+    assert works[0].spent == 9164052678, works[0].spent
+
+
+def test_the_give_up_warning_names_the_operation_and_both_causes(monkeypatch):
+    """pow and pown say which they are; the text covers an irrational power as well as one too long to build"""
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_POWER_BUDGET', 1 << 27)
+    with pytest.warns(PrecisionLimitWarning, match=r'^pow: .*too long to build, or an irrational one') as w:
+        elementary.rounded_pow(4 + Fraction(1, 2 ** 20000), Fraction(1, 2), DOWN)  # irrational: exact_pow is None
+    assert 'too long to build and' not in str(w[0].message)
+    monkeypatch.setattr(elementary, '_POWER_BUDGET', 1 << 30)
+    with warnings.catch_warnings(record=True) as got:
+        warnings.simplefilter('always')  # the corner also says PowerLimitWarning
+        O(3 + Fraction(1, 2 ** 2200000)) ** 32
+    texts = [str(x.message) for x in got if issubclass(x.category, PrecisionLimitWarning)]
+    assert texts and all(re.match(r'pown: .*too long to build, or an irrational one', t) for t in texts), texts
+
+
+def test_nearest_in_the_fallback_never_returns_inf_for_a_finite_value(monkeypatch):
+    """
+    ((2**54 - 1) * 2**970) ** (1 - 2**-20000) is just under the overflow midpoint 2**1024 - 2**970 and finite, but the
+    midpoint rounds to inf (an even tie): the fallback gives the largest finite double, still warned
+    """
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_POWER_BUDGET', 1 << 27)
+    x, y = Fraction((2 ** 54 - 1) * 2 ** 970), 1 - Fraction(1, 2 ** 20000)
+    with pytest.warns(PrecisionLimitWarning, match='may not be the nearest'):
+        assert elementary.rounded_pow(x, y, NEAREST) == sys.float_info.max

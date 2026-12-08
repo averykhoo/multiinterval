@@ -407,7 +407,7 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
         if v is not _NOT_A_DOUBLE:
             return round_rational(v, direction)
         s = _power_sign(x, n)  # round(s v, d) is s round(v, s d): negating swaps DOWN and UP
-        return s * elementary.rounded_pow(abs(Fraction(x)), n, direction * s) + 0.0
+        return s * elementary.rounded_pow(abs(Fraction(x)), n, direction * s, 'pown') + 0.0
 
     if not rounds_outward:
         def nearest(x):

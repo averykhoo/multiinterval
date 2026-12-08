@@ -1,7 +1,8 @@
 """
 the gmpy2 backend (`multiinterval/_gmpy2.py`) against the pure path, and the switch (`multiinterval/backend.py`)
 
-the backend's whole contract is "the same doubles and the same flags, faster": at every input the pure
+the backend's whole contract is "the same doubles and the same flags, faster" (bar the pure path's give-up on a power
+too long to build and too close to a double, `PrecisionLimitWarning`: tight under gmpy2): at every input the pure
 path accepts it returns the same float with the same sign bit, or None, and then the pure path runs.
 no flag is the backend's (exactness, attainment and the shortcuts past the float range run first, in
 `elementary` and the applicator), so the doubles are what is compared. each primitive is checked three
@@ -35,6 +36,7 @@ from hypothesis import strategies as st
 
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
+from multiinterval import PrecisionLimitWarning
 from multiinterval import _gmpy2
 from multiinterval import backend
 from multiinterval import cos_rev
@@ -892,3 +894,20 @@ def test_the_fast_extra_installs_what_auto_takes():
     import tomllib
     extras = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['project']['optional-dependencies']
     assert extras['fast'] == [f'gmpy2>={backend.FLOOR[0]}.{backend.FLOOR[1]},<{backend.CEILING}']
+
+
+def test_the_pure_give_up_is_the_one_difference_gmpy2_answers_tight(monkeypatch):
+    """
+    a power too long to build and too close to a double: the pure path gives up at its work budget with a
+    `PrecisionLimitWarning` and the neighbouring double (D-108), where gmpy2 rounds the dyadic operand in MPFR to the
+    tight one, silently: equal, or the pure path warned and its double is the outward neighbour of gmpy2's
+    """
+    monkeypatch.setattr(elementary, '_POWER_BUDGET', 1 << 32)
+    x = 2 + Fraction(1, 2 ** 1000000)
+    with backend._use('gmpy2'), warnings.catch_warnings():
+        warnings.simplefilter('error')
+        tight = elementary.rounded_pow(x, 600, DOWN)
+    assert tight == 2.0 ** 600
+    with backend._use('python'), pytest.warns(PrecisionLimitWarning):
+        loose = elementary.rounded_pow(x, 600, DOWN)
+    assert loose == math.nextafter(tight, -INF)

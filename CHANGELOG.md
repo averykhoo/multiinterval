@@ -16,7 +16,11 @@ what 2.x keeps: the names in `multiinterval.__all__` and the methods and propert
 `functions`, `elementary`, `rounding`, ...) are internal and may change in any release. provisional, and free to gain
 keyword arguments and fields (return types may widen) in a 2.x: the solver stack (`newton`, `solve`, `Root`,
 `RootBox`, `Dual`, `derivative`, `gradient`, `jacobian`) and `allen_matrix()` / `allen_relations()`. raising the
-python floor is a minor release. `elementary.EXACT_POWER_LIMIT` and `EXACT_RESULT_LIMIT` are constants, not settings.
+python floor is a minor release. `elementary.EXACT_POWER_LIMIT` and `EXACT_RESULT_LIMIT` are constants, not settings, and
+so is the work budget past which a power that cannot be rounded is given up on. a 2.x keeps the name `PrecisionLimitWarning`
+and its guarantee (a directed result is a valid bound at most one ulp loose; a nearest result is within one ulp of the
+value). it does not keep the budget's value or unit: which inputs warn, and which double they get, may change, and a 2.x
+may return the tight double where 2.0.0 gave up.
 
 ### new
 
@@ -65,6 +69,11 @@ python floor is a minor release. `elementary.EXACT_POWER_LIMIT` and `EXACT_RESUL
 
 ### since 2.0.0rc1
 
+* a power of exact operands too close to a double to round, too long to build or irrational (`(2 + Fraction(1, 2 ** 2000000)) ** 600`)
+  no longer runs for hours: past a work budget (a count of integer work, about 2**36 units or 17 s on one laptop, never a
+  clock) `rounded_pow` gives up and returns the outward double (at most one ulp looser than the tight one, still a valid
+  bound; to nearest, the even one of the two doubles around the value, which may not be the nearest) with a new
+  `PrecisionLimitWarning`, not ignored by default. `PowerLimitWarning` keeps its meaning and stays ignored.
 * `Root` and `RootBox` are frozen dataclasses, not named tuples: `interval, unique = root` still unpacks, but indexing,
   `len()`, comparison with a tuple and `isinstance(root, tuple)` are gone.
 * `Dual` pickles and copies, and has `==` and `hash` (equal value and derivative).

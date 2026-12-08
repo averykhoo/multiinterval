@@ -2,7 +2,8 @@
 warning and exception classes
 
 empty-set propagation and domain clipping are normal events in a solver loop, so they are
-ignored by default, and so is a power of exact operands too long to build (`PowerLimitWarning`).
+ignored by default, and so is a power of exact operands too long to build (`PowerLimitWarning`). giving up on a
+value that needs too much work (`PrecisionLimitWarning`) is not ignored: it costs up to one ulp.
 the filters are appended to the *end* of the warnings filter list, so any filter the user
 installs -- before or after importing this package -- takes precedence. to use one as a
 tripwire::
@@ -43,6 +44,27 @@ class PowerLimitWarning(IntervalWarning):
     `M(2) ** M(2 ** 60)` = `(MAX, inf)`). pown, pow, exp2 and
     exp10 emit it. ignored by default; `warnings.simplefilter('error', PowerLimitWarning)` makes it an
     error instead
+    """
+
+
+class PrecisionLimitWarning(IntervalWarning):
+    """
+    a value was given up on: rounding it needed more work than the budget allows, so the result is a neighbouring
+    double, not the tightest one. pow, pown and the powers of exact operands emit it where the power is so close to a
+    rounding boundary (a double, or a midpoint between two) that settling it takes millions of bits: an exact power too
+    long to build (`(2 + Fraction(1, 2 ** 2000000)) ** 600`), or an irrational one (`(4 + Fraction(1, 2 ** 20000)) ** Fraction(1, 2)`). the budget is a count of integer work, never a clock, so every machine
+    gives up at the same place. it is not a setting (a private constant: today 2**36 units, about 17 s on one laptop
+    in 2026, past about 8192 bits of working precision), and neither its value nor its unit is promised: which inputs
+    warn, and which double they get, may change in a 2.x, which may return the tight double where 2.0.0 gave up. what
+    is kept is this class and its guarantee:
+    * a directed result (the lower end rounded down, the upper rounded up, and so the outward class) is still a valid
+      bound, at most one ulp looser than the tight one
+    * a result rounded to nearest is one of the two doubles around the value: the one with the even mantissa, within
+      one ulp of the value, and it may not be the nearest
+    two remedies: `warnings.simplefilter('error', PrecisionLimitWarning)` fails instead of returning the neighbour,
+    and `MULTIINTERVAL_BACKEND=gmpy2` rounds exact dyadic operands (numerator and denominator up to 2**20 bits) in
+    MPFR, so it returns the tight double, without the warning. not ignored by default (unlike `PowerLimitWarning`,
+    where nothing is lost); `warnings.simplefilter('ignore', PrecisionLimitWarning)` silences it
     """
 
 

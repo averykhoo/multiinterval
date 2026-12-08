@@ -97,7 +97,14 @@ Interval(float('-inf'), float('inf'))
 
 * **values**: int and Fraction are exact and never rounded, but for a power too long to build (past
   2**22 bits, about 1.26M digits: pown, pow, `exp2`, `exp10`; a fixed limit, not a setting), which becomes a float like an
-  irrational value, with a `PowerLimitWarning` (ignored by default; make it an error to forbid it);
+  irrational value, with a `PowerLimitWarning` (ignored by default; make it an error to forbid it). a power of exact
+  operands too close to a double (or to a midpoint) to round within a work budget (too long to build, or irrational) (about 2**36
+  units, 17 s on one laptop; a count of work, never a time, so every machine gives up at the same place;
+  `(2 + Fraction(1, 2 ** 2000000)) ** 600`) is given up on with a `PrecisionLimitWarning`, which is not ignored by
+  default: a directed bound is the neighbouring double, at most one ulp wider than the tight one and still a valid bound; to
+  nearest it is the even one of the two doubles around the value, within one ulp, and may not be the nearest (the
+  gmpy2 backend, which rounds exact dyadic operands up to 2**20 bits in MPFR, may give the tight one, without the
+  warning);
   float endpoints go through a rounding hook (identity by default). each end keeps its own type: a value
   computed from a float is a float, but what is known exactly stays exact, from float operands too: the
   constants a function reaches (`abs(MI(-1.0, 1.0))` is `[0, 1.0]`, `MI(-1.0, 1.0).cos()`
@@ -306,7 +313,7 @@ Interval(float('-inf'), float('inf'))
   `'gmpy2'`
 * **warnings**: every lossy or surprising step warns with a subclass of `IntervalWarning`
   (`DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning`,
-  `EmptySetPropagationWarning`, `PowerLimitWarning`)
+  `EmptySetPropagationWarning`, `PowerLimitWarning`, `PrecisionLimitWarning`)
 * **text form**: `repr` evaluates back and `str` is what `MultiInterval.parse` reads. an int too long
   for python to write in decimal (past `sys.get_int_max_str_digits()`, 4300 digits by default) is
   written in hex (`0x...`), which `parse` reads, so `repr` never raises; `parse` keeps python's limit
@@ -388,7 +395,11 @@ and the `repr`s that evaluate back. internal, free to change in any release: eve
 rest of `backend`, `literals.Literal`, `reverse.Branch`). provisional, free to gain keyword arguments and fields (and
 return types to widen) in a 2.x: `newton`, `solve`, `Root`, `RootBox`, `Dual`, `derivative`, `gradient`, `jacobian`, and
 `allen_matrix()` / `allen_relations()`. raising the python floor is a minor release. `elementary.EXACT_POWER_LIMIT` and
-`EXACT_RESULT_LIMIT` are constants, not settings. `multiinterval.__version__` is the installed version.
+`EXACT_RESULT_LIMIT` are constants, not settings, and so is the work budget past which a power that cannot be rounded
+is given up on. a 2.x keeps the name `PrecisionLimitWarning` and its guarantee (a directed result is a valid bound at most
+one ulp loose; a nearest result is within one ulp of the value). it does not keep the budget's value or unit: which
+inputs warn, and which double they get, may change, and a 2.x may return the tight double where 2.0.0 gave up.
+`multiinterval.__version__` is the installed version.
 
 ## layout
 

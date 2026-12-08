@@ -11,9 +11,13 @@ the backend is an implementation detail with one public knob, the environment va
   else the pure path, silently
 * anything else: `ValueError` at import
 
-both give the same doubles and the same flags: the pure path is correctly rounded in every direction
-already, and gmpy2 answers only "which double", after every exactness, flag and attainment decision
-the pure path makes (`multiinterval._gmpy2`). the only difference is speed, and the failure mode of a
+both give the same doubles and the same flags, with one exception: a power of exact operands too long
+to build and too close to a double for the pure path to round within its work budget
+(`elementary._POWER_BUDGET`) is given up on there, with a `PrecisionLimitWarning` and a neighbouring double,
+where gmpy2 (exact dyadic operands up to 2**20 bits) returns the tight one. the pure path is correctly
+rounded in every direction otherwise, and gmpy2 answers only "which double", after every exactness,
+flag and attainment decision the pure path makes (`multiinterval._gmpy2`). apart from that the only
+difference is speed, and the failure mode of a
 library bug (a missed exact case raises in every direction under gmpy2). `_use` switches the backend
 for the tests, which compare the two in one process; it is a module global, not thread safe, and never
 used by the library. the backend is untested on free-threaded builds.

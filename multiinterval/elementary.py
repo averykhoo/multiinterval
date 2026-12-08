@@ -21,6 +21,7 @@ the enclosures are fixed-point intervals: a pair of ints `(lo, hi)` standing for
 `[lo / 2**p, hi / 2**p]`, where every operation rounds its low end down and its high end up.
 """
 import math
+import struct
 from fractions import Fraction
 from functools import lru_cache
 from typing import Optional
@@ -33,6 +34,8 @@ from multiinterval.rounding import UP
 from multiinterval.rounding import is_infinite
 from multiinterval.rounding import round_rational
 from multiinterval import backend
+from multiinterval.applicator import warn
+from multiinterval.errors import PrecisionLimitWarning
 
 INF = math.inf
 
@@ -63,6 +66,16 @@ _MAX_PRECISION = 1 << 22  # a guard against a missed exact case, which would oth
 # 2**26 bits builds and rounds in about 0.6 s on this laptop (2026-12-06; 2**27 1.3 s, 2**28 3 s)
 _ZIV_EXACT_CAP = 1 << 12
 _AFFORDABLE_POWER = 1 << 26
+# past both (a power too long to build, within 2**-_ZIV_EXACT_CAP of a breakpoint: `(2 + 2**-2000000) ** 600`, RISK-2)
+# ziv goes on under a metered work budget (D-108): per iteration at working precision q it charges
+# `(k_log + k_exp + 12) * q * isqrt(q) + q * q // 4` units (the series terms summed, 12 squarings, ln 2; about 0.25 ns
+# a unit here, 2026-12-08), and gives up before a doubling that would take the total past _POWER_BUDGET. integers
+# only and no clock (D-106: a clock makes the answer depend on the machine and its load), so every machine gives
+# up at the same precision, and the result is then the outward double of the last enclosure with a `PrecisionLimitWarning`:
+# a valid bound, one ulp looser than the tight one at most (NEAREST: the even one of the two doubles it straddles).
+# 2**36 (owner, D-109) is about 17 s nominal, 8.4 s to 17 s observed here (2026-12-08). a fixed precision would not do:
+# at one precision the cost differs about 90 times between inputs. a private constant, not a setting (yet)
+_POWER_BUDGET = 1 << 36
 
 Fix = Tuple[int, int]  # a fixed-point enclosure at an implied precision p
 
@@ -196,17 +209,18 @@ def _ln10(p: int) -> Fix:
 
 # CORE SERIES (each returns an enclosure at precision p)
 
-def _exp_fix(x: Fix, p: int) -> Tuple[Fraction, Fraction]:
+def _exp_fix(x: Fix, p: int, work=None) -> Tuple[Fraction, Fraction]:
     """
     exp over an enclosure x (|x| < 2**12), as Fractions: x = k ln 2 + r, then exp(r / 2**s) by taylor
-    and s squarings. the squarings double the relative error s times, which the guard bits pay for
+    and s squarings. the squarings double the relative error s times, which the guard bits pay for. a `work` meters
+    the terms; ln 2 is left out where k is 0
     """
     s = 12
     mid = float(Fraction(x[0] + x[1], 2 << p))  # an estimate: any k that leaves |r| small is correct
     k = round(mid / math.log(2))
     q = p + s + 24
     xq = _shift(x, q - p)
-    r = _shift(_sub(xq, _scale(_ln2(q), k)), -s)
+    r = _shift(_sub(xq, _scale(_ln2(q), k)) if k else xq, -s)
     one = _one(q)
     total = term = one
     n = 0
@@ -217,6 +231,9 @@ def _exp_fix(x: Fix, p: int) -> Tuple[Fraction, Fraction]:
         m = _magnitude(term)
         if m <= 1:
             break
+    if work is not None:
+        work.terms += n
+        work.ln2 = work.ln2 or k != 0
     # |r| < 1/2, so the omitted terms add up to less than twice the last one
     e = _widen(total, 2 * m + 2)
     for _ in range(s):
@@ -226,8 +243,11 @@ def _exp_fix(x: Fix, p: int) -> Tuple[Fraction, Fraction]:
     return lo * scale, hi * scale
 
 
-def _log_rational(x: Fraction, p: int) -> Fix:
-    """ln x for an exact x > 0: x = 2**e y with y in [2/3, 4/3], ln y = 2 atanh((y - 1) / (y + 1))"""
+def _log_rational(x: Fraction, p: int, work=None) -> Fix:
+    """
+    ln x for an exact x > 0: x = 2**e y with y in [2/3, 4/3], ln y = 2 atanh((y - 1) / (y + 1)). a `work` meters the
+    terms; ln 2 is left out where e is 0
+    """
     e = x.numerator.bit_length() - x.denominator.bit_length()
     y = x / Fraction(2) ** e
     if y > Fraction(4, 3):
@@ -249,6 +269,11 @@ def _log_rational(x: Fraction, p: int) -> Fix:
         if m <= 1:
             break
     atanh = _widen(total, 2 * m + 2)
+    if work is not None:
+        work.terms += k
+        work.ln2 = work.ln2 or e != 0
+    if e == 0:  # ln 2 times 0, and `_ln2` at this precision is the slowest part of a near-1 log
+        return _shift(_scale(atanh, 2), p - q)
     return _shift(_add(_scale(atanh, 2), _scale(_ln2(q), e)), p - q)
 
 
@@ -763,9 +788,38 @@ def rounded(name: str, x, direction: int, base=None) -> float:
     return _ziv(lambda p: _enclose(name, x, p, base), direction)
 
 
-def _ziv(enclose, direction: int, cap=None) -> Optional[float]:
-    """the double the enclosures round to; with a `cap`, None once p passes it (the caller has another way)"""
-    p = _START_PRECISION
+class _Work:
+    """
+    the metered work of ziv's iterations (D-108), in integers: `begin(q)` opens an iteration, `_log_rational` and
+    `_exp_fix` add the series terms they sum to `terms` and say in `ln2` that they used ln 2 (charged by formula, never
+    by real work: `_ln2` is cached, so real work would depend on what the process ran before)
+    """
+    __slots__ = ('spent', 'q', 'terms', 'ln2')
+
+    def __init__(self):
+        self.spent = self.q = self.terms = 0
+        self.ln2 = False
+
+    def begin(self, q: int) -> None:
+        self.q, self.terms, self.ln2 = q, 0, False
+
+    @staticmethod
+    def cost(q: int, terms: int, ln2: bool) -> int:
+        return (terms + 12) * q * math.isqrt(q) + (q * q // 4 if ln2 else 0)
+
+    def can_double(self) -> bool:
+        """charge the iteration just run; then is the next one (twice q, twice the terms) within the budget?"""
+        self.spent += self.cost(self.q, self.terms, self.ln2)
+        return self.spent + self.cost(2 * self.q, 2 * self.terms, self.ln2) <= _POWER_BUDGET
+
+
+def _ziv(enclose, direction: int, cap=None, last=None, work=None, start=_START_PRECISION) -> Optional[float]:
+    """
+    the double the enclosures round to; with a `cap`, None once p passes it (the caller has another way). `last`,
+    a list, is left holding the last enclosure `(lo, hi)` that did not settle. `work`, a `_Work` that `enclose` meters
+    into, makes it None as well once the next iteration would take the metered work past `_POWER_BUDGET`
+    """
+    p = start
     while p <= _MAX_PRECISION:
         if cap is not None and p > cap:
             return None
@@ -777,6 +831,10 @@ def _ziv(enclose, direction: int, cap=None) -> Optional[float]:
         a, b = round_rational(lo, direction), round_rational(hi, direction)
         if a == b:
             return a
+        if last is not None:
+            last[:] = [(lo, hi)]
+        if work is not None and not work.can_double():
+            return None
         p *= 2
     raise ArithmeticError('the enclosure never narrowed to one double: an exact case was missed')
 
@@ -873,10 +931,10 @@ def exact_pow(x, y, limit: int = EXACT_POWER_LIMIT, too_long=None):
     return root ** a
 
 
-def rounded_pow(x, y, direction: int) -> float:
+def rounded_pow(x, y, direction: int, name: str = 'pow') -> float:
     """
     `x ** y` rounded to a double, for the operands of `exact_pow`: exp(y ln x) enclosed, or known to
-    round like a value past the float range
+    round like a value past the float range. `name` is the operation the caller used, for the give-up warning
 
     >>> rounded_pow(2, Fraction(1, 2), DOWN), rounded_pow(2, Fraction(1, 2), UP)
     (1.414213562373095, 1.4142135623730951)
@@ -897,9 +955,12 @@ def rounded_pow(x, y, direction: int) -> float:
         return answer
     extra = max(0, abs(y.numerator).bit_length() - y.denominator.bit_length()) + 16
 
+    work = _Work()
+
     def enclose(p):
         q = p + extra
-        return _exp_fix(_mul(_log_rational(x, q), _fix(y, q), q), q)
+        work.begin(q)
+        return _exp_fix(_mul(_log_rational(x, q, work), _fix(y, q), q), q, work)
     answer = _ziv(enclose, direction, _ZIV_EXACT_CAP)
     if answer is not None:
         return answer
@@ -907,7 +968,38 @@ def rounded_pow(x, y, direction: int) -> float:
     value = exact_pow(x, y, _AFFORDABLE_POWER, None)
     if value is not None:
         return round_rational(value, direction)
-    return _ziv(enclose, direction)
+    last = []
+    answer = _ziv(enclose, direction, None, last, work, 2 * _ZIV_EXACT_CAP)  # on from where the first stopped
+    if answer is not None:
+        return answer
+    # still unsettled at the budget (RISK-2, D-105, D-108): the last enclosure, far narrower than a double, rounds to two
+    # neighbouring doubles
+    lo, hi = last[0]
+    if direction == NEAREST:
+        # it straddles a midpoint: either neighbour is within half an ulp and a hair, and the even one is what the
+        # midpoint rounds to: symmetric, whichever side the enclosure leans
+        a, b = round_rational(lo, NEAREST), round_rational(hi, NEAREST)
+        warn(PrecisionLimitWarning, f'{name}: the power of exact operands is too close to a midpoint between two doubles '
+             'to tell which is nearer within the work budget (an exact power too long to build, or an irrational one); '
+             'the double given is one of the two nearest, within one ulp of the value and may not be the nearest. to '
+             'fail instead: warnings.simplefilter("error", PrecisionLimitWarning); for the tight answer on smaller '
+             'dyadic operands: MULTIINTERVAL_BACKEND=gmpy2')
+        picked = a if _even_mantissa(a) else b
+        # the overflow midpoint (between the largest double and 2**1024) rounds to inf, but the value is finite
+        return math.copysign(MAX, picked) if math.isinf(picked) else picked
+    # the outward one is a valid bound, and the tight one is its neighbour
+    outward = round_rational(lo if direction == DOWN else hi, direction)
+    tight = round_rational(hi if direction == DOWN else lo, direction)
+    assert math.nextafter(outward, tight) == tight, (outward, tight)
+    warn(PrecisionLimitWarning, f'{name}: the power of exact operands is too close to a rounding boundary to settle '
+         'within the work budget (an exact power too long to build, or an irrational one); the bound given is the '
+         'neighbouring double, at most one ulp wider than the tightest. to fail instead: warnings.simplefilter("error", PrecisionLimitWarning); for the tight '
+         'answer on smaller dyadic operands: MULTIINTERVAL_BACKEND=gmpy2')
+    return outward
+
+
+def _even_mantissa(d: float) -> bool:
+    return not int.from_bytes(struct.pack('>d', d), 'big') & 1
 
 
 def _ln_bracket(x: Fraction) -> Tuple[Fraction, Fraction]:
