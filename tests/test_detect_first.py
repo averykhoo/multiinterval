@@ -5,13 +5,16 @@ an exact argument so close to 0 (or to 1, for the logs) that the value rounds li
 need a ziv loop (and, past a long enough argument, minutes). now the rounding is decided at once, before the backend and
 before ziv, by exact comparisons (`elementary._beyond`), and the reverse trig ends of a huge k and a k of 0 are answered
 or delegated (`rounded_inverse_trig`, `rounded_angle`). the answer is the one the slow path gives, only sooner: the
-references here are `_ziv(_enclose)` itself, arb, and gmpy2. (the residual of a periodic argument near a zero or pole,
-plan 2.2, was built, measured to be no faster than the Chudnovsky-pi retry loop it answered, and left out)
+references here are `_ziv(_enclose)` itself, arb, and gmpy2. the residual of a periodic argument near a zero, a pole or an
+extremum (plan 2.2), left out of wave 2 as no faster than the retry loop, is wave 3b's: looked at only once ziv is
+unsettled at p = 256, it answers where that loop could not (a pole past `_MAX_PRECISION`) or gave up (a zero past the budget)
 
 * C-TINY: every row's names at, just inside and just outside its threshold, in the three directions, equal the reference
   and (inside) run no ziv loop
 * C-TRIG: `|k| >= 2**1026` overflows by k's sign; k = 0 and m = 0 equal the old enclosure path
 * each former stall in one subprocess under a time bound
+* C-RES: the residual's answers, each name at a zero, a pole and an extremum of several quarters, against arb, with no
+  ziv iteration past the residual where the side is decided; never looked at by an ordinary call
 """
 import json
 import math
@@ -299,6 +302,83 @@ def test_m_0_is_delegated_to_rounded(monkeypatch):
         assert elementary.rounded_angle(_pow2(1000000), 0, UP) == LEAST
 
 
+
+# C-RES: THE RESIDUAL OF A PERIODIC ARGUMENT (plan 2.2, wave 3b). x = floor(m2 pi/2 2**k) / 2**k, and the next dyadic up:
+# the value within about 2**-k of a zero, a pole or an extremum of each name, by m2 mod 4
+
+def _near_quarter(m2: int, k: int, side: int) -> Fraction:
+    flint.ctx.prec = k + 80
+    n = int((flint.arb.pi() * m2 / 2 * 2 ** k).floor().unique_fmpz())
+    return Fraction(n + side, 2 ** k)
+
+
+def _enclosed_at(monkeypatch):
+    """the precisions `_enclose` is called at, from here on"""
+    seen = []
+    real = elementary._enclose
+
+    def spy(name, x, p, base=None):
+        seen.append(p)
+        return real(name, x, p, base)
+    monkeypatch.setattr(elementary, '_enclose', spy)
+    return seen
+
+
+@pytest.mark.parametrize('name', elementary._PERIODIC)
+def test_the_residual_against_arb(monkeypatch, name):
+    """
+    pure, every quarter (m2 mod 4) on both sides, at k on both sides of each row's threshold (60 for an extremum, 1026 for
+    a pole, 1077 for a zero) and far past them: the three doubles equal arb's. at k = 3000 the residual decides each, so
+    ziv never runs past its second iteration. and the residual asked directly (no meter) gives arb's doubles wherever it
+    decides, so each row's threshold holds where ziv would have settled before p = 256 as well
+    """
+    monkeypatch.setattr(backend, 'fast', None)
+    seen = _enclosed_at(monkeypatch)
+    for k in (25, 59, 61, 1020, 1024, 1027, 1070, 1074, 1076, 1078, 3000):
+        for m2 in (-6, -3, -1, 1, 2, 4, 15):
+            for side in (0, 1):
+                x = _near_quarter(m2, k, side)
+                seen.clear()
+                _agree(name, x)
+                if k == 3000:
+                    assert max(seen, default=0) <= 128, (name, m2, side, seen)
+                want = _oracle(name, x)
+                for i, d in enumerate(DIRS):  # the residual asked directly, wherever ziv would have settled first
+                    try:
+                        elementary._residual(name, x, d)
+                    except elementary._Resolved as resolved:
+                        assert _same(elementary._round_outside(resolved.where, d), want[i]), (name, m2, k, side, d)
+
+
+def test_a_pole_past_the_precision_limit_is_answered(monkeypatch):
+    """
+    near a pole every iteration of the old loop was a `_Retry` until p passed the distance; at 2**-3000 with the guard
+    patched to 2048 bits it raises, as tan at 2**-4300000 did at the real one. the residual answers it, as arb does
+    """
+    monkeypatch.setattr(backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_MAX_PRECISION', 2048)
+    for name, m2 in (('tan', 1), ('tan', -3), ('sec', 1), ('cot', 2), ('csc', -2)):
+        for side in (0, 1):
+            x = _near_quarter(m2, 3000, side)
+            with pytest.raises(ArithmeticError, match='an exact case was missed'):
+                _ref(name, x, DOWN)
+            _agree(name, x)
+
+
+def test_an_ordinary_call_never_looks_at_the_residual(monkeypatch):
+    """the residual costs an ordinary call nothing: it is looked at only once ziv is unsettled at p = 256"""
+    monkeypatch.setattr(backend, 'fast', None)
+    looked = []
+    monkeypatch.setattr(elementary, '_residual', lambda *args: looked.append(args))
+    for name in elementary._PERIODIC:
+        for n in range(1, 200, 7):
+            for x in (Fraction(n, 7), Fraction(n * 10 ** 6 + 1, 3)):
+                for d in DIRS:
+                    elementary.rounded(name, x, d)
+    assert looked == []
+    elementary.rounded('sin', _near_quarter(2, 1000, 0), DOWN)
+    assert len(looked) == 1  # and a slow one does, once
+
 # THE FORMER STALLS: one subprocess each, under a time bound
 
 _PRELUDE = ('import sys, json, time, warnings\nsys.set_int_max_str_digits(0)\nwarnings.simplefilter("ignore")\nfrom fractions import Fraction\n'
@@ -368,6 +448,32 @@ def test_a_tiny_argument_returns_at_once_for_every_name():
         assert got == [_expected('zero', side > 0, d) for d in DIRS], (name, base, side, got)
     assert ang[:3] == [LEAST, LEAST, math.inf] and ang[3] == -math.inf and total < 2.0  # the last: -10**100000 pi - acos(1/3), rounded down
 
+
+_LONG_DENOMINATOR_CODE = _PRELUDE + '''
+import flint
+flint.ctx.prec = 3100
+n = int((flint.arb.pi() * 2 ** 3000).floor().unique_fmpz())
+elementary.backend.fast = None
+rows = []
+for name, e in (('tan', 20), ('tan', 21), ('sin', 22)):
+    x = Fraction(n, 2 ** 3000) + Fraction(1, 2 ** (1 << e))
+    t = time.perf_counter()
+    got = elementary.rounded(name, x, DOWN)
+    rows.append([name, e, got, time.perf_counter() - t])
+print(json.dumps(rows))
+'''
+
+
+def test_a_long_denominator_near_a_zero_costs_what_r_needs():
+    """
+    x a hair (2**-2**e) off a 3000-bit approximation of pi: |r| about 2**-3000, the denominator 2**20 to 2**22 bits. the
+    residual's precision doubles to about 4564 bits; it once jumped to the denominator's length (1.7 s, 8 s, 34 s, where
+    the old ziv loop took 0.02 s, 0.05 s, 0.1 s; 2026-12-09). tan below its zero, sin above it, DOWN
+    """
+    rows = _run(_LONG_DENOMINATOR_CODE, 60)
+    assert [(name, e, got) for name, e, got, _ in rows] == [('tan', 20, -LEAST), ('tan', 21, -LEAST), ('sin', 22, 0.0)]
+    for name, e, _, elapsed in rows:
+        assert elapsed < 0.5, (name, e, elapsed)
 
 def test_sin_rev_over_a_huge_exact_range_returns():
     out = _run(_REVERSE_CODE, 60)

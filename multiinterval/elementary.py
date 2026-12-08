@@ -270,8 +270,14 @@ def _constant_units(top: int) -> int:
 
 
 def _pi_units(top: int) -> int:
-    """pi, by binary splitting: about log(top) levels of top-bit products"""
-    return _units(top) * top.bit_length() // 4
+    """
+    pi, by binary splitting: about log(top) levels of top-bit products. measured cold (2026-12-09, this laptop, python
+    3.13) that is 0.24 to 0.28 ns a unit up to 2**20 bits, the nominal 0.25; past it the final divisions and the isqrt
+    of the top-bit ints cost more (0.47 ns a unit at 1.5 * 2**20, 0.60 to 0.62 at 2**21 to 2**22: 29 s for pi at 2**22),
+    so the units there are 5/2 as many: a little over the measure at 1.5 * 2**20, so a give-up comes earlier, never later
+    """
+    units = _units(top) * top.bit_length() // 4
+    return units if top <= 1 << 20 else units * 5 // 2
 
 
 _CHUDNOVSKY_A, _CHUDNOVSKY_B, _CHUDNOVSKY_C = 13591409, 545140134, 640320
@@ -982,7 +988,15 @@ def rounded(name: str, x, direction: int, base=None, op: Optional[str] = None) -
     if fast is not None and (answer := fast.rounded(name, x, direction, base)) is not None:
         return answer
     with _metered(_Work()) as work:
-        answer = _ziv(lambda p: _enclose(name, x, p, base), direction)
+        if name in _PERIODIC:
+            enclose = _periodic_enclose(name, x, direction)
+        else:
+            def enclose(p):
+                return _enclose(name, x, p, base)
+        try:
+            answer = _ziv(enclose, direction)
+        except _Resolved as resolved:
+            return _round_outside(resolved.where, direction)
     if answer is not None:
         return answer
     remedy = _GMPY2_REMEDY.format('arguments') if _gmpy2_answers(name, base) else ''
@@ -1176,6 +1190,122 @@ def _round_outside(where: str, direction: int) -> float:
         'below -1': {DOWN: -math.nextafter(1.0, 2.0), NEAREST: -1.0, UP: -1.0},
     }[where][direction]
 
+
+# THE RESIDUAL OF A PERIODIC ARGUMENT (plan 2.2, IV-46 wave 3b)
+
+# near a zero, a pole or an extremum of sin, cos, tan, cot, sec or csc, at x = k pi/2 + r with r tiny, ziv's enclosure is
+# absolute (r is x less k pi/2 to the working precision), so it cannot tell the value's side of 0 (or of ±1, or which
+# infinity) before p passes the bits of r: about K bits at 2**-K, pi at K bits each iteration, and at a pole every
+# iteration a `_Retry` with no enclosure to give up with (tan at 2**-4300000 from pi/2 ran to `_MAX_PRECISION` and raised).
+# so when ziv is still unsettled at p = _RESIDUAL_AT (an ordinary call settles at 64 or 128 and never gets here), r is
+# looked at once: tiny enough, the value rounds like a `_beyond` row, from r's sign alone
+_PERIODIC = ('sin', 'cos', 'tan', 'cot', 'sec', 'csc')
+_RESIDUAL_AT = 256
+# by name, for k mod 4: what f is at k pi/2 + r, as a kind of r and a sign. 'zero': sign * (sin r or tan r), of r's sign,
+# between |r|/2 and 2 |r|. 'pole': sign * (1/sin r or cot r), of r's sign, between 1/(2 |r|) and 2/|r|. 'extremum':
+# sign * (cos r or 1/cos r), within r**2 of sign * 1, below 1 for cos ('below 1' / 'above -1'), above for sec and csc
+_QUARTERS = {
+    'sin': (('zero', 1), ('cos', 1), ('zero', -1), ('cos', -1)),
+    'cos': (('cos', 1), ('zero', -1), ('cos', -1), ('zero', 1)),
+    'tan': (('zero', 1), ('pole', -1), ('zero', 1), ('pole', -1)),
+    'cot': (('pole', 1), ('zero', -1), ('pole', 1), ('zero', -1)),
+    'sec': (('sec', 1), ('pole', -1), ('sec', -1), ('pole', 1)),
+    'csc': (('pole', 1), ('sec', 1), ('pole', -1), ('sec', -1)),
+}
+# |r| above 2**-bits is not tiny; at most 2**-(bits - 1) the row holds: 2 |r| <= 2**-1075, the value under it (|sin r| <
+# |r|, |tan r| < 2 |r|), is below half the least subnormal; 1/(2 |r|) >= 2**1024 is past the float range; r**2 <= 2**-118
+# is far inside half the gap below 1 (2**-54) and above it (2**-53)
+_RESIDUAL_BITS = {'zero': 1077, 'pole': 1026, 'cos': 60, 'sec': 60}
+_ROWS = {'zero': ('above 0', 'below 0'), 'pole': ('overflow', '-overflow'), 'cos': ('below 1', 'above -1'),
+         'sec': ('above 1', 'below -1')}
+
+
+class _Resolved(Exception):
+    """raised out of ziv by `_periodic_enclose`: the residual settled the value, `where` (a `_round_outside` row)"""
+
+    def __init__(self, where: str):
+        super().__init__(where)
+        self.where = where
+
+
+def _periodic_enclose(name: str, x: Fraction, direction: int):
+    """`_enclose` for one of `_PERIODIC`, which looks at the residual once, as p reaches `_RESIDUAL_AT`"""
+    looked = []
+
+    def enclose(p):
+        if p >= _RESIDUAL_AT and not looked:
+            looked.append(p)
+            _residual(name, x, direction)
+        return _enclose(name, x, p)
+    return enclose
+
+
+def _quarter(x: Fraction, size: int, p: int) -> Tuple[int, Fix, int]:
+    """(k, r, w): k the int nearest x / (pi/2), r = x - k pi/2 at w bits, within 2**-(p + 6) (|x| below 2**(size - 1))"""
+    w = p + size + 8
+    half_pi = _shift(_pi(w), -1)
+    xw = _fix(x, w)
+    k = _round_half_even(xw[0] + xw[1], half_pi[0] + half_pi[1])
+    return k, _sub(xw, _scale(half_pi, k)), w
+
+
+def _residual(name: str, x: Fraction, direction: int) -> None:
+    """
+    raise `_Resolved` where f(x) rounds like a `_beyond` row, from x = k pi/2 + r; return where r is not tiny (ziv goes
+    on, and settles by about the row's bits plus the argument's size). the residual is decided for every x: never given
+    up (D-116, OQ-5: its cost is bounded by the argument's own length) and never left to ziv's `_MAX_PRECISION`
+
+    why it always decides: k != 0 here (k = 0 is x itself, `_beyond_near`'s, or |x| > 3/4, not tiny). with x = n/d,
+    |r| = |k|/2 |pi - 2n/(d k)|, and 2n/(d k) in lowest terms has a denominator Q <= d |k|. Mahler (1953):
+    |pi - P/Q| > Q**-42 for every Q >= 2, and |pi - P| > 1/8 for Q = 1, so |r| > 2**-(42 (bits(d) + bits(k)) + 1), with
+    bits(k) < size. r at p bits is within 2**-(p + 6) (`_quarter`), so at p >= `limit` below r's side is known; and
+    then one of the two tests below holds (a tiny |r| <= 2**-bits + 2**-(p + 5) is under 2**-(bits - 1)). `limit` is a
+    guard that cannot fire
+
+    the precision doubles from the row's bits + 64, so the one that decides is under twice the one needed (about
+    -log2 |r|) and the cost tracks |r|, never the argument's length: an x a hair off a 3000-bit approximation of pi,
+    with a denominator of 2**22, decides at 4564 bits. one exception that cannot overshoot: when the doubling passes
+    the denominator's bits + 128 it lands there instead, where a dyadic of K bits near a quarter decides (|r| about
+    2**-K): pi at K + 128 rather than at up to twice that (wave 3b; a jump there at once cost pi at the denominator's
+    length whatever |r| was, 34 s for that 2**22 one)
+
+    the first look, at 64 bits below the point, is not charged (pi at the bits ziv's first iteration used); past it each
+    pi is charged to the active meter by formula (`_pi_units`) into `spent`, never checked against the budget
+    """
+    if 4 * abs(x.numerator) <= 3 * x.denominator:  # k = 0 and r = x: `_beyond_near`'s rows
+        return
+    size = max(0, abs(x.numerator).bit_length() - x.denominator.bit_length()) + 2
+    limit = 42 * (x.denominator.bit_length() + size) + 2
+    with _metered(None):
+        k, (lo, hi), w = _quarter(x, size, _START_PRECISION)
+    kind, sign = _QUARTERS[name][k % 4]
+    bits = _RESIDUAL_BITS[kind]
+    work = _METER.get()
+    p = _START_PRECISION
+    while True:
+        least = 0 if lo <= 0 <= hi else min(abs(lo), abs(hi))
+        most = max(abs(lo), abs(hi))
+        if least << (60 if p == _START_PRECISION else bits) > 1 << w:
+            return  # |r| > 2**-bits (at the first look, > 2**-60: the common case, at once)
+        if most << (bits - 1) <= 1 << w:  # |r| <= 2**-(bits - 1): the row holds
+            if kind in ('cos', 'sec'):
+                raise _Resolved(_ROWS[kind][sign < 0])
+            if least > 0:
+                raise _Resolved(_ROWS[kind][(sign < 0) != (lo < 0)])
+            if kind == 'zero' and direction == NEAREST:
+                raise _Resolved('above 0')  # 0.0 on either side
+        if p >= limit:
+            raise ArithmeticError('the residual of a periodic argument never decided: pi is irrational, so a bound was missed')
+        if p < bits + 64:
+            p = bits + 64
+        else:
+            # double; but land on the dyadic's own length when it is passed (a K-bit argument near a quarter decides there)
+            land = x.denominator.bit_length() + 128
+            p = land if p < land < 2 * p else 2 * p
+        if work is not None:
+            work.spent += _pi_units((p + size + 8 + 63) // 64 * 64)
+        with _metered(None):
+            _, (lo, hi), w = _quarter(x, size, p)
 
 # POWERS, FOR 1788'S POW AND FOR POWN
 

@@ -15,6 +15,8 @@ the outward one (NEAREST: the even one) and a `PrecisionLimitWarning` naming the
 * the meter: a pinned place, the same charges cold and warm, a constant charged once, no leak out of a call, none
   across threads
 * C-ADJ: no give-up from an enclosure that is not that narrow (a value near a zero of sin, absolute enclosures)
+* a give-up from absolute enclosures (log near 1) is from the last one; near a zero or a pole of a periodic function
+  the residual is never given up, tight at any budget; the atan2 remedy for each m (wave 3b)
 * the compare corner (D-116): the outer double, closed, and warned
 * one subprocess: the former stalls (40-74 s each at K = 64000 before) return and warn under a time bound
 
@@ -256,6 +258,36 @@ def test_a_constant_is_charged_once_whatever_it_calls():
         assert work.now == elementary._constant_units(1024)
 
 
+def test_pi_is_charged_what_it_costs():
+    """
+    pi at 2**20, 2**21 and 2**22 bits, in units of the nominal 0.25 ns: 1.4 s, 10.4 s and 30.9 s, against 1.6 s, 8.8 to
+    10.0 s and 29.1 to 30.6 s measured cold (2026-12-09, this laptop). past 2**20 the formula's units were 2.5 times too
+    few (wave 3b): a pi at 2**22 was charged 12 s and took 30 s
+    """
+    assert [elementary._pi_units(1 << k) for k in (20, 21, 22)] == [5637144576, 41754296320, 123480309760]
+
+
+def test_the_residual_stops_at_its_bound(monkeypatch):
+    """
+    the residual of a periodic argument decides by Mahler's bound on |pi - P/Q| (Q**-42), so its guard cannot fire on a
+    real argument; with r's enclosure forced to straddle 0 at every precision it raises at the first precision past
+    42 (bits(d) + size) + 2, never before (a smaller exponent is not a proof) and never loops
+    """
+    calls = []
+
+    def straddle(x, size, p):
+        calls.append(p)
+        if p > 1 << 16:  # far past the bound below: a guard that is not there
+            raise RuntimeError('the residual ran past its bound')
+        return 2, (-1, 1), p + size + 8
+    monkeypatch.setattr(elementary, '_quarter', straddle)
+    x = Fraction(round(Fraction(22, 7) * 2 ** 200), 2 ** 200)  # 201 bits of denominator, size 3
+    limit = 42 * (201 + 3) + 2
+    with pytest.raises(ArithmeticError, match='the residual of a periodic argument never decided'):
+        elementary._residual('sin', x, DOWN)
+    assert calls[-2] < limit <= calls[-1], calls
+
+
 def test_no_meter_is_left_active_after_a_call(pure):
     """after a value settled, after a give-up, and after a give-up raised as an error: no meter outside"""
     x, _, _ = _case('sin', 16000)
@@ -307,10 +339,9 @@ def _near_zero(k: int) -> Fraction:
 def test_no_give_up_before_the_enclosure_is_narrow(pure, monkeypatch):
     """
     at a budget spent at once (2**20), every give-up is from an enclosure rounding to two neighbouring doubles, and
-    a value whose enclosure is not that narrow (sin near pi: about 2**-k, enclosed to 2**-p) goes on and is tight.
-    and no hard case runs unsettled and not that narrow past p = 2200 + the argument's bits (the plan's C-ADJ;
-    plan 2.2's residual was dropped, so the zeros of the periodic functions are not covered by it: there the cost is
-    the argument's length)
+    a value whose enclosure is not that narrow (sin near pi: about 2**-k, enclosed to 2**-p) goes on and is tight
+    (since wave 3b the residual of plan 2.2 answers it, at any budget). and no hard case runs unsettled and not
+    that narrow past p = 2200 + the argument's bits (the plan's C-ADJ)
     """
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 20)
     wide = []
@@ -349,6 +380,99 @@ def test_no_give_up_before_the_enclosure_is_narrow(pure, monkeypatch):
             warnings.simplefilter('error', PrecisionLimitWarning)
             for d in (DOWN, NEAREST, UP):
                 assert elementary.rounded('sin', x, d) == _tight(value, d)
+
+
+# A GIVE-UP FROM ABSOLUTE ENCLOSURES (wave 3b): log of x just above 1, its value about 2**-200 and within 2**-2800 of a
+# double. the enclosures are absolute, so the early ones span many doubles and only the last rounds to two neighbours:
+# the give-up must be from the last one (an earlier one held over makes `_give_up` assert)
+
+def _log_near_1(e: int, k: int):
+    """(x, the value) with log x within about 2**-k of the double 2**-e"""
+    ctx = gmpy2.context(precision=k + 256)
+    x = _floor(ctx.exp(gmpy2.mpfr(2.0 ** -e)), k)
+    return x, _exact(gmpy2.context(precision=4 * k).log(mpq(x.numerator, x.denominator)))
+
+
+def test_a_give_up_from_absolute_enclosures_is_from_the_last_one(pure, monkeypatch):
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 16)
+    x, value = _log_near_1(200, 3000)
+    d = 2.0 ** -200
+    assert abs(value - Fraction(d)) < Fraction(1, 2 ** 2990)
+    for direction in (DOWN, UP):
+        with pytest.warns(PrecisionLimitWarning, match=r'^log: .*at most one ulp wider than the tightest') as w:
+            got = elementary.rounded('log', x, direction)
+        assert len([m for m in w if issubclass(m.category, PrecisionLimitWarning)]) == 1
+        assert got == math.nextafter(d, direction * INF)  # outward of D
+        tight = _tight(value, direction)
+        assert got * direction >= tight * direction and (got == tight or math.nextafter(got, -direction * INF) == tight)
+
+
+# NEAR A ZERO OR A POLE OF A PERIODIC FUNCTION THE RESIDUAL IS NEVER GIVEN UP (wave 3b, D-116 OQ-5): its cost is bounded by
+# the argument's length, so at any budget the answer is tight and silent, and ziv stops at its second iteration
+
+def _enclosed_at(monkeypatch):
+    """the precisions `_enclose` is called at, from here on"""
+    seen = []
+    real = elementary._enclose
+
+    def spy(name, x, p, base=None):
+        seen.append(p)
+        return real(name, x, p, base)
+    monkeypatch.setattr(elementary, '_enclose', spy)
+    return seen
+
+
+@pytest.mark.parametrize('budget', [12, 16, 18])
+def test_a_zero_or_a_pole_past_the_budget_is_tight(pure, monkeypatch, budget):
+    """
+    sin and tan just below pi (a zero, about 2**-3000), tan and sec just below pi/2 (a pole), three directions, at budgets
+    spent at once (wave 3's give-up was -/+ a least subnormal at a zero, and a pole ran to `_MAX_PRECISION`)
+    """
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << budget)
+    ctx = gmpy2.context(precision=12000)
+    zero, pole = _near_zero(3000), _floor(ctx.div(ctx.const_pi(), 2), 3000)
+    seen = _enclosed_at(monkeypatch)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', PrecisionLimitWarning)
+        for name, x in (('sin', zero), ('tan', zero), ('tan', pole), ('sec', pole)):
+            value = _exact(getattr(ctx, name)(mpq(x.numerator, x.denominator)))
+            for d in (DOWN, NEAREST, UP):
+                seen.clear()
+                assert elementary.rounded(name, x, d) == _tight(value, d), (name, d)
+                assert max(seen) <= 128, (name, d, seen)
+
+
+# THE ATAN2 REMEDY: named exactly where `_gmpy2.rounded_angle` answers, m = +-1 and the m = +-2 side inside [-pi, pi]
+
+# m: the targets (a double near which atan(q) + m pi/2 sits) for q > 0 and for q < 0
+_ANGLE_TARGETS = {1: (2, 1), -1: (-1, -2), 2: (4, 2.5), -2: (-2.5, -4), 3: (5, 4), -3: (-4, -5)}
+
+
+@pytest.mark.parametrize('m', list(_ANGLE_TARGETS))
+def test_the_atan2_remedy_is_named_where_gmpy2_answers(pure, monkeypatch, m):
+    """
+    a hard case of each m and side of q past a small budget: the warning names MULTIINTERVAL_BACKEND=gmpy2 for m = +-1,
+    m = 2 with q < 0 and m = -2 with q > 0 (pinned here), which is where `_gmpy2.rounded_angle` answers, and there it
+    answers that very q tight
+    """
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 22)
+    ctx = gmpy2.context(precision=6400)
+    for sign, target in zip((1, -1), _ANGLE_TARGETS[m]):
+        q = _floor(ctx.tan(ctx.sub(target, ctx.mul(m, ctx.div(ctx.const_pi(), 2)))), 6000)
+        assert (q > 0) == (sign > 0), (m, sign, q > 0)
+        value = _exact(ctx.add(ctx.atan(mpq(q.numerator, q.denominator)), ctx.mul(m, ctx.div(ctx.const_pi(), 2))))
+        assert abs(value - Fraction(target)) < Fraction(1, 2 ** 5990)
+        with warnings.catch_warnings(record=True) as w:
+            warnings.simplefilter('always')
+            elementary.rounded_angle(q, m, DOWN)
+        texts = [str(c.message) for c in w if issubclass(c.category, PrecisionLimitWarning)]
+        assert len(texts) == 1 and texts[0].startswith('atan2: '), (m, sign, texts)
+        named = 'MULTIINTERVAL_BACKEND=gmpy2' in texts[0]
+        assert named == (m in (1, -1) or (m == 2 and sign < 0) or (m == -2 and sign > 0)), (m, sign)
+        answer = _gmpy2.rounded_angle(q, m, DOWN)
+        assert named == (answer is not None), (m, sign)
+        if named:
+            assert answer == _tight(value, DOWN)
 
 
 # THE COMPARE CORNER (D-116): one end to nearest, the other directed, their values within 2^-K
