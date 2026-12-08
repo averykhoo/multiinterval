@@ -4,12 +4,46 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-08b · kind: open
+## 2026-12-08b · kind: close
 
-- **opened:** 2026-12-08T18:58:01+08:00 by claude-code/claude-opus-5-5
 - **continues:** 2026-12-08a
-- **start head:** a2a31a29d9f204f0caef9ae385db573595899e86
 - **tasks:** IV-46
+- **rows:** IV-46 (closed: waves 1-4 in 43b4957, a24eb57, 4844089, abec0b3, 67965d8; RISK-3 filed);
+  IV-47 (filed, LATER); IV-48 (filed, LATER); D-113..D-119 (recorded)
+- **receipts:**
+  - guards: gate:itf PASSED (27878 passed, 60 s, rc=0); gate:rest PASSED (8030 passed, 831 s, rc=0);
+    gate:gmpy2 PASSED (35908 passed, 234 s, rc=0); lint: clean
+  - read: orient; CLAUDE.md; docs/framework/contract.md; IV-46; D-105..D-119; the IV-45 and IV-46
+    evidence files
+  - asked: none raised this session as ASK records; OQ-1..OQ-5 asked in chat and recorded in
+    D-116/D-117
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-03g
+- **summary** (the owner digest):
+  - IV-46 is built and closed: every stall-prone computation (pow, named functions, atan2, the
+    reverse trig ops, the end-compare corner) shares one private metered budget (2**36) and gives up
+    with a loud PrecisionLimitWarning one ulp out.
+  - Before the give-up: wave-1 speedups (Chudnovsky pi, integer floors/roots, log bracket; 8.1 s to
+    0.37 s, 59.5 s to 1 ms), detect-first rows, and a periodic residual x - k pi/2 (D-119) that
+    answers long exact trig arguments tightly; huge literals become float enclosures with
+    PowerLimitWarning (D-117/D-118).
+  - Wave 4 documented it (errors.py, backend.py, README, CHANGELOG since 2.0.0rc1); two verifier
+    rounds caught wrong figures, all fixed. The IV-45 evidence row 'pow UP settles tight in 0.47 s'
+    was a warm-cache mismeasure: UP has always given up (a test has pinned that since ffe488d);
+    corrected in the wave-4 evidence, idea filed as IV-48.
+  - For owner review (PROVISIONAL, flagged, not sent to an arbiter): D-114, D-115, D-117 (OQ-1
+    coerce literals; OQ-4 IV-46 blocks 2.0.0 via an rc2), D-118, D-119.
+  - Not pushed: HEAD is about 30 commits past origin/master; a push needs tools/prepush.sh (x10 fuzz
+    plus gate:gmpy2) and the owner's go. Then 2.0.0rc2 before 2.0.0 (IV-8, D-117).
+  - The scalar evaluator changed since the last full CORE-MATH check (2026-12-07 at 92ad545): ask
+    the owner whether to run tools/coremath.py check (about 65 min at 4 jobs).
+- **Still owed:**
+  - owner: review D-114, D-115, D-117, D-118, D-119 (PROVISIONAL)
+  - owner: push on your go (tools/prepush.sh first: x10 fuzz, gate:gmpy2)
+  - owner: run the full CORE-MATH check (tools/coremath.py check --jobs 4)? the scalar evaluator
+    changed
+  - then 2.0.0rc2 (D-117), then IV-8 Release 2.0.0
+- **start head:** a2a31a29d9f204f0caef9ae385db573595899e86
 
 ---
 
