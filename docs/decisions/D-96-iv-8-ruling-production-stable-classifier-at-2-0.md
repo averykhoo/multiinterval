@@ -4,11 +4,13 @@ id: D-96
 title: 'IV-8 ruling: Production/Stable classifier at 2.0.0, landing with the version bump'
 actor: owner asked
 ruled_by: claude-fable-5-2
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 refs: [IV-8, D-94]
 decided: 2026-12-06
 session: 2026-12-06d
 body_sha: sha256:096e903401c05335b36e1eeebfde5b536bf1b2d1b6194d6af6ee5ac0de8b5c45
+accepted_by: claude-code/claude-opus-5-5
+covered_by: D-105
 ---
 
 Owner, 2026-12-06, verbatim (D-94, item 3, on IV-8's trove classifier for 2.0.0):

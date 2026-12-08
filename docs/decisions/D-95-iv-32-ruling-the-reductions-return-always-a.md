@@ -4,11 +4,13 @@ id: D-95
 title: 'IV-32 ruling: the reductions return always a float, documented'
 actor: owner asked
 ruled_by: claude-fable-5-2
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 refs: [IV-32, D-94, D-50]
 decided: 2026-12-06
 session: 2026-12-06d
 body_sha: sha256:29a9cdd150a43db4e0768f63f92acde344da500d550b1869199a0fdce3026498
+accepted_by: claude-code/claude-opus-5-5
+covered_by: D-105
 ---
 
 Owner, 2026-12-06, verbatim (D-94, item 2, on IV-32's return type for the reductions):
