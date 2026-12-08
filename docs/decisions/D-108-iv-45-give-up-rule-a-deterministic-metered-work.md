@@ -4,11 +4,13 @@ id: D-108
 title: 'IV-45 give-up rule: a deterministic metered work budget of 2**35 units; NEAREST returns the even neighbour'
 actor: claude-code/claude-opus-5-5
 ruled_by: claude-fable-5-2
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 refs: [IV-45, IV-46, D-105, D-106, D-107]
 decided: 2026-12-08
 session: 2026-12-08a
 body_sha: sha256:89113b9c7c115445bf94e1fcd7beda2538baa08b7d41ef7448f3a0f1eb3e85b8
+accepted_by: claude-code/claude-opus-5-5
+covered_by: D-113
 ---
 
 Owner, 2026-12-08 (D-107, verbatim): "ask fable for opinions too, if we go with a work budget lets give it a bigger one budget"

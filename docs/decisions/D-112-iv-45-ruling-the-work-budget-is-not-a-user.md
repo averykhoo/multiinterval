@@ -4,11 +4,13 @@ id: D-112
 title: 'IV-45 ruling: the work budget is not a user setting in 2.0.0; a private constant, revisit in a 2.x after IV-46'
 actor: owner asked
 ruled_by: claude-fable-5-2
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 refs: [IV-45, IV-46, D-111, D-109, D-110, D-108]
 decided: 2026-12-08
 session: 2026-12-08a
 body_sha: sha256:b3751835464f66e1c853286f4b8289679b786c69113e29565219b69a153b6a5e
+accepted_by: claude-code/claude-opus-5-5
+covered_by: D-113
 ---
 
 Owner, 2026-12-08 (D-111, verbatim): "let fable decide"

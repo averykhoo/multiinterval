@@ -3,11 +3,13 @@ type: Decision
 id: D-106
 title: RISK-2 fallback gives up at a precision cap, not a timeout; outward double plus PowerLimitWarning
 actor: claude-code/claude-opus-5-5
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 refs: [D-105, D-103, IV-5, IV-45]
 decided: 2026-12-08
 session: 2026-12-08a
 body_sha: sha256:241354e2cd3ab5083a52435d4d16f188ba3e41f736fc07f1bf8ae0845dafc8cf
+accepted_by: claude-code/claude-opus-5-5
+covered_by: D-113
 ---
 
 Agent call (session 2026-12-08a) on D-105's open question, "some threshold of time vs ulps? or ... some timeout".

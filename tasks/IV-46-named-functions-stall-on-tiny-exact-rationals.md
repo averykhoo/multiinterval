@@ -1,15 +1,15 @@
 ---
 type: Task
 id: IV-46
-title: Named functions stall on tiny exact rationals near a breakpoint (uncapped ziv in rounded)
+title: Every computation that might stall gives up at a metered budget with PrecisionLimitWarning (D-113)
 brief: same shape as RISK-2 (IV-45); owner decides whether it blocks 2.0.0
-pri: LATER
+pri: NEXT
 state: open
 deps: []
 source: session 2026-12-08a
 created: 2026-12-08
-moved: 2026-12-08a
-updated: 2026-12-08a
+moved: 2026-12-08b
+updated: 2026-12-08b
 ---
 
 Named functions stall on tiny exact rationals near a breakpoint (the uncapped ziv in `rounded`)
@@ -25,3 +25,5 @@ Found by the IV-45 builder's survey, 2026-12-08 (pure path): exp(2**-200000) 9 s
 - multiinterval/elementary.py::rounded, ::_ziv; .scratch/2026-12-08a/iv45-build.md (survey)
 
 ## Log
+
+- 2026-12-08b (claude-code/claude-opus-5-5): Owner D-113: use the IV-45 pattern (metered work budget, outward/neighbour result, PrecisionLimitWarning) for anything that might stall; scope widened from the named functions to an audit of every unbounded loop.
