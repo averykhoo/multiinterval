@@ -359,7 +359,7 @@ HARD = [
     *[(name, Fraction(1, 2 ** k)) for k in (30, 60, 200, 1000, 1074)
       for name in ('sin', 'tan', 'atan', 'asin', 'sinh', 'tanh', 'asinh', 'atanh', 'expm1', 'log1p')],
     *[(name, Fraction(-1, 2 ** k)) for k in (30, 1074) for name in ('sin', 'atan', 'expm1', 'log1p')],
-    *[(name, Fraction(1, 2 ** k)) for k in (30, 60, 200, 1000) for name in ('exp', 'cos', 'cosh', 'sech')],
+    *[(name, Fraction(1, 2 ** k)) for k in (30, 58, 59) for name in ('exp', 'cos', 'cosh', 'sech')],  # 2**-60 and below: `_beyond_near` answers
     ('exp', 18.256756915164082), ('log', 42.029035728056286), ('sin', -3.268808420477516),
     ('atan', 4.834748463344576),
 ]
@@ -387,6 +387,7 @@ def _bound_cases(b, cheap=False):
     exp at 2**16 bits, 2026-09-28, `tools/backend_speed.py --bound`)
     """
     tiny, huge = Fraction(1, 2 ** b), 2 ** b  # b + 1 bits: just past
+    half = Fraction(1, 2)  # exp at a tiny x is answered before the backend (`_beyond_near`), so are sin and atan: use 1/2 + x
     past = [
         ('rounded', ('atan', huge)), ('rounded', ('log', huge)), ('rounded', ('acot', tiny)),
         ('outward', ('mul', (1.0, tiny))), ('outward', ('add', (0.5, huge))),
@@ -395,9 +396,9 @@ def _bound_cases(b, cheap=False):
     inside = [('rounded', ('log', 2 ** (b - 1) + 1)), ('rounded', ('atan', 2 ** (b - 1) + 1)),
               ('outward', ('mul', (1.0, Fraction(1, 2 ** (b - 1)))))]
     if not cheap:
-        past += [('rounded', ('sin', tiny)), ('rounded', ('exp', tiny)), ('rounded', ('atan', tiny)),
+        past += [('rounded', ('sin', half + tiny)), ('rounded', ('exp', half + tiny)), ('rounded', ('atan', half + tiny)),
                  ('pow', (2.0, tiny)), ('inverse', ('atan', tiny, 1, 0))]
-        inside += [('rounded', ('exp', Fraction(1, 2 ** (b - 1)))), ('rounded', ('sin', Fraction(1, 2 ** (b - 1)))),
+        inside += [('rounded', ('exp', half + Fraction(1, 2 ** (b - 1)))), ('rounded', ('sin', half + Fraction(1, 2 ** (b - 1)))),
                    ('pow', (2.0, Fraction(1, 2 ** (b - 1))))]
     return past, inside
 

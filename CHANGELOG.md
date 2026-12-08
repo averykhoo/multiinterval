@@ -74,6 +74,19 @@ may return the tight double where 2.0.0 gave up.
   clock) `rounded_pow` gives up and returns the outward double (at most one ulp looser than the tight one, still a valid
   bound; to nearest, the even one of the two doubles around the value, which may not be the nearest) with a new
   `PrecisionLimitWarning`, not ignored by default. `PowerLimitWarning` keeps its meaning and stays ignored.
+* a 1788 literal end whose magnitude is a power of ten too long to build (`10**k <= |end| < 10**(k + 1)` with
+  `|k| > 1048576`, i.e. past `elementary.EXACT_RESULT_LIMIT` bits; `2**k` with `|k| > 2097152` for a hex end; the
+  mantissa's zeros and point counted, so `[0x1<524288 zeros>p-2097153]` is still exactly `1/2`) is no longer built: that
+  end is its tightest float enclosure, open, as `M(10) ** e` gives (`[1e100000000]` is `(MAX, inf)`), with a
+  `PowerLimitWarning` (ignored by default). before, `[1e3000000]` took seconds and `[1e100000000]` did not end;
+  `[1e1048577]` was exact and is now the enclosure. a zero mantissa is `0` at once, a `_com` the enclosure made
+  unbounded is `_dac`, and an exponent of any length is read, leading zeros too (it no longer hits python's 4300-digit
+  limit: `[1e000...05]` was refused and is `[100000]`). the order of two ends is still decided exactly (equal far ends
+  of two kinds, `[0x<5**e>p<e>, 1e<e>]`, are a point, as before); only a decimal end against a hex one, one not built,
+  within about 2**-8000 of each other and with a power of ten longer than `EXACT_RESULT_LIMIT` bits plus the hex
+  mantissa's length, is refused with `UndefinedOperationError` (too close to order). a decimal mantissa, `p` or `q`,
+  or the radius of the uncertain form, of more than 4300 digits is still refused (now documented); a hex mantissa of
+  any length is still read.
 * `Root` and `RootBox` are frozen dataclasses, not named tuples: `interval, unique = root` still unpacks, but indexing,
   `len()`, comparison with a tuple and `isinstance(root, tuple)` are gone.
 * `Dual` pickles and copies, and has `==` and `hash` (equal value and derivative).

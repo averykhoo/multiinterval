@@ -939,8 +939,73 @@ def _ziv(enclose, direction: int, cap=None, last=None, work=None, start=_START_P
 def _beyond(name: str, x: Fraction, base):
     """
     where the value is known to round like a value just past a double, without computing it: past the
-    float range (`'overflow'` / `'-overflow'`), just above 0 or just below ±1. None elsewhere
+    float range (`'overflow'` / `'-overflow'`), just above 0 or just below ±1. None elsewhere. an exact x != 0
+    that sits so close to 0 (or to 1, for the logs) that the value does too is answered here as well, at once
+    (`cos(2**-200000)` took 36 s to settle on 1: the series is exact in the first bits, but ziv's enclosure was not
+    tight enough to tell a 1 - 2**-400000 from 1 before p passed the distance). every threshold is an exact
+    comparison of an int shifted, never a float
     """
+    far = _beyond_far(name, x, base)
+    return far if far is not None else _beyond_near(name, x, base)
+
+
+def _within(x: Fraction, e: int) -> bool:
+    """|x| <= 2**-e, exactly"""
+    return abs(x.numerator) << e <= x.denominator
+
+
+# a value tiny at a tiny x: |f(x)| < 2 |x| and the sign of x (for |x| < 1/2: sin, tanh, atan, asinh, log1p at x > 0 are
+# below |x|; tan, sinh, asin, atanh, expm1, and log1p at x < 0 are below 2 |x|), so under 2**-1076 when |x| <= 2**-1077,
+# and a value under half the least subnormal (2**-1075) rounds to 0 (nearest and the direction toward it) or to the
+# subnormal (away)
+_TINY_VALUE = ('sin', 'tan', 'sinh', 'tanh', 'asin', 'atan', 'asinh', 'atanh', 'expm1', 'log1p')
+
+
+def _beyond_near(name: str, x: Fraction, base):
+    """the tiny rows of `_beyond`: x tiny, or (the logs, acos, acosh) the argument tiny's distance from 1"""
+    if x == 0:  # `exact` has the answer (and a caller that lost it must reach the guard, not a row)
+        return None
+    if name in _TINY_VALUE:
+        if _within(x, 1077):
+            return 'above 0' if x > 0 else 'below 0'
+    elif name in POLE_AT_ZERO:
+        # |f(x)| >= 1/|x| - |x| > 2**1024 for 0 < |x| <= 2**-1025 (csc = 1/sin > 1/x, cot >= 1/x - x/2, csch, coth likewise)
+        if _within(x, 1025):
+            return 'overflow' if x > 0 else '-overflow'
+    elif name in ('cosh', 'sec'):
+        if _within(x, 60):  # 1 < f(x) < 1 + x**2 (cosh), 1 + 2 x**2 (sec), far below 1 + 2**-53
+            return 'above 1'
+    elif name in ('cos', 'sech'):
+        if _within(x, 60):  # 1 - x**2/2 < f(x) < 1 and x**2 < 2**-120, under half the gap below 1 (2**-54)
+            return 'below 1'
+    elif name in ('exp', 'exp2', 'exp10'):
+        if _within(x, 60):  # exp(c x) within 2.31 |x| of 1 for c = 1, ln 2, ln 10: 2**-57.8 above, 2**-57.8 below
+            return 'above 1' if x > 0 else 'below 1'
+    elif name in ('log', 'log2', 'log10'):
+        n, d = x.numerator, x.denominator
+        if n != d and abs(n - d) << 1080 <= d:
+            # |ln x| < 2 |x - 1|: under 2**-1079, and log2, log10 divide by ln 2, ln 10 (more than 0.69)
+            if base is not None:
+                # log to a base b divides by ln b: the lower end of its bracket bounds it, as an exact rational compare
+                ln_b = min(abs(end) for end in _ln_bracket(Fraction(base)))
+                if 2 * abs(x - 1) * 2 ** 1076 > ln_b:
+                    return None
+                negative = (x < 1) != (base < 1)
+            else:
+                negative = x < 1
+            return 'below 0' if negative else 'above 0'
+    elif name == 'acos':
+        # acos x = 2 asin(sqrt((1 - x) / 2)) <= pi sqrt((1 - x) / 2) < 2**-1078
+        if x < 1 and (x.denominator - x.numerator) << 2160 <= x.denominator:
+            return 'above 0'
+    elif name == 'acosh':
+        # acosh(1 + e) = ln(1 + e + sqrt(2 e + e**2)) < e + sqrt(3 e) < 2**-1078
+        if x > 1 and (x.numerator - x.denominator) << 2160 <= x.denominator:
+            return 'above 0'
+    return None
+
+
+def _beyond_far(name: str, x: Fraction, base):
     if name == 'exp':
         return 'overflow' if x >= 710 else 'above 0' if x <= -746 else None
     if name == 'exp2':
@@ -1140,6 +1205,8 @@ def rounded_angle(q, m: int, direction: int) -> float:
     q = Fraction(q)
     if q == 0 and m == 0:
         return 0.0
+    if m == 0:  # atan2's value there is atan q: `rounded` has the tiny rows, and gmpy2's atan of any rational
+        return rounded('atan', q, direction)
     fast = backend.fast
     if fast is not None and (answer := fast.rounded_angle(q, m, direction)) is not None:
         return answer
@@ -1196,9 +1263,15 @@ def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int) -> flo
     """
     if name == 'acos' and v == -1:  # pi: missed, the value (k + sign) pi = 0 would never settle
         v, k = 1, k + sign
+    if abs(k) >> 1026:
+        # |k pi + sign f(v)| >= (|k| - 1) pi > 2**1025 (|f(v)| <= pi): past the float range, the sign of k
+        return _round_outside('overflow' if k > 0 else '-overflow', direction)
     value = None if is_infinite(v) else exact(name, v)
     if value is not None and k == 0:
         return round_rational(sign * value, direction)
+    if k == 0 and not is_infinite(v):
+        # the value is sign * f(v), and rounding a negation swaps DOWN and UP: `rounded` has the tiny and near-1 cases and gmpy2
+        return sign * rounded(name, v, direction * sign) + 0.0
     fast = backend.fast
     if fast is not None and (answer := fast.rounded_inverse_trig(name, v, sign, k, direction)) is not None:
         return answer
