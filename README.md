@@ -434,7 +434,7 @@ inputs warn, and which double they get, may change, and a 2.x may return the tig
 
 ## status
 
-`2.0.0rc1`, the release candidate for 2.0.0, on the `master` branch. the time layer is back on the v2 class (M8, 2026-10-04).
+`2.0.0rc2`, the release candidate for 2.0.0, on the `master` branch. the time layer is back on the v2 class (M8, 2026-10-04).
 
 ## tests
 
