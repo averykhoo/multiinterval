@@ -7,7 +7,7 @@ The banner is written at the first clean close by `context-engine banner set --s
 which puts a `## Banner (<session key>)` section before this note's first section. Do not
 write that heading by hand.
 
-## Banner (2026-12-03g)
+## Banner (2026-12-09a)
 
 - The context-engine is adopted and merged: `master` was fast-forwarded from `fa4cf12` to `ce-cutover` (`8f1cbab`)
   on the owner's go (context-engine DEC-147). The board, the decisions and the session ledger go through
@@ -17,7 +17,8 @@ write that heading by hand.
   `.claude/settings.local.json` holds no orient hook of its own any more.
 - The old board rows and still-owed bullets are IV-1..IV-22, found by their old names too (`task show
   from-cuts-reason`).
-- 2.0.0rc1 is on PyPI (2026-12-03, tag `v2.0.0rc1` at `bcd9ded`); 2.0.0 is IV-8. Every publish gets the D-93
+- 2.0.0rc2 is on PyPI (2026-12-09, tag `v2.0.0rc2` at `8aa5707`; rc1 2026-12-03 at `bcd9ded`); 2.0.0
+  is IV-8. Every publish gets the D-93
   installed trial (`tools/installed_trial.sh`, CLAUDE.md § publish).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the
   rehearsal and the backup).

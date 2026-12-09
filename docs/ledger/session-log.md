@@ -4,13 +4,36 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-09a · kind: open
+## 2026-12-09a · kind: close
 
-- **opened:** 2026-12-09T09:15:02+08:00 by claude-code/claude-opus-5-5
 - **continues:** 2026-12-08b
-- **start head:** ac0ddefbc02a9cda9b67490c32b575503dfdf625
-- **granted:** ASK-2
 - **tasks:** IV-49
+- **rows:** IV-49 (closed: 2.0.0rc2 on PyPI); IV-8 (commented); ASK-2 (granted)
+- **receipts:**
+  - guards: gate:itf PASSED (27878 passed, 64 s, rc=0); gate:rest PASSED (8030 passed, 784 s, rc=0);
+    fuzz-x10:itf 27878 passed; fuzz-x10:rest 8030 passed; gate:gmpy2 35908 passed; lint: clean
+  - read: orient (via the continued session 2026-12-08b); docs/runbooks/release.md;
+    tools/installed_trial.sh; tools/coremath.py
+  - asked: none raised; ASK-2 granted in chat
+  - granted: ASK-2
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - Owner, ASK-2: "okay to core math but maybe just 1 or 2 jobs, i need cpu for other things for
+    now. and okay to rc2".
+  - CORE-MATH full check on IV-46's evaluator, 2 jobs: every pinned input (17959805 x3), 0
+    mismatches; the first run hit the 2-hour tool limit at 83%, the rest ran as a second part
+    (references/coremath-runs.tsv).
+  - 2.0.0rc2 released: gate, prepush on 2 workers (x10 fuzz, gmpy2), master pushed to 8aa5707, ci
+    and fuzz green, tag v2.0.0rc2, publish green, live on PyPI.
+  - Installed trial from PyPI (python 3.12): 35799 passed, 1 deselected, exit 0; artifacts hold only
+    the 26 modules and metadata; env removed.
+  - Still for owner review: D-114, D-115, D-117, D-118, D-119 (PROVISIONAL). Next: 2.0.0 itself
+    (IV-8) on your word.
+- **Still owed:**
+  - owner: review D-114, D-115, D-117, D-118, D-119 (PROVISIONAL)
+  - owner: 2.0.0 (IV-8) when you are ready
+- **start head:** ac0ddefbc02a9cda9b67490c32b575503dfdf625
 
 ---
 
