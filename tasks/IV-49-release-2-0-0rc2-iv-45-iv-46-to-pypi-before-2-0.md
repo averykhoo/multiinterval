@@ -1,0 +1,25 @@
+---
+type: Task
+id: IV-49
+title: 'Release 2.0.0rc2: IV-45/IV-46 to PyPI before 2.0.0 (D-117)'
+brief: 'owner go 2026-12-09 (ASK-2); CPU-light: no 8-worker runs while the owner needs the machine'
+pri: NEXT
+state: open
+deps: []
+source: session 2026-12-09a
+created: 2026-12-09
+moved: 2026-12-09a
+updated: 2026-12-09a
+---
+
+Release 2.0.0rc2: IV-45/IV-46 to PyPI before 2.0.0 (D-117).
+
+## Traps
+
+- none yet
+
+## Read first
+
+- none yet
+
+## Log

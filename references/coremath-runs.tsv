@@ -4,3 +4,7 @@
 2026-10-02 22:58	3044197	clean	284b3b0e1980	all	17077691	0	0	2547	4
 2026-10-08 16:16	7dd2c0d	clean	284b3b0e1980	all	17959805	0	0	2930	4
 2026-12-07 20:01	92ad545	clean	284b3b0e1980	all	17959805	0	0	3890	6
+# 2026-12-09 ~09:20, 16da94c, clean, jobs 2: a run of all, stopped by its 2-hour tool limit at 7500 of 8993 chunks with 0
+# mismatches (7124 s); in input order it covered exp..asinh (chunks 1-7326, 14632937 inputs) whole, so it wrote no
+# row and its slow count is unknown; the next row runs the rest. together: every pinned input, 0 mismatches.
+2026-12-09 11:22	16da94c	clean	284b3b0e1980	acosh,atanh,cbrt,atan2,hypot,pow,pown	3326868	0	0	2268	2
