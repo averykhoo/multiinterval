@@ -502,6 +502,92 @@ def test_float_operand_of_a_function(name, x, cls):
     assert ours.decoration is min(exact.decoration, newdec(ours.interval))
 
 
+# IV-10: the fuzz gaps a census left (2026-10-03)
+
+bases = st.one_of(st.sampled_from([2, 3, 10, 7, Fraction(1, 2), Fraction(1, 3), Fraction(5, 2), Fraction(9, 4)]),
+                  st.sampled_from([0.5, 2.0, 3.5, 10.0, 0.25]))
+
+
+@quiet
+@settings(max_examples=40, deadline=None)
+@given(decorated(grid_sets(max_pieces=2)), bases)
+@example(set_dec(M(0, 1), COM), 2)  # log 0 is undefined: trv
+@example(set_dec(M(Fraction(1, 4), 4), DEF), Fraction(1, 2))  # a base under 1 flips the order; def stays
+def test_log_to_a_base_decorates_as_the_natural_log(x, base):
+    """the base only scales: the set is the core's `log(base)`, and the decoration is the natural log's
+    (same domain, same continuity), capped by x's own"""
+    ours = _run(lambda a: a.log(base), x)
+    assert ours.interval == _run(lambda a: a.log(base), x.interval)
+    assert ours.decoration is _run(lambda a: a.log(), x).decoration
+
+
+numbers = st.one_of(st.integers(-5, 5), st.builds(Fraction, st.integers(-12, 12), st.integers(1, 4)),
+                    st.sampled_from([0.5, -1.5, 2.0, 0.25]))
+REFLECTED = {'add': lambda a, b: a + b, 'sub': lambda a, b: a - b, 'mul': lambda a, b: a * b,
+             'div': lambda a, b: a / b, 'mod': lambda a, b: a % b, 'floordiv': lambda a, b: a // b,
+             'divmod': divmod}
+
+
+@quiet
+@settings(max_examples=40, deadline=None)
+@given(st.sampled_from(sorted(REFLECTED)), numbers, decorated(grid_sets(max_pieces=2)))
+def test_a_number_on_the_left_is_the_first_operand(name, n, d):
+    """`n op d` is `DecoratedInterval(M(n)) op d`, set and decoration, for every op and divmod"""
+    fn = REFLECTED[name]
+    assert _run(fn, n, d) == _run(fn, DecoratedInterval(M(n)), d)
+    ours = _run(fn, n, d)  # and the set is the core's, a number on the left too
+    core = _run(fn, M(n), d.interval)
+    assert [x.interval for x in ours] == list(core) if name == 'divmod' else ours.interval == core
+
+
+@quiet
+@settings(max_examples=25, deadline=None)
+@given(st.sampled_from([2, 3, Fraction(1, 2), 0.5, 2.0, 1.5]), decorated(grid_sets(max_pieces=2)))
+def test_a_number_to_the_power_of_a_set(n, d):
+    assert _run(lambda a, b: a ** b, n, d) == _run(lambda a, b: a ** b, DecoratedInterval(M(n)), d)
+
+
+small_float_sets = cut_tuples(values=st.sampled_from([0.5, -2.0, 1.0, 3.0, 0.1, -0.75, 2.5, 0.0, math.pi / 2, math.pi, -math.pi / 2]),
+                              max_pieces=2).map(M.from_cuts)
+
+
+@quiet
+@settings(max_examples=10, deadline=None)
+@given(st.sampled_from(sorted(SLOW & set(BINARY))), decorated(small_float_sets), decorated(small_float_sets),
+       st.sampled_from([M, OutwardMultiInterval]))
+def test_float_operands_of_the_slow_binary_ops(name, a, b, cls):
+    a, b = _as_class(a, cls), _as_class(b, cls)
+    ours = _run(BINARY[name], a, b)
+    exact = _run(BINARY[name], _as_exact(a), _as_exact(b))
+    assert type(ours.interval) is cls and bool(ours.interval) == bool(exact.interval)
+    assert ours.decoration is min(exact.decoration, newdec(ours.interval))
+
+
+@quiet
+@settings(max_examples=10, deadline=None)
+@given(decorated(big_sets), decorated(big_sets), st.sampled_from([M, OutwardMultiInterval]))
+@example(set_dec(M(MAX), COM), set_dec(M(MAX), COM), M)  # sqrt(2) * max rounds to inf: dac, not com
+@example(set_dec(M(MAX), COM), set_dec(M(MAX), COM), OutwardMultiInterval)
+def test_float_operands_of_hypot_at_the_extremes(a, b, cls):
+    a, b = _as_class(a, cls), _as_class(b, cls)
+    ours = _run(BINARY['hypot'], a, b)
+    exact = _run(BINARY['hypot'], _as_exact(a), _as_exact(b))
+    assert type(ours.interval) is cls and bool(ours.interval) == bool(exact.interval)
+    assert ours.decoration is min(exact.decoration, newdec(ours.interval))
+
+
+@quiet
+@settings(max_examples=10, deadline=None)
+@given(st.sampled_from(sorted(SLOW & set(UNARY))), decorated(small_float_sets),
+       st.sampled_from([M, OutwardMultiInterval]))
+def test_float_operand_of_a_slow_function(name, x, cls):
+    x = _as_class(x, cls)
+    ours = _run(UNARY[name], x)
+    exact = _run(UNARY[name], _as_exact(x))
+    assert type(ours.interval) is cls
+    assert ours.decoration is min(exact.decoration, newdec(ours.interval))
+
+
 # LAWS
 
 ALL = {**{(n, 1): f for n, f in UNARY.items() if n not in SLOW}, **{(n, 2): f for n, f in BINARY.items() if n not in SLOW}}

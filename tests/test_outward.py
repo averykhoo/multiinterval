@@ -291,6 +291,12 @@ FUNCTIONS = {
     'atan2': lambda a, b: a.atan2(b),
     'pow': lambda a, b: a ** b,  # 1788's pow: an interval exponent
 }
+# IV-10: the rest of the elementary methods, so every one has the exact-operand check
+FUNCTIONS.update({n: (lambda n: lambda a, b: getattr(a, n)())(n) for n in (
+    'exp2', 'exp10', 'expm1', 'log2', 'log10', 'log1p', 'cos', 'tan', 'asin', 'acos', 'sinh', 'cosh', 'tanh',
+    'asinh', 'acosh', 'atanh', 'cot', 'sec', 'csc', 'acot', 'coth', 'csch', 'sech', 'acoth')})
+FUNCTIONS['log base 3'] = lambda a, b: a.log(3)
+FUNCTIONS['rootn 3'] = lambda a, b: a.rootn(3)
 
 
 @pytest.mark.parametrize('name', sorted(FUNCTIONS))
