@@ -46,3 +46,5 @@ design too:
 ## Amendments
 
 - **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Marker: "PROPOSED at part 1 and still awaiting the owner" (the tighter-than-the-vector category); same open question as D-61. Not decided here.
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 correction 2026-12-10 (provisional; owner has not reviewed it). My amendment above called the "PROPOSED at part 1 and still awaiting the owner" marker an open question. It is answered: D-18 (docs/decisions/D-18-m13-s-proposed-categories-and-choices.md:13) reads "decided 2026-09-27 by owner ... (a) \"tighter than the vector\" is an approved residual category", and D-66 says the category is approved and the (PROPOSED) markers are gone. The marker is stale; nothing is open.
