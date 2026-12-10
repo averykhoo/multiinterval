@@ -29,3 +29,7 @@ asked as Q27 (b).
 * **the wall-clock tests** (four, one failed under load at `-n 4` in the study) measure CPU time
   (`time.process_time()`), the cost they guard (linear, not quadratic), which other processes do not inflate; their
   bounds unchanged
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Status: the text says "confirmed 2026-10-08 by the owner, as built (Q27 (b), D35)". The confirmation is recorded in D-35 (actor owner). Actor stays unrecorded (the build default was the session's); whether to accept is the owner's.
