@@ -24,3 +24,7 @@ the owner, going through what v1 had that v2 lacks (the implementation plan's §
   was written, not features: gone
 * **`random_multi_interval`**: v1's test helper, gone (hypothesis strategies do its job)
 * **a public `apply()`**: not now; `applicator` stays internal
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner, going through what v1 had that v2 lacks", so the settlements are the owner's. Import left the actor unrecorded; read it as owner. Not accepted.
