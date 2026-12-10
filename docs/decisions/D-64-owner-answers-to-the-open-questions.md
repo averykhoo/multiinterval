@@ -70,3 +70,5 @@ the owner answered `HANDOFF.md`'s questions and items on 2026-09-26:
   Both are deferrals for now, not permanent exclusions.
 
 - **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner answered HANDOFF.md's questions and items on 2026-09-26", so the answers are the owner's. Import left the actor unrecorded; read it as owner. Partial supersession: the Q5/Q6 sub-bullets (the NaI bullets) are not current; the 2026-11-30c amendment below and the no-NaI line in the charter set the present reading. The record stays BUILT as a whole. Not accepted.
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 correction 2026-12-10: the partial-supersession sentence above names the wrong bullets. The superseded sub-bullets are Q5 ("superseded 2026-10-04: answered by D4 (a) and D30, the time layer built (M8)") and Q6 ("superseded 2026-10-04: the shifts were built, then dropped", see D-79). The NaI lines are not superseded; the 2026-11-30c amendment confirms them as deferrals. Stays BUILT as a whole.
