@@ -252,6 +252,14 @@ the layer or what it calls. what it found, the sabotage that shows it can go red
 * `tests/itf1788/`: the vendored ITF1788 vectors (unmodified; `tests/itf1788/README.md`), the parser
   `itl.py` and the adapter `test_itf1788.py`, whose docstring explains how a vector is compared; a new
   difference from 1788 is a row under a named category, never a skip
+* the long double cases of `tests/test_numpy_compat.py` discriminate only where `np.finfo(np.longdouble).nmant > 52`
+  (linux; windows is 52 and skips `test_longdouble_precondition_is_not_silent`, which fails a linux job whose long
+  double is no wider). to see them locally: WSL has no pip or venv module, so download linux wheels from windows
+  (`pip download --only-binary=:all: --platform manylinux_2_28_x86_64 --python-version 3.14 --implementation cp -d
+  <dir> numpy hypothesis pytest`), unzip them into `/home/user/<site>`, run `PYTHONPATH=/home/user/<site>:.
+  python3 -m pytest -q -p no:cacheprovider tests/test_numpy_compat.py` from the repo (about 45 s), then delete the
+  site dir. 2026-12-10 (numpy 2.5.5, nmant 63, py3.14): 289 passed, 1 skipped (gmpy2), 1 failed only for want of
+  gmpy2 (the import-every-module test); the long double tests passed
 
 ## shared-laptop hygiene
 

@@ -754,6 +754,28 @@ def test_longdouble_is_exact(np, a, b):
     assert q in O(0) + v
 
 
+def _longdouble_discriminates(nmant):
+    """whether the long double cases (`test_longdouble_is_exact`, the `longdouble` rows of test 2) can
+    tell an exact wide value from its double: only where the mantissa is wider than a double's"""
+    return nmant > 52
+
+
+def test_longdouble_precondition_is_not_silent(np):
+    """a linux CI job whose long double is only a double would pass the long double cases vacuously: it
+    must fail instead. windows and mac arm have a 52-bit long double: there the wide cases are carried by
+    the `_WideLongDouble` / `Wide` stand-ins, and this skips and says so"""
+    nmant = np.finfo(np.longdouble).nmant
+    # the rule, seen on both sides of its edge
+    assert _longdouble_discriminates(63) and _longdouble_discriminates(112)
+    assert not _longdouble_discriminates(52)
+    if sys.platform.startswith('linux'):
+        assert _longdouble_discriminates(nmant), f'linux long double has {nmant} mantissa bits'
+        v = np.longdouble(1) + np.longdouble(2) ** -60
+        assert float(v) == 1.0 and v != np.longdouble(1)  # really wider than a double
+    elif not _longdouble_discriminates(nmant):
+        pytest.skip(f'long double has {nmant} mantissa bits here: the wide cases rely on the stand-ins')
+
+
 def test_gmpy2_values_are_exact():
     gmpy2 = pytest.importorskip('gmpy2')
     assert normalize_value(gmpy2.mpq(1, 2)) == Fraction(1, 2) and type(normalize_value(gmpy2.mpq(1, 2))) is Fraction
