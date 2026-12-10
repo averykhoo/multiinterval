@@ -1,6 +1,6 @@
 # changelog
 
-## 2.0.0 (unreleased; release candidates 2.0.0rc1, 2.0.0rc2)
+## 2.0.0 (2026-12-10; release candidates 2.0.0rc1, 2.0.0rc2)
 
 v2 is a rewrite of the v1 `Interval` / `MultipleInterval` code around one class, `MultiInterval`: a finite union of
 disjoint intervals over the affine extended reals, each piece open or closed at either end. the package is now

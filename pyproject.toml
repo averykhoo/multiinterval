@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "multiinterval"
-version = "2.0.0rc2"
+version = "2.0.0"
 description = "Interval arithmetic over sets of intervals: exact or correctly rounded, open/closed ends, set algebra, no libm"
 readme = "README.md"
 requires-python = ">=3.12"
@@ -13,7 +13,7 @@ license-files = ["LICENSE"]
 authors = [{ name = "Avery Khoo" }]
 keywords = ["interval arithmetic", "interval", "multi-interval", "set algebra", "ieee 1788", "correct rounding"]
 classifiers = [
-    "Development Status :: 4 - Beta",
+    "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Developers",
     "Intended Audience :: Science/Research",
     "Operating System :: OS Independent",
