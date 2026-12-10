@@ -27,3 +27,7 @@ v2-implementation-plan.md):
   a krawczyk or newton step in n dimensions) are not built. **superseded 2026-09-28**: built as M16a (the 2026-09-28
   revision above), `Dual` untouched
 * `tol=1e-10` absolute, `max_steps=10_000`; float midpoints; the magnitude split at a factor of 16
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner asked for H3 first", and that the build's choices are "each the session's default, open for the owner". The owner's part is the request only; the choices are the session's and were never ruled on in this record (D-78 later confirmed D19 whole). Actor not ruled here; left for the owner (ASK on whether D-67/69/71 count as owner-actor). Not accepted.
