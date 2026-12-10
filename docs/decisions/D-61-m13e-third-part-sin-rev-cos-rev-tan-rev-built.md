@@ -36,3 +36,7 @@ current design too:
   under "tighter than the vector", PROPOSED at part 1 and still awaiting the owner
 * the 136 vectors: 124 match in both passes, 12 are those rows. itf1788 now 8465 vectors of 100
   ops; 1077 statements of 11 ops skipped (`powRev1`, `powRev2`, and M13g's)
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Marker: "PROPOSED at part 1 and still awaiting the owner" (the tighter-than-the-vector category); check D-78 and later records for an answer before acting. Not decided here.
