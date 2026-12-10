@@ -410,3 +410,4 @@
 {"at": "2026-12-10T17:42:57+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "supersede", "id": "D-41", "path": "docs/decisions/D-41-signed-zero-dropped.md", "fields": ["supersedes"], "mechanical": false}
 {"at": "2026-12-10T17:43:14+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-43", "path": "docs/decisions/D-43-d1-d6-settled.md", "fields": [], "mechanical": false}
 {"at": "2026-12-10T17:43:15+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-48", "path": "docs/decisions/D-48-m13-and-m14-planned-not-built.md", "fields": [], "mechanical": false}
+{"at": "2026-12-10T17:43:16+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-64", "path": "docs/decisions/D-64-owner-answers-to-the-open-questions.md", "fields": [], "mechanical": false}

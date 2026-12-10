@@ -68,3 +68,5 @@ the owner answered `HANDOFF.md`'s questions and items on 2026-09-26:
   no NaI value - that's because an empty multi-interval is that value, but yes that also means we have nothing that spreads across calculations in the same way NaN does, we don't have NaI now because i don't think we need it (yet, so far)"
 
   Both are deferrals for now, not permanent exclusions.
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner answered HANDOFF.md's questions and items on 2026-09-26", so the answers are the owner's. Import left the actor unrecorded; read it as owner. Partial supersession: the Q5/Q6 sub-bullets (the NaI bullets) are not current; the 2026-11-30c amendment below and the no-NaI line in the charter set the present reading. The record stays BUILT as a whole. Not accepted.
