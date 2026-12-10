@@ -27,8 +27,8 @@ meaning, and `multiinterval` does not import this module: `from multiinterval im
   encloses a computation
 * **warnings**: the library's `EmptySetPropagationWarning`, `DomainClippedWarning`,
   `IndeterminateResultWarning` and `HullWarning` have no 1788 meaning and are silenced inside each
-  call (`warnings.catch_warnings`, which mutates the process-wide filters, so a call is not
-  thread-safe, as `decorated._quietly` is not); `PossiblyUndefinedOperationWarning` goes through and
+  call (`applicator.silenced`, a context variable, so a call silences its own thread or task
+  only and is thread-safe); `PossiblyUndefinedOperationWarning` goes through and
   `UndefinedOperationError` is raised
 * **where 1788 defines another answer** than the library's set, the layer gives 1788's and the
   library keeps its own: `cancel_minus` answers entire as 1788's "no answer" where the library's is
@@ -70,7 +70,6 @@ Interval(float('-inf'), float('inf'))
 """
 import enum
 import math
-import warnings
 from fractions import Fraction
 from numbers import Integral
 from numbers import Real
@@ -80,6 +79,7 @@ from multiinterval import kernel as _kernel
 from multiinterval import literals as _literals
 from multiinterval import reductions as _reductions
 from multiinterval import reverse as _reverse
+from multiinterval.applicator import silenced as _silenced
 from multiinterval.cuts import is_numpy_time as _is_numpy_time
 from multiinterval.decorated import DecoratedInterval as _DecoratedInterval
 from multiinterval.decorated import Decoration
@@ -102,9 +102,7 @@ _QUIET = (EmptySetPropagationWarning, DomainClippedWarning, IndeterminateResultW
 
 def _call(op, *args):
     """a library op with the warnings that have no 1788 meaning silenced, inside the call only"""
-    with warnings.catch_warnings():
-        for category in _QUIET:
-            warnings.simplefilter('ignore', category)
+    with _silenced(*_QUIET):
         return op(*args)
 
 

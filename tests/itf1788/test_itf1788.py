@@ -111,6 +111,7 @@ from multiinterval import sum_sqr
 from multiinterval import tan_rev
 from multiinterval import text_to_decorated_interval
 from multiinterval import text_to_interval
+from multiinterval.applicator import silenced
 from multiinterval.errors import IntervalWarning
 from multiinterval.errors import PossiblyUndefinedOperationWarning
 from multiinterval.errors import UndefinedOperationError
@@ -658,8 +659,7 @@ def closed_hull_of_expected(literal: Interval):
 
 
 def _call(vector, args):
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', IntervalWarning)
+    with silenced(IntervalWarning):
         return OPS[vector.op](*args)
 
 

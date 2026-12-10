@@ -52,12 +52,12 @@ False (0.09999999999999999, 10]
 """
 import itertools
 import math
-import warnings
 from dataclasses import dataclass
 from fractions import Fraction
 from numbers import Real
 from typing import Tuple
 
+from multiinterval.applicator import silenced
 from multiinterval.autodiff import Dual
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
@@ -113,8 +113,7 @@ def newton(f, x, *, tol=1e-10, max_steps=10_000) -> Tuple[Root, ...]:
     work = [(piece, False, 0) for piece in reversed(x.pieces)]
     roots = []
     steps = 0
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', IntervalWarning)
+    with silenced(IntervalWarning):
         while work:
             piece, unique, past = work.pop()
             steps += 1
@@ -358,8 +357,7 @@ def solve(F, xs, *, tol=1e-10, max_steps=10_000) -> Tuple[RootBox, ...]:
     work = [(b, False, 0, 0, b) for b in reversed(list(itertools.product(*(c.pieces for c in box))))]
     roots = []
     steps = 0
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore', IntervalWarning)
+    with silenced(IntervalWarning):
         while work:
             box, unique, past, turn, region = work.pop()
             steps += 1

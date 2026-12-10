@@ -65,13 +65,14 @@ Decoration.TRV
 import enum
 import math
 import operator
-import warnings
 from fractions import Fraction
 from numbers import Real
 
 from multiinterval import elementary
 from multiinterval import kernel
 from multiinterval import numpy_compat
+from multiinterval.applicator import silenced
+from multiinterval.errors import IntervalWarning
 from multiinterval.errors import UndefinedOperationError
 from multiinterval.functions import _inside_k
 from multiinterval.literals import _bare
@@ -567,8 +568,7 @@ _POLES = {'tan': Fraction(1, 2), 'sec': Fraction(1, 2), 'cot': Fraction(0), 'csc
 
 def _quietly(fn, *args):
     """a core op computed only to decide a decoration: its warnings are not the user's"""
-    with warnings.catch_warnings():
-        warnings.simplefilter('ignore')
+    with silenced(IntervalWarning):
         return fn(*args)
 
 

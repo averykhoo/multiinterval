@@ -29,6 +29,8 @@ import math
 import os
 import sys
 import warnings
+from contextlib import contextmanager
+from contextvars import ContextVar
 from itertools import product
 from typing import Callable
 from typing import List
@@ -276,8 +278,27 @@ def _rounds(args) -> bool:
 _PACKAGE_DIR = os.path.normcase(os.path.dirname(os.path.abspath(__file__))) + os.sep
 
 
+# the categories silenced in this thread or task: a ContextVar, not warnings.catch_warnings, which mutates the
+# process-wide filters (not thread-safe before python 3.14), so another thread's warnings were silenced too
+_SILENCED: ContextVar = ContextVar('multiinterval_silenced_warnings', default=())
+
+
+@contextmanager
+def silenced(*categories):
+    """the library's warnings of these categories (and their subclasses) are not issued, in this thread or task
+    only, inside the block; blocks nest"""
+    token = _SILENCED.set(_SILENCED.get() + tuple(categories))
+    try:
+        yield
+    finally:
+        _SILENCED.reset(token)
+
+
 def warn(category, message: str) -> None:
-    """warnings.warn, attributed to the first caller outside this package"""
+    """warnings.warn, attributed to the first caller outside this package; not issued inside `silenced`"""
+    silenced_here = _SILENCED.get()
+    if silenced_here and issubclass(category, silenced_here):
+        return
     frame, level = sys._getframe(0), 1
     while frame is not None and os.path.normcase(frame.f_code.co_filename).startswith(_PACKAGE_DIR):
         frame, level = frame.f_back, level + 1
