@@ -5,11 +5,12 @@ title: negative zero
 actor: unrecorded
 decided: 2025-12-12
 session: 2026-11-02a
-decision_status: BUILT
+decision_status: SUPERSEDED
 attribution: unrecorded, 2025-12-12, date from git
 imported_from: docs/evidence/decisions-normalised-2026-11-02.md
 body_sha: sha256:5776e5e1781fc01cb6f30e51e387e8acbdf69c0ead9818d16d7b0d2d75345073
-supersedes: [D-41]
+status: deprecated
+superseded_by: D-41-signed-zero-dropped.md
 ---
 
 ### negative zero
