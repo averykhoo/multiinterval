@@ -1,0 +1,144 @@
+"""
+tools/ci_watch.sh, the watch after a push, against a stub `gh` on PATH and a throwaway git repo
+(never GitHub): it ends when every run of the commit has finished (IV-43), it does not wait for a
+fuzz run that fuzz.yml's paths-ignore skipped (IV-27), and a failing gh is reported, not swallowed
+(IV-43). CI_WATCH_SCRIPT points the tests at another copy of the script (a sabotage check).
+"""
+import os
+import shutil
+import stat
+import subprocess
+from pathlib import Path
+
+import pytest
+
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = Path(os.environ.get('CI_WATCH_SCRIPT', ROOT / 'tools' / 'ci_watch.sh'))
+
+
+def _bash():
+    for cand in (r'C:\Program Files\Git\bin\bash.exe', shutil.which('bash')):
+        if cand and Path(cand).exists():
+            return cand
+    return None
+
+
+BASH = _bash()
+pytestmark = pytest.mark.skipif(BASH is None,
+                                reason='needs bash')
+
+# the stub: `run list` prints $STUB/runs (or fails when $STUB/fail exists, or serves the
+# $STUB/runs.<n> file of its n-th call while one exists); `run view` prints a failed log
+GH = r'''#!/usr/bin/env bash
+n=$(cat "$STUB/calls" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB/calls"
+if [ "$1 $2" = "run list" ]; then
+    if [ -e "$STUB/fail" ]; then echo "HTTP 502: bad gateway" >&2; exit 1; fi
+    if [ -e "$STUB/runs.$n" ]; then cat "$STUB/runs.$n"; else cat "$STUB/runs"; fi
+elif [ "$1 $2" = "run view" ]; then
+    printf 'fuzz\tTest\t2026-01-01T00:00:00.0Z FAILED tests/test_x.py::test_y\n'
+fi
+exit 0
+'''
+
+
+def _git(repo, *args):
+    subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True)
+
+
+def _make(tmp_path, files):
+    repo = tmp_path / 'repo'
+    repo.mkdir()
+    stub = tmp_path / 'stub'
+    stub.mkdir()
+    gh = stub / 'gh'
+    gh.write_text(GH, encoding='utf-8', newline='\n')
+    gh.chmod(gh.stat().st_mode | stat.S_IEXEC)
+    _git(repo, 'init', '-q')
+    _git(repo, 'config', 'user.email', 't@t')
+    _git(repo, 'config', 'user.name', 't')
+    _git(repo, 'config', 'commit.gpgsign', 'false')
+    for name in files:
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text('x\n', encoding='utf-8')
+    _git(repo, 'add', '-A')
+    _git(repo, 'commit', '-q', '-m', 'c')
+    return repo, stub
+
+
+def _run(repo, stub, runs, args=('HEAD',), timeout=25, **env):
+    (stub / 'runs').write_text(runs, encoding='utf-8', newline='\n')
+    e = dict(os.environ, STUB=str(stub), PATH=str(stub) + os.pathsep + os.environ['PATH'], GH_TOKEN='t',
+             CI_WATCH_POLL='0.2', **{'CI_WATCH_GRACE': '1', **env})
+    try:
+        p = subprocess.run([BASH, str(SCRIPT), *args], cwd=repo, env=e, capture_output=True, text=True,
+                           timeout=timeout)
+    except subprocess.TimeoutExpired as ex:
+        pytest.fail(f'ci_watch did not end within {timeout}s: {(ex.stdout or b"")[-400:]!r}')
+    return p
+
+
+DONE = '11 ci completed success\n12 fuzz completed success\n'
+
+
+def test_both_runs_finished_ends_green(tmp_path):
+    repo, stub = _make(tmp_path, ['a.py'])
+    p = _run(repo, stub, DONE)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert 'ci run 11: success' in p.stdout and 'fuzz run 12: success' in p.stdout
+
+
+def test_notices_the_runs_finishing_after_polls(tmp_path):
+    repo, stub = _make(tmp_path, ['a.py'])
+    (stub / 'runs.1').write_text('11 ci in_progress \n12 fuzz in_progress \n', encoding='utf-8', newline='\n')
+    (stub / 'runs.2').write_text('11 ci completed success\n12 fuzz in_progress \n', encoding='utf-8', newline='\n')
+    p = _run(repo, stub, DONE)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert p.stdout.count('run(s) seen') >= 3  # a heartbeat per poll
+
+
+def test_red_run_is_reported_and_saved(tmp_path):
+    repo, stub = _make(tmp_path, ['a.py'])
+    p = _run(repo, stub, '11 ci completed success\n12 fuzz completed failure\n')
+    assert p.returncode == 1, p.stdout + p.stderr
+    assert 'fuzz run 12: failure' in p.stdout
+    assert (repo / '.scratch' / 'ci' / '12' / 'failed.log').exists()
+
+
+@pytest.mark.parametrize('files', [['README.md'], ['docs/x/y.md', 'references/r.txt'], ['context.toml', 'docs/ledger/l.txt']])
+def test_paths_ignored_commit_does_not_wait_for_fuzz(tmp_path, files):
+    repo, stub = _make(tmp_path, files)
+    p = _run(repo, stub, '11 ci completed success\n', CI_WATCH_GRACE='100')
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert 'no fuzz run expected' in p.stdout
+
+
+def test_a_source_file_still_waits_for_fuzz(tmp_path):
+    repo, stub = _make(tmp_path, ['README.md', 'multiinterval/a.py'])
+    # fuzz still open: the watch must keep polling, so it outlives a short timeout
+    e = dict(os.environ, STUB=str(stub), PATH=str(stub) + os.pathsep + os.environ['PATH'], GH_TOKEN='t',
+             CI_WATCH_POLL='0.2', CI_WATCH_GRACE='1')
+    (stub / 'runs').write_text('11 ci completed success\n12 fuzz in_progress \n', encoding='utf-8', newline='\n')
+    with pytest.raises(subprocess.TimeoutExpired):
+        subprocess.run([BASH, str(SCRIPT), 'HEAD'], cwd=repo, env=e, capture_output=True, text=True, timeout=5)
+
+
+def test_missing_fuzz_run_is_given_up_after_the_grace(tmp_path):
+    # a push range github skipped though this commit's own files are source: the backstop
+    repo, stub = _make(tmp_path, ['multiinterval/a.py'])
+    p = _run(repo, stub, '11 ci completed success\n')
+    assert p.returncode == 3, p.stdout + p.stderr
+    assert 'only 1 of 2 run(s) appeared' in p.stdout
+
+
+def test_explicit_count_is_kept(tmp_path):
+    repo, stub = _make(tmp_path, ['README.md'])
+    p = _run(repo, stub, DONE, args=('HEAD', '2'))
+    assert p.returncode == 0 and 'waiting for 2 run(s)' in p.stdout
+
+
+def test_failing_gh_is_reported_and_ends_the_watch(tmp_path):
+    repo, stub = _make(tmp_path, ['a.py'])
+    (stub / 'fail').write_text('', encoding='utf-8')
+    p = _run(repo, stub, DONE, CI_WATCH_MAXFAIL='3')
+    assert p.returncode == 2, p.stdout + p.stderr
+    assert 'gh failed' in p.stdout and 'HTTP 502' in p.stdout and 'giving up' in p.stdout

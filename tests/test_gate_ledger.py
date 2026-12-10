@@ -407,7 +407,9 @@ def test_no_source_names_a_prose_path():
                            capture_output=True, text=True, check=True).stdout.split()
     # tools/coremath.py reads references/coremath-runs.tsv for its `status` only; no test reads it, so no
     # recorded verdict rests on it
-    exempt = {'tools/gate.py', 'tests/test_gate_ledger.py', 'tools/coremath.py'}
+    # tests/test_ci_watch.py names prose paths only as the changed-file list a stub `git` hands to
+    # tools/ci_watch.sh (to test its paths-ignore rule); it opens none of them
+    exempt = {'tools/gate.py', 'tests/test_gate_ledger.py', 'tools/coremath.py', 'tests/test_ci_watch.py'}
     hits = []
     for rel in files:
         if gate.classify(rel) == 'prose' or rel in exempt:
