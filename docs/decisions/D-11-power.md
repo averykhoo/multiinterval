@@ -1,7 +1,7 @@
 ---
 type: Decision
 id: D-11
-title: power
+title: 'power: an integral exponent is pown, an interval or non-integral exponent is 1788 pow'
 actor: owner
 decided: 2026-09-25
 session: 2026-11-02a

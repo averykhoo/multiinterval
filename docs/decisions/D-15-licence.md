@@ -1,7 +1,7 @@
 ---
 type: Decision
 id: D-15
-title: licence
+title: 'licences: vendor all 19 ITF1788 files unmodified into tests/itf1788, none shipped in the wheel'
 actor: owner
 decided: 2026-09-25
 session: 2026-11-02a

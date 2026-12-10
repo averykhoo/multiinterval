@@ -1,7 +1,7 @@
 ---
 type: Decision
 id: D-25
-title: CPython 3.11's `Fraction.__pow__` rounds a Fraction base to a float before...
+title: python >= 3.12, because CPython 3.11 Fraction.__pow__ rounds a Fraction base to a float
 actor: owner
 decided: 2026-09-28
 session: 2026-11-02a

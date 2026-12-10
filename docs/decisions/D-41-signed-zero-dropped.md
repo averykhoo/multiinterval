@@ -5,9 +5,11 @@ title: signed zero dropped
 actor: unrecorded
 decided: 2026-09-22
 session: 2026-11-02a
-decision_status: BUILT
+decision_status: SUPERSEDED
 imported_from: docs/evidence/decisions-normalised-2026-11-02.md
 body_sha: sha256:7acb80434eace8eeb78e18a4f52a37bf40f1a4b93a266f9bde98bd37fe86a153
+status: deprecated
+superseded_by: D-37-negative-zero.md
 ---
 
 ### 2026-09-22 revision: signed zero dropped
