@@ -42,3 +42,7 @@ design too:
   "tighter than the vector", PROPOSED at part 1 and still awaiting the owner
 * the 804 vectors: 802 match in both passes, 2 are those rows. itf1788 now 9269 vectors of 102 ops;
   273 statements of 9 ops skipped, all M13g's (2026-09-26, `tools/itf1788_census.py`)
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Marker: "PROPOSED at part 1 and still awaiting the owner" (the tighter-than-the-vector category); same open question as D-61. Not decided here.
