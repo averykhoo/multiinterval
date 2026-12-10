@@ -153,6 +153,38 @@ def test_a_run_is_recorded_with_its_verdict(repo, rc, out, status):
     assert (gate.runs_dir(repo) / row['log']).read_text(encoding='utf-8').splitlines()[-1] == out
 
 
+def _statuses(repo, phase, *passed):
+    return [(gate.run_phase(phase, repo, command=_fake(0, f'{n} passed in 0.10s')), _rows(repo)[-1]['status'])
+            for n in passed]
+
+
+def test_a_count_below_the_floor_is_never_green(repo, monkeypatch):
+    monkeypatch.delenv(gate.FLOOR_VAR, raising=False)
+    assert _statuses(repo, 'gate:itf', 100, 96, 90) == [(0, 'PASSED'), (0, 'PASSED'), (1, 'INCONSISTENT')]
+    # the floor stays on the last PASSED run: an INCONSISTENT one lowers nothing
+    assert _statuses(repo, 'gate:itf', 90, 92) == [(1, 'INCONSISTENT'), (0, 'PASSED')]
+
+
+def test_the_first_run_of_a_phase_has_no_floor(repo, monkeypatch):
+    monkeypatch.delenv(gate.FLOOR_VAR, raising=False)
+    assert _statuses(repo, 'gate:itf', 100) == [(0, 'PASSED')]
+    assert _statuses(repo, 'gate:rest', 1) == [(0, 'PASSED')]  # another phase's count is not this one's
+
+
+def test_the_floor_override_allows_a_deliberate_removal(repo, monkeypatch):
+    monkeypatch.delenv(gate.FLOOR_VAR, raising=False)
+    _statuses(repo, 'gate:itf', 100)
+    monkeypatch.setenv(gate.FLOOR_VAR, '1')
+    assert _statuses(repo, 'gate:itf', 50, 49) == [(0, 'PASSED'), (0, 'PASSED')]  # 49 is above 0.95 x 50: floor moved
+    assert _statuses(repo, 'gate:itf', 10) == [(0, 'PASSED')]
+
+
+def test_the_floor_is_kept_per_fuzz_phase(repo, monkeypatch):
+    monkeypatch.delenv(gate.FLOOR_VAR, raising=False)
+    assert _statuses(repo, 'fuzz-x10:itf', 1000, 900) == [(0, 'PASSED'), (1, 'INCONSISTENT')]
+    assert _statuses(repo, 'fuzz-x1:itf', 100) == [(0, 'PASSED')]  # the x1 run's count is its own
+
+
 def test_the_command_line_is_not_the_verdict(repo):
     """the log's header echoes the command; a summary in the command's text is not the run's"""
     command = [sys.executable, '-c', 'print("nothing")  # 3 passed in 0.1s']

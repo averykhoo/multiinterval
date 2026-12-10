@@ -95,6 +95,8 @@ BACKEND_FILES = ('multiinterval/_gmpy2.py', 'multiinterval/backend.py', 'multiin
 # recorded in the row's facts, never matched. the gate's own phases stay serial: CLAUDE.md's gate is plain pytest
 WORKERS_VAR = 'GATE_WORKERS'
 DEFAULT_WORKERS = 8
+FLOOR_RATIO = 0.95  # a run passing fewer than this share of the phase's last PASSED count is INCONSISTENT
+FLOOR_VAR = 'GATE_ALLOW_FEWER'  # set (non-empty) to record a run below the floor, for a deliberate test removal
 COUNT_RE = re.compile(r'(\d+) (passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b')
 SUMMARY_RE = re.compile(r'\b\d+ (?:passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b.* in [\d.]+s')
 
@@ -271,6 +273,17 @@ def _versions():
     return out
 
 
+def count_floor(rows, phase):
+    """the least `passed` a run of `phase` may show: FLOOR_RATIO of the last PASSED run's, or None for a first run"""
+    last = None
+    for r in rows:
+        if r['phase'] == phase and r['status'] == 'PASSED':
+            m = re.search(r'\bpassed=(\d+)', r['facts'])
+            if m:
+                last = int(m.group(1))
+    return None if last is None else int(last * FLOOR_RATIO)
+
+
 def run_phase(phase, repo=REPO, command=None):
     """run one phase, append its row, return 0 iff it is recorded PASSED.
 
@@ -319,6 +332,15 @@ def run_phase(phase, repo=REPO, command=None):
             if rc is not None:
                 if rc == 0 and counts and counts.get('passed') and not counts.get('failed') and not counts.get('errors'):
                     status = 'PASSED'
+                    floor = count_floor(read_ledger(out / LEDGER), phase)
+                    if floor is not None and counts['passed'] < floor:
+                        if os.environ.get(FLOOR_VAR):
+                            print(f'gate: {phase} passed {counts["passed"]} < floor {floor}; allowed by {FLOOR_VAR}')
+                        else:
+                            status = 'INCONSISTENT'  # tests vanished: never green
+                            print(f'gate: {phase} passed {counts["passed"]}, below the floor {floor} '
+                                  f'({FLOOR_RATIO} x the last PASSED run); INCONSISTENT. a deliberate removal: '
+                                  f'set {FLOOR_VAR}=1 for the run')
                 elif rc == 0:
                     status = 'INCONSISTENT'  # exit 0 without a passing summary: never green
                 else:
