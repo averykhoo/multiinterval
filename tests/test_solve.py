@@ -15,6 +15,7 @@ and by example: simple zeros proved unique (irrational ones by krawczyk, on the 
 inflation; simple rational ones as exact points), the first step's split, the C¹ gate shown
 necessary, the private helpers one rule at a time, n == 1 as `newton`, and the evaluation budgets
 """
+import inspect
 import math
 from fractions import Fraction
 from itertools import product
@@ -492,6 +493,31 @@ def test_a_split_box_is_unproved(monkeypatch):
     monkeypatch.setattr(solver, '_krawczyk', once)
     roots = solve(lambda x, y: (x ** 2 - 2, y - x), [M(-10, 10)] * 2, max_steps=1)
     assert len(roots) == 2 and not any(r.unique for r in roots), roots
+
+
+def test_a_proved_box_that_is_bisected_is_a_natural_case(monkeypatch):
+    """the bisection of a box already proved unique, with no monkeypatched `_krawczyk` (IV-15, found by a
+    random search of 2-variable quadratics, 2026-12-10): krawczyk proves [-1,1]^2 at once, gauss-seidel
+    returns one piece, and the magnitude split (y is wide) bisects the proved box. the zero is found
+    again and proved on a piece. this pins that a proved box is bisected naturally and re-proved, not
+    that the halves go back unproved (test_a_bisected_box_is_unproved pins that; the gauss-seidel
+    split of a proved box is test_a_split_box_is_unproved)"""
+    split_proved = []
+    regions = solver._regions
+
+    def spy(region, boxes):
+        frame = inspect.currentframe().f_back
+        if frame.f_locals.get('unique'):
+            split_proved.append(frame.f_locals['box'])
+        return regions(region, boxes)
+    monkeypatch.setattr(solver, '_regions', spy)
+    a = [Q(1, 4), -3, Q(-1, 3), -3]
+    F = lambda x, y: (x * x - a[0] + a[1] * y, y * y - a[2] + a[3] * x)
+    roots = solve(F, [M(-1, 1)] * 2)
+    assert split_proved
+    assert len(roots) == 1 and roots[0].unique
+    x, y = roots[0].box
+    assert 0.11319472781317849 in x and -0.07906231786510015 in y and max(x.wid(), y.wid()) < 1e-9, roots
 
 
 def test_a_bisected_box_is_unproved(monkeypatch):

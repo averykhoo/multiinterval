@@ -9,7 +9,7 @@ deps: []
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-11-02a
-updated: 2026-11-02a
+updated: 2026-12-10b
 ---
 
 Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, section "still owed", bullet 7 of 14. Source tag: M16a. The bullet below is verbatim.
@@ -21,3 +21,8 @@ Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, 
   continuum costs up to 2n + 1 output boxes per box of width `tol` (review F3); whether to output it
   differently (one box per connected unproved region) was never asked. `newton`'s own `width <=
   piece.wid() / 2` is left as M15 wrote it (archive plan §2 M16a)
+
+## Log
+
+- 2026-12-10b (claude-code/claude-sonnet-5-5): 2026-12-10 measured (1 core, 150 s cap, scripts in .scratch/backlog-2026-12-10/iv15/): n=3 one zero on [-6,6]^3 0.2 s; two zeros (sq 1/49 factor) on [-6,6]^3 still >150 s; same on [-1,1]^3 (no zero inside) 50 s, 2128 calls. Tighter F and faster jacobian not tried (library change). Split of a proved box found naturally (random search, 1 in 172 two-variable quadratics): F=(x^2-1/4-3y, y^2+1/3-3x) on [-1,1]^2, 0.14 s; gauss-seidel splits the krawczyk-proved box, one unique root results; pinned by tests/test_solve.py::test_a_proved_box_that_gauss_seidel_splits_is_a_natural_case (the proof-less piece is pruned here, so the unproved-piece claim stays pinned by the monkeypatched tests). Left for owner: continuum output form, faster jacobian (D-20a).
+- 2026-12-10b (claude-code/claude-sonnet-5-5): Correction to the earlier Log line: F=(x^2-1/4-3y, y^2+1/3-3x) on [-1,1]^2 is NOT a gauss-seidel split. krawczyk proves the box, gauss-seidel returns one piece, and the magnitude split (solver.py bisection, y wide) bisects the proved box; the halves are re-solved and the zero re-proved. The test is renamed test_a_proved_box_that_is_bisected_is_a_natural_case and pins only that. A natural len(narrowed)>1 split of a proved box is still not found; the monkeypatched tests pin the unproved-piece claim.
