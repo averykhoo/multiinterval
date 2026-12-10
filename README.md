@@ -383,7 +383,7 @@ adapter compares closed hulls in binary64 (`docs/archive/v2/v2-plan.md` "ieee 17
 | mulRevToPair's decoration | the first interval as `c / b` | `mul_rev` is one op, trv; 1788's pair is `ieee1788.mul_rev_to_pair` | "the 1788 layer (M16b)" (c) (the owner's question closed as built, 2026-10-03); rows: decoration expectations |
 | numbers of the empty set | NaN | `ValueError`; `mig`/`mag` of the set, not the hull; `ieee1788`'s are NaN | "1788's numeric ops on a multi-interval"; the layer: "the 1788 layer (M16b)" (b) (the owner's answer, 2026-10-03) |
 | reductions | NaN for nan, `inf + -inf`, `0 * inf` | `ValueError`; `ieee1788`'s are 1788's: NaN, but `inf` for an infinity operand of sumAbs and sumSquare, and `-0.0` for an exact zero rounded down | "2026-09-26 revision: owner answers to the open questions"; the layer: "the 1788 layer (M16b)" (b) |
-| zero | signed | one zero (but the layer's reductions give 1788's signed zero) | "2026-09-22 revision: signed zero dropped" |
+| zero | signed | one zero (but the layer's reductions give 1788's signed zero); the scalar functions never return `-0.0`, in any direction (`sin(-0.0)` is `0.0`) | "2026-09-22 revision: signed zero dropped" |
 | warnings | none | `EmptySetPropagationWarning`, `DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning`, `PowerLimitWarning`, `PrecisionLimitWarning` | "empties and warnings" |
 
 not departures but additions with no 1788 counterpart: `%`, `//`, `divmod`, `round(ndigits)`, the
