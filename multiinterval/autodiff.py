@@ -27,6 +27,10 @@ numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and 
 [-inf, -1]
 """
 from numbers import Real
+from typing import Any
+from typing import Callable
+from typing import List
+from typing import Tuple
 
 from multiinterval import numpy_compat
 from multiinterval.decorated import DecoratedInterval
@@ -36,7 +40,7 @@ from multiinterval.multi_interval import _is_integral
 _PART = (MultiInterval, DecoratedInterval)
 
 
-def _constant(like, value):
+def _constant(like: Any, value: Any) -> Any:
     """`value` as a point of the same kind as `like`: its class, and decorated if it is"""
     if isinstance(like, DecoratedInterval):
         return DecoratedInterval(type(like.interval)(value))
@@ -50,9 +54,11 @@ class Dual:
     functions of `MultiInterval`, each with its chain rule (see the module docstring)
     """
     __slots__ = ('_value', '_derivative')
+    _value: Any
+    _derivative: Any
     __array_ufunc__ = numpy_compat.array_ufunc  # numpy interop, as for MultiInterval (M16d)
 
-    def __init__(self, value, derivative):
+    def __init__(self, value: Any, derivative: Any) -> None:
         if not isinstance(value, _PART) or not isinstance(derivative, _PART):
             raise TypeError('a Dual is two MultiIntervals or two DecoratedIntervals')
         if isinstance(value, DecoratedInterval) != isinstance(derivative, DecoratedInterval):
@@ -61,7 +67,7 @@ class Dual:
         object.__setattr__(self, '_derivative', derivative)
 
     @classmethod
-    def variable(cls, x) -> 'Dual':
+    def variable(cls, x: Any) -> 'Dual':
         """the independent variable at `x` (a set, or a number as its point): derivative `[1]`"""
         if isinstance(x, Real) and not isinstance(x, bool):
             x = MultiInterval(x)
@@ -70,36 +76,36 @@ class Dual:
         return cls(x, _constant(x, 1))
 
     @classmethod
-    def constant(cls, x) -> 'Dual':
+    def constant(cls, x: Any) -> 'Dual':
         """a constant at `x` (a set): derivative `[0]`"""
         if not isinstance(x, _PART):
             raise TypeError(f'expected a MultiInterval or a DecoratedInterval, got {type(x).__name__}')
         return cls(x, _constant(x, 0))
 
     @property
-    def value(self):
+    def value(self) -> Any:
         return self._value
 
     @property
-    def derivative(self):
+    def derivative(self) -> Any:
         return self._derivative
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
-    def __delattr__(self, name):
+    def __delattr__(self, name: str) -> None:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
-    def __reduce__(self):  # pickle and copy: the immutability guard refuses the default state restore
+    def __reduce__(self) -> Tuple[Any, ...]:  # pickle and copy: the immutability guard refuses the default state restore
         return type(self), (self._value, self._derivative)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         """equal parts, equal Duals (a MultiInterval and an OutwardMultiInterval part compare as they do alone)"""
         if not isinstance(other, Dual):
             return NotImplemented
         return self._value == other._value and self._derivative == other._derivative
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash((self._value, self._derivative))
 
     def __repr__(self) -> str:
@@ -108,7 +114,7 @@ class Dual:
     def __str__(self) -> str:
         return f'{self._value} d {self._derivative}'
 
-    def _coerce(self, other):
+    def _coerce(self, other: Any) -> 'Dual':
         """a Dual as it is; a number or a bare set as a constant; else NotImplemented"""
         if isinstance(other, Dual):
             return other
@@ -118,13 +124,13 @@ class Dual:
             return Dual.constant(other)
         return NotImplemented
 
-    def _chain(self, value, factor) -> 'Dual':
+    def _chain(self, value: Any, factor: Any) -> 'Dual':
         """a function of self: `value`, and the derivative `factor * self'`"""
         return Dual(value, factor * self._derivative)
 
     # ARITHMETIC
 
-    def __add__(self, other):
+    def __add__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -132,19 +138,19 @@ class Dual:
 
     __radd__ = __add__
 
-    def __sub__(self, other):
+    def __sub__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
         return Dual(self._value - other._value, self._derivative - other._derivative)
 
-    def __rsub__(self, other):
+    def __rsub__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
         return other - self
 
-    def __mul__(self, other):
+    def __mul__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -153,7 +159,7 @@ class Dual:
 
     __rmul__ = __mul__
 
-    def __truediv__(self, other):
+    def __truediv__(self, other: Any) -> 'Dual':
         """`(u / v)' = (u' v - u v') / v ** 2`, the square a pown, so `1 / x` gives `-1 / x ** 2`,
         never positive (the form `(u' - (u / v) v') / v` loses the sign across a pole)"""
         other = self._coerce(other)
@@ -162,7 +168,7 @@ class Dual:
         u, v = self._value, other._value
         return Dual(u / v, (self._derivative * v - u * other._derivative) / v ** 2)
 
-    def __rtruediv__(self, other):
+    def __rtruediv__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -182,7 +188,7 @@ class Dual:
         """`abs(u)' = sign(u) u'`: at `u = 0` the value 0, which is no derivative (see the module)"""
         return self._chain(abs(self._value), self._value.sign())
 
-    def __pow__(self, exponent, modulo=None):
+    def __pow__(self, exponent: Any, modulo: Any = None) -> 'Dual':
         """
         a number exponent `r`: `r u ** (r - 1) u'`, the power as `MultiInterval.__pow__` reads it
         (pown for an integral `r`, else pow, whose domain drops `u < 0`); `u ** 0` is the constant 1.
@@ -208,7 +214,7 @@ class Dual:
             return NotImplemented
         return _pow(self, exponent)
 
-    def __rpow__(self, base):
+    def __rpow__(self, base: Any) -> 'Dual':
         base = self._coerce(base)
         if base is NotImplemented:
             return NotImplemented
@@ -244,7 +250,7 @@ class Dual:
         r = self._value.exp10()
         return self._chain(r, r * _constant(self._value, 10).log())
 
-    def log(self, base=None) -> 'Dual':
+    def log(self, base: Any = None) -> 'Dual':
         """the natural log, or to a number `base`: `u' / (u log base)`"""
         u = self._value
         if base is None:
@@ -336,7 +342,7 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
     return Dual(value, value * (exponent.derivative * u.log() + v * base.derivative / u))
 
 
-def derivative(f, x):
+def derivative(f: Callable[..., Any], x: Any) -> Any:
     """
     `f'` over `x` (a set or a number): `f(Dual.variable(x)).derivative`, the set that encloses the
     derivative's values (see the module docstring); `[0]` if `f` returns a number
@@ -352,7 +358,7 @@ def derivative(f, x):
 
 # SEVERAL VARIABLES (M16): a gradient or a jacobian is n passes, pass j with x_j the variable
 
-def _box(xs) -> tuple:
+def _box(xs: Any) -> tuple:
     """xs as n sets of one kind: a number is a point of the first set's kind (a `MultiInterval` if
     every entry is a number); a bare set beside a decorated one is refused here, up front, since `f`
     need not combine the two (a `lambda x, y: x` would never meet the bare `y`)"""
@@ -370,7 +376,7 @@ def _box(xs) -> tuple:
     return tuple(x if isinstance(x, _PART) else _constant(like, x) for x in xs)
 
 
-def _entry(y, zero):
+def _entry(y: Any, zero: Any) -> Any:
     """an output's derivative: a Dual's, or `zero` for a number (a constant)"""
     if isinstance(y, Real) and not isinstance(y, bool):
         return zero
@@ -379,7 +385,7 @@ def _entry(y, zero):
     return y.derivative
 
 
-def _passes(F, xs, row):
+def _passes(F: Callable[..., Any], xs: Any, row: Callable[[Any], Any]) -> List[Any]:
     """the n passes of F over the box xs, each an output's derivatives, as columns; `row(ys)` reads
     F's outputs as a sequence"""
     box = _box(xs)
@@ -392,13 +398,13 @@ def _passes(F, xs, row):
     return columns
 
 
-def _sequence(ys):
+def _sequence(ys: Any) -> Any:
     if not isinstance(ys, (list, tuple)):
         raise TypeError(f'F returned {type(ys).__name__}, not a list or a tuple of Duals or numbers')
     return ys
 
 
-def gradient(f, xs) -> tuple:
+def gradient(f: Callable[..., Any], xs: Any) -> tuple:
     """
     `(∂f/∂x_1, ..., ∂f/∂x_n)` over the box `xs` (a list or a tuple of n sets or numbers, every set
     bare or every set decorated): n passes of `f`, pass j calling `f(c_1, ..., Dual.variable(x_j),
@@ -420,7 +426,7 @@ def gradient(f, xs) -> tuple:
     return tuple(column[0] for column in _passes(f, xs, lambda y: (y,)))
 
 
-def jacobian(F, xs) -> tuple:
+def jacobian(F: Callable[..., Any], xs: Any) -> tuple:
     """
     the jacobian of `F` over the box `xs`, as rows: `jacobian(F, xs)[i][j]` is `∂F_i/∂x_j` (see
     `gradient`; the same n passes, each giving one column of every row). `F` takes n positional

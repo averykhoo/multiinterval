@@ -42,6 +42,7 @@ from fractions import Fraction
 from itertools import product
 from numbers import Integral
 from numbers import Real
+from typing import Any
 from typing import List
 from typing import Optional
 from typing import Tuple
@@ -114,7 +115,7 @@ POLE_AT_ZERO = ('coth', 'csch')
 NAMES = tuple(MONOTONE) + PERIODIC + tuple(RECIPROCAL_TRIG) + POLE_AT_ZERO
 
 
-def domain(name: str, base=None) -> Cuts:
+def domain(name: str, base: Any = None) -> Cuts:
     """
     the points of the reals where f has a value or a one-sided limit (`base` is rootn's n)
 
@@ -131,7 +132,7 @@ def domain(name: str, base=None) -> Cuts:
     return MONOTONE[name][0]
 
 
-def apply(name: str, a: Cuts, outward: bool = False, base=None) -> Cuts:
+def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
     """
     `{f(x) : x in a}` for f named by `name`, one of `NAMES` or `rootn`; `base` is the logarithm's (a
     real > 0 other than 1), and for `rootn` its degree n (an int other than 0), `rootn(x, n)` being
@@ -180,7 +181,7 @@ def apply(name: str, a: Cuts, outward: bool = False, base=None) -> Cuts:
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
 
 
-def _check_base(base) -> Value:
+def _check_base(base: Any) -> Value:
     """any real but bool, as the python number `normalize_value` makes it (so a numpy float never
     reaches the functions with numpy's own arithmetic)"""
     if isinstance(base, bool) or not isinstance(base, Real):
@@ -194,7 +195,7 @@ def _check_base(base) -> Value:
     return value
 
 
-def _check_degree(n) -> int:
+def _check_degree(n: Any) -> int:
     """any `Integral` but bool, as an int (numpy's ints included, as `ops.power` takes them)"""
     if isinstance(n, bool) or not isinstance(n, Integral) or is_numpy_time(n):  # a timedelta64 is numpy's Integral
         raise TypeError(f'the degree of a root must be an int, got {type(n).__name__}')
@@ -205,7 +206,7 @@ def _check_degree(n) -> int:
 
 
 class _Function:
-    def __init__(self, name: str, outward: bool, base, float_operands: Optional[bool] = None):
+    def __init__(self, name: str, outward: bool, base: Any, float_operands: Optional[bool] = None) -> None:
         """`float_operands` forces the float rules on every end (hypot: exact ends of float operands)"""
         self.name = name
         self.outward = outward
@@ -222,7 +223,7 @@ class _Function:
 
     # ONE END
 
-    def end(self, x, closed: bool, want: int) -> Tuple[Value, bool]:
+    def end(self, x: Any, closed: bool, want: int) -> Tuple[Value, bool]:
         """
         a result end from a piece's end x, as `(f(x), closed)`: `want` is DOWN for a result's low end
         and UP for its high end. an exact x gives the exact value, or the enclosure's end when the value
@@ -247,12 +248,12 @@ class _Function:
         rounded = round_rational(value, direction)
         return rounded, closed and (direction == NEAREST or rounded == value)
 
-    def point(self, x) -> Piece:
+    def point(self, x: Any) -> Piece:
         lo, lo_closed = self.end(x, True, DOWN)
         hi, hi_closed = self.end(x, True, UP)
         return _settled(lo, lo_closed, hi, hi_closed)
 
-    def between(self, low_end, high_end) -> Piece:
+    def between(self, low_end: Any, high_end: Any) -> Piece:
         """the piece from f at one `(x, closed)` end to f at another"""
         lo, lo_closed = self.end(*low_end, DOWN)
         hi, hi_closed = self.end(*high_end, UP)
@@ -328,7 +329,7 @@ class _Function:
         hi, hi_closed = self.lower_end(ends, UP)
         return [_settled(-one, True, hi, hi_closed)]
 
-    def lower_end(self, ends, want: int = DOWN):
+    def lower_end(self, ends: Any, want: int = DOWN) -> Any:
         """
         the result end `(f(x), closed)` of a piece with one extremum inside: the lower of f at the piece's two ends,
         rounded DOWN (`want` DOWN), or the higher, rounded UP (`want` UP); the ends are ordered by their rounded values
@@ -374,12 +375,12 @@ class _Function:
             return (min(va, vb) if want == DOWN else max(va, vb)), True
         return end_a if order * -want < 0 else end_b
 
-    def _rounds_directed(self, x) -> bool:
+    def _rounds_directed(self, x: Any) -> bool:
         """whether `end` rounds x's value in the `want` direction (an exact x, or a float x of an outward class), not to nearest"""
         as_float = is_float(x) if self.float_operands is None else self.float_operands and not is_infinite(x)
         return not as_float or self.outward
 
-    def critical_inside(self, lo, hi) -> Tuple[int, int]:
+    def critical_inside(self, lo: Any, hi: Any) -> Tuple[int, int]:
         """the k with the critical point strictly inside (lo, hi), as a range `first..last`"""
         offset = Fraction(0) if self.name == 'cos' else Fraction(1, 2)  # cos: k pi, sin and tan: pi/2 + k pi
         return _inside_k(lo, hi, offset)
@@ -448,7 +449,7 @@ class _Function:
         after = 1 if (k % 2 == 0) == (self.name == 'csc') else -1
         return after * INF
 
-    def segment(self, left, left_x, right, right_x) -> Piece:
+    def segment(self, left: Any, left_x: Any, right: Any, right_x: Any) -> Piece:
         """
         one monotone segment: `left` and `right` are `(value, closed)` where known (a pole's limit, an
         extremum, the pole 0), else None, and then `left_x`/`right_x` is the piece's `(end, closed)`
@@ -497,7 +498,7 @@ class _Function:
         return _settled(v, v_closed, hi, hi_closed)
 
 
-def _neighbours(u, v) -> bool:
+def _neighbours(u: Any, v: Any) -> bool:
     """whether two end values are equal, or two neighbouring doubles (an exact int or Fraction counts as the double it equals)"""
     if u == v:
         return True
@@ -508,7 +509,7 @@ def _neighbours(u, v) -> bool:
     return fu == u and fv == v and math.nextafter(fu, fv) == fv
 
 
-def _inside_k(lo, hi, offset: Fraction) -> Tuple[int, int]:
+def _inside_k(lo: Any, hi: Any, offset: Fraction) -> Tuple[int, int]:
     """the k with `(k + offset) pi` strictly inside (lo, hi), as a range `first..last`"""
     k, _ = elementary.floor_over_pi(lo, offset)
     first = k + 1
@@ -517,7 +518,7 @@ def _inside_k(lo, hi, offset: Fraction) -> Tuple[int, int]:
     return first, last
 
 
-def _settled(lo, lo_closed: bool, hi, hi_closed: bool) -> Piece:
+def _settled(lo: Any, lo_closed: bool, hi: Any, hi_closed: bool) -> Piece:
     """
     a piece rounding squeezed to one point keeps it, closed; one whose ends rounding crossed is the piece between
     the two values, each keeping its flag (both as in the applicator, whose ends are the least and greatest corner
@@ -590,7 +591,7 @@ def _side(p: Piece) -> int:
     return 0 if p[0] == p[2] == 0 else 1 if p[0] >= 0 else -1
 
 
-def _angle(v, u, sv: int, su: int):
+def _angle(v: Any, u: Any, sv: int, su: int) -> Any:
     """
     the angle at (u, v) as `(q, m)`, meaning atan(q) + m pi/2, where a 0 end of a positive or negative
     part is the limit from inside the part's quadrant; None at (±inf, ±inf) and (0, 0)
@@ -623,7 +624,7 @@ _EXTREMES = {
 }
 
 
-def _stand_in(p: Piece):
+def _stand_in(p: Piece) -> Any:
     """a finite point strictly inside a non-degenerate piece of one sign"""
     lo, _, hi, _ = p
     if is_infinite(lo) and is_infinite(hi):
@@ -639,13 +640,13 @@ def _has_finite(p: Piece) -> bool:
     return not (p[0] == p[2] and is_infinite(p[0]))
 
 
-def _angle_value(a) -> float:
+def _angle_value(a: Any) -> float:
     """an angle's approximate value, only to order two candidates"""
     q, m = a
     return math.atan(float(q)) + m * math.pi / 2
 
 
-def _angle_box(py: Piece, px: Piece, outward: bool):
+def _angle_box(py: Piece, px: Piece, outward: bool) -> Any:
     """the angles of one box (one quadrant or half-axis) as a piece; None if no point has one"""
     sv, su = _side(py), _side(px)
     as_float = any(is_float(v) for v in (py[0], py[2], px[0], px[2]))
@@ -682,7 +683,7 @@ def _angle_box(py: Piece, px: Piece, outward: bool):
     return _settled(lo, low_attained and not lo_moved, hi, high_attained and not hi_moved)
 
 
-def _rounded_angle(a, want: int, as_float: bool, outward: bool) -> Tuple[Value, bool]:
+def _rounded_angle(a: Any, want: int, as_float: bool, outward: bool) -> Tuple[Value, bool]:
     """`(value, moved)`: the angle 0 is exact (0.0 when float); any other is rounded"""
     q, m = a
     if q == 0 and m == 0:
@@ -769,12 +770,12 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
 
 
-def _tagged_parts(p: Piece, parts) -> List[Tuple[object, Piece]]:
+def _tagged_parts(p: Piece, parts: Any) -> List[Tuple[object, Piece]]:
     """the piece cut into its parts, each with the part's tag"""
     return [(tag, q) for tag, part in parts for q in kernel.pieces(kernel.restrict(_cuts(p), part))]
 
 
-def _power_box(px: Piece, py: Piece, sx, sy: int, as_float: bool, outward: bool, too_long: Optional[list] = None):
+def _power_box(px: Piece, py: Piece, sx: Any, sy: int, as_float: bool, outward: bool, too_long: Optional[list] = None) -> Any:
     """
     the powers of one box as a piece; None if no point has one, `_OUTSIDE` if it is outside the domain.
     a corner of exact operands whose power is too long to build appends to `too_long`, if given
@@ -801,8 +802,8 @@ def _point(v: int, as_float: bool) -> Piece:
     return v, True, v, True
 
 
-def _power_corner(x, y, sx: int, sy: int, want: int, attained: bool, as_float: bool, outward: bool,
-                  too_long: Optional[list] = None):
+def _power_corner(x: Any, y: Any, sx: int, sy: int, want: int, attained: bool, as_float: bool, outward: bool,
+                  too_long: Optional[list] = None) -> Any:
     """
     `(value, closed)` at a corner of a box with x on side `sx` of 1 and y of sign `sy`. exact operands
     build a rational power while it is at most `elementary.EXACT_RESULT_LIMIT` bits, the limit pown and

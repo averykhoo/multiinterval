@@ -25,6 +25,8 @@ used by the library. the backend is untested on free-threaded builds.
 import os
 import re
 from contextlib import contextmanager
+from typing import Any
+from typing import Iterator
 from typing import Optional
 from typing import Tuple
 
@@ -80,7 +82,7 @@ def _supported(version: str, mpfr_version: str, ceiling: bool = True) -> bool:
     return tuple(int(x) for x in match.group(1, 2)) >= MPFR_FLOOR
 
 
-def _load(forced: bool):
+def _load(forced: bool) -> Any:
     """`multiinterval._gmpy2`, or None (auto only) where gmpy2 is missing or not supported"""
     try:
         import gmpy2
@@ -98,7 +100,7 @@ def _load(forced: bool):
     return _gmpy2
 
 
-def _select(value: Optional[str]):
+def _select(value: Optional[str]) -> Tuple[str, Any]:
     """`(NAME, fast)` for a value of `MULTIINTERVAL_BACKEND` (None: unset)"""
     if value in (None, '', 'python'):
         return 'python', None
@@ -109,7 +111,7 @@ def _select(value: Optional[str]):
 
 
 @contextmanager
-def _use(backend: str):
+def _use(backend: str) -> Iterator[None]:
     """
     for the tests only: run the body under `backend` (`'python'` or `'gmpy2'`, forced), then restore.
     every dispatch reads `fast` at call time, so this reaches the descriptors built at import too

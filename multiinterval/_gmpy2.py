@@ -38,6 +38,7 @@ so this is safe under the GIL. untested on free-threaded builds.
 """
 import math
 from fractions import Fraction
+from typing import Any
 from typing import Optional
 from typing import Tuple
 
@@ -60,7 +61,7 @@ NATIVE = frozenset((
     'coth', 'csch', 'sech'))
 
 
-def _context(rounding) -> gmpy2.context:
+def _context(rounding: int) -> gmpy2.context:
     context = gmpy2.ieee(64)
     context.round = rounding
     return context
@@ -73,7 +74,7 @@ _OPERATIONS = ('add', 'sub', 'mul', 'div')
 
 # THE INPUT: EXACT, OR DECLINED
 
-def _ratio(x) -> Optional[Tuple[int, int]]:
+def _ratio(x: Any) -> Optional[Tuple[int, int]]:
     """`(numerator, denominator)` of a finite float, an int or a Fraction within `BOUND`, else None"""
     if isinstance(x, float):
         if not math.isfinite(x):
@@ -95,7 +96,7 @@ def _int(n: int) -> mpfr:
     return mpfr(n, max(2, abs(n).bit_length()), _WIDE)
 
 
-def _operand(x) -> Optional[mpfr]:
+def _operand(x: Any) -> Optional[mpfr]:
     """the mpfr equal to x, or None where there is none (x not dyadic) or x is declined"""
     if isinstance(x, float) and math.isfinite(x):
         return mpfr(x, 53, _WIDE)
@@ -121,7 +122,7 @@ def _value(r: mpfr, missed_if_exact: bool = True) -> float:
 
 # THE ELEMENTARY FUNCTIONS
 
-def _native(name: str, x, direction: int, base=None) -> Optional[mpfr]:
+def _native(name: str, x: Any, direction: int, base: Any = None) -> Optional[mpfr]:
     context = _CONTEXTS[direction]
     if name in ('atan', 'acot'):
         # atan(n/d) = atan2(n, d) and acot(n/d) = pi/2 - atan(n/d) = atan2(d, n), for d > 0: two exact
@@ -142,13 +143,13 @@ def _native(name: str, x, direction: int, base=None) -> Optional[mpfr]:
     return None if m is None else getattr(context, name)(m)
 
 
-def rounded(name: str, x, direction: int, base=None) -> Optional[float]:
+def rounded(name: str, x: Any, direction: int, base: Any = None) -> Optional[float]:
     """`elementary.rounded`'s double, for an x where `exact` is None and `_beyond` is None; or None"""
     r = _native(name, x, direction, base)
     return None if r is None else _value(r) + 0.0
 
 
-def rounded_pow(x, y, direction: int) -> Optional[float]:
+def rounded_pow(x: Any, y: Any, direction: int) -> Optional[float]:
     """`elementary.rounded_pow`'s double for dyadic x > 0 and y, past its shortcuts; or None"""
     mx, my = _operand(x), _operand(y)
     if mx is None or my is None:
@@ -156,7 +157,7 @@ def rounded_pow(x, y, direction: int) -> Optional[float]:
     return _value(_CONTEXTS[direction].pow(mx, my)) + 0.0
 
 
-def rounded_angle(q, m: int, direction: int) -> Optional[float]:
+def rounded_angle(q: Any, m: int, direction: int) -> Optional[float]:
     """
     `elementary.rounded_angle`'s double, `atan(q) + m pi/2`, for the (q, m) of `functions._angle`: with
     q = n/d, d > 0, it is atan2 of two ints by quadrant; at q = 0 a multiple of pi/2, pi rounded
@@ -184,7 +185,7 @@ def rounded_angle(q, m: int, direction: int) -> Optional[float]:
     return _value(_CONTEXTS[direction].atan2(_int(y), _int(x))) + 0.0
 
 
-def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int) -> Optional[float]:
+def rounded_inverse_trig(name: str, v: Any, sign: int, k: int, direction: int) -> Optional[float]:
     """
     `elementary.rounded_inverse_trig`'s double for k = 0: `sign * f(v)`, f rounded in the direction
     reversed where sign < 0. None for k != 0 (`k pi + ...` is a sum: two roundings), ±inf (pi/2, pure)
@@ -197,7 +198,7 @@ def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int) -> Opt
 
 # THE OUTWARD HOOK
 
-def outward(op: str, args, direction: int) -> Optional[float]:
+def outward(op: str, args: Any, direction: int) -> Optional[float]:
     """
     `ops.outward`'s rounded corner for the descriptor `op` (add sub mul div reciprocal): the exact
     result rounded once. two dyadic operands are one MPFR operation; otherwise the exact value as an

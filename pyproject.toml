@@ -52,6 +52,20 @@ test = ["pytest", "hypothesis", "python-flint>=0.9", "gmpy2>=2.3,<3",
 [tool.setuptools]
 packages = ["multiinterval"]
 
+# PEP 561: the package ships its type hints (IV-37); the marker is an empty file
+[tool.setuptools.package-data]
+multiinterval = ["py.typed"]
+
+# `mypy` is not a dependency or part of the gate: it is run by hand from a throwaway install (IV-37). the optional
+# backends ship no stubs, and pandas is imported only inside `to_pandas()`
+[tool.mypy]
+python_version = "3.12"
+files = ["multiinterval"]
+
+[[tool.mypy.overrides]]
+module = ["gmpy2", "pandas", "numpy"]
+ignore_missing_imports = true
+
 [tool.pytest.ini_options]
 # README.md is collected so its examples are part of the gate
 testpaths = ["tests", "multiinterval", "README.md"]

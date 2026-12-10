@@ -105,8 +105,14 @@ import math
 import sys
 from fractions import Fraction
 from numbers import Real
+from typing import Any
+from typing import Callable
+from typing import FrozenSet
 from typing import Iterator
+from typing import Optional
+from typing import Self
 from typing import Tuple
+from typing import TypeVar
 
 from multiinterval import kernel
 from multiinterval.cuts import Cut
@@ -119,6 +125,7 @@ from multiinterval.cuts import normalize_value
 from multiinterval.cuts import start_cut
 from multiinterval.kernel import Size
 from multiinterval.multi_interval import MultiInterval
+from multiinterval.relations import Allen
 from multiinterval.relations import TruthSet
 
 _EPOCH = _dt.datetime(1970, 1, 1)
@@ -130,12 +137,12 @@ _UNITS = {'s': 1, 'ms': 10 ** 3, 'us': _US, 'ns': _NS}
 _CLOSED = {(True, True): 'both', (True, False): 'left', (False, True): 'right', (False, False): 'neither'}
 
 
-def _pandas():
+def _pandas() -> Any:
     """pandas if it is loaded already, else None: the library never imports it to read a value"""
     return sys.modules.get('pandas')
 
 
-def _is_nat(x) -> bool:
+def _is_nat(x: Any) -> bool:
     pd = _pandas()
     return pd is not None and x is pd.NaT
 
@@ -153,17 +160,19 @@ class _Infinity:
     (True, True, True)
     """
     __slots__ = ('_sign', '_name')
+    _sign: int
+    _name: str
     # numpy hands a comparison back to python: `np.datetime64(...) < POS_INF` is a TypeError, not numpy's False
     __array_ufunc__ = None
 
-    def __init__(self, sign: int, name: str):
+    def __init__(self, sign: int, name: str) -> None:
         object.__setattr__(self, '_sign', sign)
         object.__setattr__(self, '_name', name)
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError('the infinite ends are immutable')
 
-    def _compare(self, other):
+    def _compare(self, other: object) -> Optional[int]:
         """the sign of `self - other`, None against NaT, NotImplemented for a foreign type"""
         if isinstance(other, _Infinity):
             return (self._sign > other._sign) - (self._sign < other._sign)
@@ -173,19 +182,19 @@ class _Infinity:
             return self._sign
         return NotImplemented
 
-    def __lt__(self, other):
+    def __lt__(self, other: object) -> bool:
         c = self._compare(other)
         return c if c is NotImplemented else c is not None and c < 0
 
-    def __le__(self, other):
+    def __le__(self, other: object) -> bool:
         c = self._compare(other)
         return c if c is NotImplemented else c is not None and c <= 0
 
-    def __gt__(self, other):
+    def __gt__(self, other: object) -> bool:
         c = self._compare(other)
         return c if c is NotImplemented else c is not None and c > 0
 
-    def __ge__(self, other):
+    def __ge__(self, other: object) -> bool:
         c = self._compare(other)
         return c if c is NotImplemented else c is not None and c >= 0
 
@@ -198,7 +207,7 @@ class _Infinity:
     def __repr__(self) -> str:
         return '-inf' if self._sign < 0 else 'inf'
 
-    def __reduce__(self):
+    def __reduce__(self) -> str:
         return self._name  # pickled and copied as the module's singleton
 
 
@@ -208,7 +217,7 @@ POS_INF = _Infinity(1, 'POS_INF')
 
 # READINGS: a value to exact seconds
 
-def _pandas_seconds(x) -> Value:
+def _pandas_seconds(x: Any) -> Value:
     """a `Timestamp` (UTC if aware, wall clock if naive) or `Timedelta`, exactly, in its own unit"""
     return normalize_value(Fraction(int(x.asm8.view('i8')), _UNITS[getattr(x, 'unit', 'ns')]))
 
@@ -233,7 +242,7 @@ def _datetime_seconds(d: _dt.datetime) -> Value:
     return _timedelta_seconds(d - (_EPOCH_UTC if _is_aware(d) else _EPOCH))
 
 
-def _day_bounds(d: _dt.date, tz) -> Tuple[Value, Value]:
+def _day_bounds(d: _dt.date, tz: Optional[_dt.tzinfo]) -> Tuple[Value, Value]:
     """the seconds of `d 00:00` and of `d+1 00:00`, naive or in the zone tz"""
     if tz is None:
         start = (d.toordinal() - _EPOCH.toordinal()) * _DAY
@@ -253,7 +262,7 @@ def _exact(mi: MultiInterval) -> MultiInterval:
         for c in mi.cuts)
 
 
-def _factor(x):
+def _factor(x: Any) -> Any:
     """a real factor or divisor of a duration as an exact MultiInterval, or NotImplemented"""
     if isinstance(x, MultiInterval):
         return _exact(x)
@@ -268,7 +277,7 @@ def _factor(x):
     return MultiInterval(value)
 
 
-def _as_seconds(seconds) -> MultiInterval:
+def _as_seconds(seconds: Any) -> MultiInterval:
     if isinstance(seconds, MultiInterval):
         return _exact(seconds)
     if isinstance(seconds, bool) or not isinstance(seconds, Real):
@@ -279,12 +288,14 @@ def _as_seconds(seconds) -> MultiInterval:
 def _has_finite_end(mi: MultiInterval) -> bool:
     return any(-math.inf < c.value < math.inf for c in mi.cuts)
 
+F = TypeVar('F', bound=Callable[..., Any])
 
-def _nat_refused(method):
+
+def _nat_refused(method: F) -> F:
     """an arithmetic operator: `NaT` on either side is a ValueError, as in the constructors (pandas' `NaT`
     is a `datetime` but no `timedelta`, so without this the error type depended on the operator)"""
     @functools.wraps(method)
-    def operator(self, other):
+    def operator(self, other: Any) -> Any:
         if _is_nat(other):
             raise ValueError('NaT is not a point of time or a duration')
         return method(self, other)
@@ -308,7 +319,7 @@ class _Bound:
     """one constructor bound read: its cut, kind and zone"""
     __slots__ = ('cut', 'aware', 'tz')
 
-    def __init__(self, cut, aware, tz):
+    def __init__(self, cut: Cut, aware: Optional[bool], tz: Optional[_dt.tzinfo]) -> None:
         self.cut, self.aware, self.tz = cut, aware, tz
 
 
@@ -317,7 +328,7 @@ def _infinite_bound(x: _Infinity, is_start: bool, closed: bool) -> _Bound:
     return _Bound((start_cut if is_start else end_cut)(v, closed), None, None)
 
 
-def _piece_cuts(s: _Bound, e: _Bound, start, end) -> tuple:
+def _piece_cuts(s: _Bound, e: _Bound, start: Any, end: Any) -> tuple:
     """the cuts of one piece, the order checked on the READ bounds by `MultiInterval`'s rule (`kernel.piece`):
     a start read after the end is a ValueError, equal readings with an open flag are empty. a date bound is a
     midnight, its own or the next by its flag, so a datetime and a date (which python does not order) compare"""
@@ -333,31 +344,38 @@ def _piece_cuts(s: _Bound, e: _Bound, start, end) -> tuple:
 class _TimeInterval:
     """the wrapper both classes share: set algebra, relations, pieces, read-outs, over `self._mi`"""
     __slots__ = ('_mi',)
+    _mi: MultiInterval
+    _aware: Optional[bool]
+    _tz: Optional[_dt.tzinfo]
+    _scalar_name: str
+    _pandas_name: str
+    _pandas_scalar: Callable[[Any, Any], Any]
+    _pandas_ns: Callable[[Any, int], Any]
     # numpy hands an operator back to python (`np.float64(2) * td` is `td.__rmul__`), never an object array
     __array_ufunc__ = None
 
     # subclass hooks
-    def _coerce(self, other):
+    def _coerce(self, other: Any) -> Any:
         raise NotImplementedError
 
-    def _check_kinds(self, *others) -> None:
+    def _check_kinds(self, *others: Any) -> None:
         pass
 
-    def _with(self, mi: MultiInterval, *others):
+    def _with(self, mi: MultiInterval, *others: Any) -> Self:
         raise NotImplementedError
 
-    def _from_us(self, us: int):
+    def _from_us(self, us: int) -> Any:
         raise NotImplementedError
 
-    def _str_value(self, value, rest: str = '') -> str:
+    def _str_value(self, value: Any, rest: str = '') -> str:
         raise NotImplementedError
 
     # IMMUTABILITY
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
-    def __delattr__(self, name):
+    def __delattr__(self, name: str) -> None:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
     @property
@@ -367,14 +385,14 @@ class _TimeInterval:
 
     # OPERANDS
 
-    def _operand(self, other):
+    def _operand(self, other: Any) -> Any:
         """other as this class (an interval or a scalar of it), kinds checked; NotImplemented if foreign"""
         coerced = self._coerce(other)
         if coerced is not NotImplemented:
             self._check_kinds(coerced)
         return coerced
 
-    def _operand_or_raise(self, other):
+    def _operand_or_raise(self, other: Any) -> Any:
         coerced = self._operand(other)
         if coerced is NotImplemented:
             raise TypeError(f'expected a {type(self).__name__} or a scalar of it, got {type(other).__name__}')
@@ -382,63 +400,63 @@ class _TimeInterval:
 
     # SET ALGEBRA
 
-    def union(self, *others):
+    def union(self, *others: Any) -> Self:
         os_ = [self._operand_or_raise(o) for o in others]
         return self._with(self._mi.union(*(o._mi for o in os_)), *os_)
 
-    def intersection(self, *others):
+    def intersection(self, *others: Any) -> Self:
         os_ = [self._operand_or_raise(o) for o in others]
         return self._with(self._mi.intersection(*(o._mi for o in os_)), *os_)
 
-    def difference(self, *others):
+    def difference(self, *others: Any) -> Self:
         os_ = [self._operand_or_raise(o) for o in others]
         return self._with(self._mi.difference(*(o._mi for o in os_)), *os_)
 
-    def symmetric_difference(self, *others):
+    def symmetric_difference(self, *others: Any) -> Self:
         os_ = [self._operand_or_raise(o) for o in others]
         return self._with(self._mi.symmetric_difference(*(o._mi for o in os_)), *os_)
 
-    def complement(self):
+    def complement(self) -> Self:
         return self._with(self._mi.complement())
 
-    def __invert__(self):
+    def __invert__(self) -> Self:
         return self.complement()
 
-    def _set_op(self, other, op, reflected=False):
+    def _set_op(self, other: Any, op: Callable[[MultiInterval, MultiInterval], MultiInterval], reflected: bool = False) -> Self:
         o = self._operand(other)
         if o is NotImplemented:
             return NotImplemented
         a, b = (o, self) if reflected else (self, o)
         return a._with(op(a._mi, b._mi), b)
 
-    def __or__(self, other):
+    def __or__(self, other: Any) -> Self:
         return self._set_op(other, MultiInterval.__or__)
 
-    def __ror__(self, other):
+    def __ror__(self, other: Any) -> Self:
         return self._set_op(other, MultiInterval.__or__, reflected=True)
 
-    def __and__(self, other):
+    def __and__(self, other: Any) -> Self:
         return self._set_op(other, MultiInterval.__and__)
 
-    def __rand__(self, other):
+    def __rand__(self, other: Any) -> Self:
         return self._set_op(other, MultiInterval.__and__, reflected=True)
 
-    def __xor__(self, other):
+    def __xor__(self, other: Any) -> Self:
         return self._set_op(other, MultiInterval.__xor__)
 
-    def __rxor__(self, other):
+    def __rxor__(self, other: Any) -> Self:
         return self._set_op(other, MultiInterval.__xor__, reflected=True)
 
-    def issubset(self, other) -> bool:
+    def issubset(self, other: Any) -> bool:
         return self._mi.issubset(self._operand_or_raise(other)._mi)
 
-    def issuperset(self, other) -> bool:
+    def issuperset(self, other: Any) -> bool:
         return self._mi.issuperset(self._operand_or_raise(other)._mi)
 
-    def isdisjoint(self, other) -> bool:
+    def isdisjoint(self, other: Any) -> bool:
         return self._mi.isdisjoint(self._operand_or_raise(other)._mi)
 
-    def __contains__(self, item) -> bool:
+    def __contains__(self, item: Any) -> bool:
         """
         a scalar instant (duration): membership; a `date`: its whole day is a subset; an interval: subset
 
@@ -449,7 +467,7 @@ class _TimeInterval:
         """
         return self._operand_or_raise(item)._mi.issubset(self._mi)
 
-    def __getitem__(self, item: slice):
+    def __getitem__(self, item: slice) -> Self:
         """
         `A[a:b]` is the restriction to the closed `[a, b]` (a `date` stop: through that day; the bounds
         read and ordered as the constructor's); a missing bound is the closed infinity. a date is naive, so
@@ -463,7 +481,7 @@ class _TimeInterval:
         stop = POS_INF if item.stop is None else item.stop
         return self & type(self)(start, stop)
 
-    def expand(self, distance):
+    def expand(self, distance: Any) -> Self:
         """widen every piece by a finite, non-negative `timedelta` (or pandas `Timedelta`) on both sides"""
         if not isinstance(distance, _dt.timedelta):
             raise TypeError(f'expand() takes a timedelta, got {type(distance).__name__}')
@@ -471,67 +489,67 @@ class _TimeInterval:
 
     # POINTWISE COMPARISONS (a TruthSet)
 
-    def _compare(self, other, op):
+    def _compare(self, other: Any, op: Callable[[MultiInterval, MultiInterval], TruthSet]) -> Any:
         o = self._operand(other)
         return NotImplemented if o is NotImplemented else op(self._mi, o._mi)
 
-    def __lt__(self, other):
+    def __lt__(self, other: Any) -> TruthSet:
         return self._compare(other, MultiInterval.__lt__)
 
-    def __le__(self, other):
+    def __le__(self, other: Any) -> TruthSet:
         return self._compare(other, MultiInterval.__le__)
 
-    def __gt__(self, other):
+    def __gt__(self, other: Any) -> TruthSet:
         return self._compare(other, MultiInterval.__gt__)
 
-    def __ge__(self, other):
+    def __ge__(self, other: Any) -> TruthSet:
         return self._compare(other, MultiInterval.__ge__)
 
-    def eq_pointwise(self, other) -> TruthSet:
+    def eq_pointwise(self, other: Any) -> TruthSet:
         return self._mi.eq_pointwise(self._operand_or_raise(other)._mi)
 
     # SET-LEVEL RELATIONS (bool; see MultiInterval)
 
-    def before(self, other) -> bool:
+    def before(self, other: Any) -> bool:
         return self._mi.before(self._operand_or_raise(other)._mi)
 
-    def after(self, other) -> bool:
+    def after(self, other: Any) -> bool:
         return self._mi.after(self._operand_or_raise(other)._mi)
 
-    def adjoins(self, other) -> bool:
+    def adjoins(self, other: Any) -> bool:
         return self._mi.adjoins(self._operand_or_raise(other)._mi)
 
-    def overlaps(self, other) -> bool:
+    def overlaps(self, other: Any) -> bool:
         return self._mi.overlaps(self._operand_or_raise(other)._mi)
 
-    def contains(self, other) -> bool:
+    def contains(self, other: Any) -> bool:
         return self._mi.contains(self._operand_or_raise(other)._mi)
 
-    def within(self, other) -> bool:
+    def within(self, other: Any) -> bool:
         return self._mi.within(self._operand_or_raise(other)._mi)
 
-    def allen(self, other):
+    def allen(self, other: Any) -> Allen:
         return self._mi.allen(self._operand_or_raise(other)._mi)
 
-    def allen_matrix(self, other):
+    def allen_matrix(self, other: Any) -> Tuple[Tuple[Allen, ...], ...]:
         return self._mi.allen_matrix(self._operand_or_raise(other)._mi)
 
-    def allen_relations(self, other):
+    def allen_relations(self, other: Any) -> FrozenSet[Allen]:
         return self._mi.allen_relations(self._operand_or_raise(other)._mi)
 
-    def weakly_less(self, other) -> bool:
+    def weakly_less(self, other: Any) -> bool:
         return self._mi.weakly_less(self._operand_or_raise(other)._mi)
 
-    def strictly_less(self, other) -> bool:
+    def strictly_less(self, other: Any) -> bool:
         return self._mi.strictly_less(self._operand_or_raise(other)._mi)
 
     # CONTAINER PROTOCOL
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash(self._mi)
 
     @property
-    def sort_key(self):
+    def sort_key(self) -> Any:
         """structural order, for `sorted(xs, key=lambda x: x.sort_key)`"""
         return self._mi.sort_key
 
@@ -571,15 +589,15 @@ class _TimeInterval:
         return self._mi.is_finite
 
     @property
-    def hull(self):
+    def hull(self) -> Self:
         return self._with(self._mi.hull)
 
     @property
-    def closed_hull(self):
+    def closed_hull(self) -> Self:
         return self._with(self._mi.closed_hull)
 
     @property
-    def interior(self):
+    def interior(self) -> Self:
         return self._with(self._mi.interior)
 
     @property
@@ -607,7 +625,7 @@ class _TimeInterval:
 
     # READ-OUTS
 
-    def _out(self, v: Value, accessor: str):
+    def _out(self, v: Value, accessor: str) -> Any:
         """an end's value as a datetime (timedelta) or a sentinel; raises naming the raw accessor"""
         if v == math.inf:
             return POS_INF
@@ -632,12 +650,12 @@ class _TimeInterval:
         return self._mi.sup
 
     @property
-    def inf(self):
+    def inf(self) -> Any:
         """the infimum, a datetime (timedelta) or `NEG_INF`/`POS_INF`; ValueError when empty"""
         return self._out(self._mi.inf, 'inf_seconds')
 
     @property
-    def sup(self):
+    def sup(self) -> Any:
         return self._out(self._mi.sup, 'sup_seconds')
 
     @property
@@ -660,14 +678,14 @@ class _TimeInterval:
     # PANDAS
 
     @classmethod
-    def from_pandas(cls, interval):
+    def from_pandas(cls, interval: Any) -> Self:
         """a `pd.Interval` of `Timestamp`s (`Timedelta`s), its ends and `closed` kept exactly"""
         pd = _pandas()
         if pd is None or not isinstance(interval, pd.Interval):
             raise TypeError(f'from_pandas() takes a pandas Interval, got {type(interval).__name__}')
         return cls(interval.left, interval.right, start_closed=interval.closed_left, end_closed=interval.closed_right)
 
-    def to_pandas(self):
+    def to_pandas(self) -> Any:
         """
         one bounded piece as a `pd.Interval` (imports pandas). an empty set, several pieces (`[p.to_pandas()
         for p in A]`), an infinite end (pandas has none), an end that is no whole number of
@@ -681,7 +699,7 @@ class _TimeInterval:
         (lo, lo_closed, hi, hi_closed), = kernel.pieces(self._mi.cuts)
         return pd.Interval(self._pandas_end(pd, lo), self._pandas_end(pd, hi), closed=_CLOSED[lo_closed, hi_closed])
 
-    def _pandas_end(self, pd, v: Value):
+    def _pandas_end(self, pd: Any, v: Value) -> Any:
         ns = Fraction(v) * _NS
         if ns.denominator != 1:
             raise ValueError(f'{v} s is not a whole number of nanoseconds, so it has no pandas '
@@ -710,14 +728,14 @@ class _TimeInterval:
     def _tz_arg(self) -> str:
         return ''
 
-    def _piece_repr(self, lo, lo_closed, hi, hi_closed) -> str:
+    def _piece_repr(self, lo: Any, lo_closed: bool, hi: Any, hi_closed: bool) -> str:
         name = type(self).__name__
         if lo == hi:
             return f'{name}({self._value_repr(lo)})'
         flags = ('' if lo_closed else ', start_closed=False') + ('' if hi_closed else ', end_closed=False')
         return f'{name}({self._value_repr(lo)}, {self._value_repr(hi)}{flags})'
 
-    def _value_repr(self, v) -> str:
+    def _value_repr(self, v: Any) -> str:
         out = self._out(v, 'seconds')
         if out is NEG_INF:
             return 'NEG_INF'
@@ -776,7 +794,7 @@ class DateTimeInterval(_TimeInterval):
     """
     __slots__ = ('_aware', '_tz')
 
-    def __init__(self, start=None, end=None, *, start_closed: bool = True, end_closed: bool = True, tz=None):
+    def __init__(self, start: Any = None, end: Any = None, *, start_closed: bool = True, end_closed: bool = True, tz: Optional[_dt.tzinfo] = None) -> None:
         if tz is not None and not isinstance(tz, _dt.tzinfo):
             raise TypeError(f'tz must be a datetime.tzinfo, got {type(tz).__name__}')
         start_closed, end_closed = flag(start_closed, 'start_closed'), flag(end_closed, 'end_closed')
@@ -797,7 +815,7 @@ class DateTimeInterval(_TimeInterval):
         cuts = _piece_cuts(s, e, start, end)
         self._init(MultiInterval.from_cuts(cuts), aware, tz if tz is not None else s.tz or e.tz)
 
-    def _init(self, mi: MultiInterval, aware, tz):
+    def _init(self, mi: MultiInterval, aware: Optional[bool], tz: Optional[_dt.tzinfo]) -> None:
         if not _has_finite_end(mi):
             aware = tz = None  # no finite end, no kind: combines with naive and aware alike
         elif not aware:
@@ -807,13 +825,13 @@ class DateTimeInterval(_TimeInterval):
         object.__setattr__(self, '_tz', tz)
 
     @classmethod
-    def _make(cls, mi: MultiInterval, aware, tz) -> 'DateTimeInterval':
+    def _make(cls, mi: MultiInterval, aware: Optional[bool], tz: Optional[_dt.tzinfo]) -> 'DateTimeInterval':
         out = object.__new__(cls)
         out._init(mi, aware, tz)
         return out
 
     @classmethod
-    def from_seconds(cls, seconds, tz=None) -> 'DateTimeInterval':
+    def from_seconds(cls, seconds: Any, tz: Optional[_dt.tzinfo] = None) -> 'DateTimeInterval':
         """
         the raw constructor: a `MultiInterval` (or a number) of seconds, naive (wall clock since
         1970-01-01) if `tz` is None, else UTC seconds displayed in `tz`. a float end is taken exactly
@@ -825,18 +843,18 @@ class DateTimeInterval(_TimeInterval):
             raise TypeError(f'tz must be a datetime.tzinfo, got {type(tz).__name__}')
         return cls._make(_as_seconds(seconds), tz is not None, tz)
 
-    def __reduce__(self):
+    def __reduce__(self) -> Tuple[Any, ...]:
         return type(self)._make, (self._mi, self._aware, self._tz)
 
     _scalar_name = 'datetime'
     _pandas_name = 'Timestamp'
 
     @property
-    def tz(self):
+    def tz(self) -> Optional[_dt.tzinfo]:
         """the display zone of an aware interval; None if naive or without a finite end"""
         return self._tz
 
-    def astimezone(self, tz) -> 'DateTimeInterval':
+    def astimezone(self, tz: _dt.tzinfo) -> 'DateTimeInterval':
         """the same instants displayed in `tz`; TypeError for a naive interval (it has no zone). an interval
         with no finite end (empty, `[-inf, inf]`) has no kind and no zone: itself, `tz` stays None"""
         if not isinstance(tz, _dt.tzinfo):
@@ -847,31 +865,31 @@ class DateTimeInterval(_TimeInterval):
             raise TypeError('a naive interval has no zone to convert from')
         return self._make(self._mi, True, tz)
 
-    def _coerce(self, other):
+    def _coerce(self, other: Any) -> Any:
         if isinstance(other, DateTimeInterval):
             return other
         if isinstance(other, (_Infinity, _dt.date)):
             return DateTimeInterval(other)
         return NotImplemented
 
-    def _check_kinds(self, *others) -> None:
+    def _check_kinds(self, *others: Any) -> None:
         kinds = {o._aware for o in (self, *others)} - {None}
         if len(kinds) > 1:
             raise TypeError('cannot mix naive and aware datetimes')
 
-    def _with(self, mi: MultiInterval, *others) -> 'DateTimeInterval':
+    def _with(self, mi: MultiInterval, *others: Any) -> 'DateTimeInterval':
         """a result: the kind of the operands, the display zone of the first aware one"""
         for o in (self, *others):
             if o._aware is not None:
                 return self._make(mi, o._aware, o._tz)
         return self._make(mi, None, None)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, DateTimeInterval):
             return NotImplemented
         return self._mi == other._mi and self._aware == other._aware
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         eq = self.__eq__(other)
         return eq if eq is NotImplemented else not eq
 
@@ -891,10 +909,10 @@ class DateTimeInterval(_TimeInterval):
         return f', tz={self._tz!r}' if self._aware else ''
 
     @staticmethod
-    def _pandas_scalar(pd, value):
+    def _pandas_scalar(pd: Any, value: Any) -> Any:
         return pd.Timestamp(value)
 
-    def _pandas_ns(self, pd, ns: int):
+    def _pandas_ns(self, pd: Any, ns: int) -> Any:
         if self._aware:
             return pd.Timestamp(ns, unit='ns', tz='UTC').tz_convert(self._tz)
         return pd.Timestamp(ns, unit='ns')
@@ -902,7 +920,7 @@ class DateTimeInterval(_TimeInterval):
     # ARITHMETIC
 
     @_nat_refused
-    def __add__(self, other):
+    def __add__(self, other: Any) -> 'DateTimeInterval':
         """`+ timedelta`: the instants shifted by every duration (elapsed time: an aware `t + 1 day` is 24 h
         later, across a DST change too)"""
         o = _as_timedelta_interval(other)
@@ -913,7 +931,7 @@ class DateTimeInterval(_TimeInterval):
     __radd__ = __add__
 
     @_nat_refused
-    def __sub__(self, other):
+    def __sub__(self, other: Any) -> Any:
         """`- timedelta` is a `DateTimeInterval`, `- datetime` the `TimeDeltaInterval` of differences"""
         o = _as_timedelta_interval(other)
         if o is not NotImplemented:
@@ -925,7 +943,7 @@ class DateTimeInterval(_TimeInterval):
         return TimeDeltaInterval._make(self._mi - o._mi)
 
     @_nat_refused
-    def __rsub__(self, other):
+    def __rsub__(self, other: Any) -> 'TimeDeltaInterval':
         o = _as_datetime_interval(other)
         if o is NotImplemented:
             return NotImplemented
@@ -963,7 +981,7 @@ def _aware_datetime(us: int, tz: _dt.tzinfo) -> _dt.datetime:
     raise ValueError(f'no datetime in {tz!r} reads as the instant {Fraction(us, _US)} s')
 
 
-def _datetime_bound(x, is_start: bool, closed: bool, tz) -> _Bound:
+def _datetime_bound(x: Any, is_start: bool, closed: bool, tz: Optional[_dt.tzinfo]) -> _Bound:
     if isinstance(x, _Infinity):
         return _infinite_bound(x, is_start, closed)
     if _is_nat(x):
@@ -982,7 +1000,7 @@ def _datetime_bound(x, is_start: bool, closed: bool, tz) -> _Bound:
     raise TypeError(f'expected a datetime, date, pandas Timestamp, NEG_INF or POS_INF, got {type(x).__name__}')
 
 
-def _as_datetime_interval(other):
+def _as_datetime_interval(other: Any) -> Any:
     """an interval or a scalar of datetimes, for arithmetic (a sentinel is not one)"""
     if isinstance(other, DateTimeInterval):
         return other
@@ -1010,7 +1028,7 @@ class TimeDeltaInterval(_TimeInterval):
     """
     __slots__ = ()
 
-    def __init__(self, start=None, end=None, *, start_closed: bool = True, end_closed: bool = True):
+    def __init__(self, start: Any = None, end: Any = None, *, start_closed: bool = True, end_closed: bool = True) -> None:
         start_closed, end_closed = flag(start_closed, 'start_closed'), flag(end_closed, 'end_closed')
         if start is None:
             if end is not None:
@@ -1032,7 +1050,7 @@ class TimeDeltaInterval(_TimeInterval):
         return out
 
     @classmethod
-    def from_seconds(cls, seconds) -> 'TimeDeltaInterval':
+    def from_seconds(cls, seconds: Any) -> 'TimeDeltaInterval':
         """
         the raw constructor: a `MultiInterval` (or a number) of seconds, a float end taken exactly
 
@@ -1041,28 +1059,28 @@ class TimeDeltaInterval(_TimeInterval):
         """
         return cls._make(_as_seconds(seconds))
 
-    def __reduce__(self):
+    def __reduce__(self) -> Tuple[Any, ...]:
         return type(self)._make, (self._mi,)
 
     _scalar_name = 'timedelta'
     _pandas_name = 'Timedelta'
 
-    def _coerce(self, other):
+    def _coerce(self, other: Any) -> Any:
         if isinstance(other, TimeDeltaInterval):
             return other
         if isinstance(other, (_Infinity, _dt.timedelta)) or _is_nat(other):
             return TimeDeltaInterval(other)
         return NotImplemented
 
-    def _with(self, mi: MultiInterval, *others) -> 'TimeDeltaInterval':
+    def _with(self, mi: MultiInterval, *others: Any) -> 'TimeDeltaInterval':
         return self._make(mi)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, TimeDeltaInterval):
             return NotImplemented
         return self._mi == other._mi
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         eq = self.__eq__(other)
         return eq if eq is NotImplemented else not eq
 
@@ -1078,17 +1096,17 @@ class TimeDeltaInterval(_TimeInterval):
         return str(value).replace(', ', ' ') + rest
 
     @staticmethod
-    def _pandas_scalar(pd, value):
+    def _pandas_scalar(pd: Any, value: Any) -> Any:
         return pd.Timedelta(value)
 
     @staticmethod
-    def _pandas_ns(pd, ns: int):
+    def _pandas_ns(pd: Any, ns: int) -> Any:
         return pd.Timedelta(ns, unit='ns')
 
     # ARITHMETIC
 
     @_nat_refused
-    def __add__(self, other):
+    def __add__(self, other: Any) -> Any:
         """`+ timedelta` is a `TimeDeltaInterval`, `+ datetime` a `DateTimeInterval`"""
         o = _as_timedelta_interval(other)
         if o is not NotImplemented:
@@ -1101,14 +1119,14 @@ class TimeDeltaInterval(_TimeInterval):
     __radd__ = __add__
 
     @_nat_refused
-    def __sub__(self, other):
+    def __sub__(self, other: Any) -> 'TimeDeltaInterval':
         o = _as_timedelta_interval(other)
         if o is NotImplemented:
             return NotImplemented
         return self._make(self._mi - o._mi)
 
     @_nat_refused
-    def __rsub__(self, other):
+    def __rsub__(self, other: Any) -> Any:
         """`timedelta - self` is a `TimeDeltaInterval`, `datetime - self` a `DateTimeInterval`"""
         o = _as_timedelta_interval(other)
         if o is not NotImplemented:
@@ -1119,7 +1137,7 @@ class TimeDeltaInterval(_TimeInterval):
         return o._with(o._mi - self._mi)
 
     @_nat_refused
-    def __mul__(self, other):
+    def __mul__(self, other: Any) -> 'TimeDeltaInterval':
         """times a real number or a `MultiInterval`, exactly"""
         f = _factor(other)
         return NotImplemented if f is NotImplemented else self._make(self._mi * f)
@@ -1127,7 +1145,7 @@ class TimeDeltaInterval(_TimeInterval):
     __rmul__ = __mul__
 
     @_nat_refused
-    def __truediv__(self, other):
+    def __truediv__(self, other: Any) -> Any:
         """by a duration: the `MultiInterval` of ratios; by a real number or a `MultiInterval`: a duration"""
         o = _as_timedelta_interval(other)
         if o is not NotImplemented:
@@ -1136,34 +1154,34 @@ class TimeDeltaInterval(_TimeInterval):
         return NotImplemented if f is NotImplemented else self._make(self._mi / f)
 
     @_nat_refused
-    def __rtruediv__(self, other):
+    def __rtruediv__(self, other: Any) -> MultiInterval:
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else o._mi / self._mi
 
     @_nat_refused
-    def __floordiv__(self, other):
+    def __floordiv__(self, other: Any) -> MultiInterval:
         """by a duration: the integers `floor(a / b)`, a `MultiInterval` (as python's `timedelta // timedelta`)"""
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else self._mi // o._mi
 
     @_nat_refused
-    def __rfloordiv__(self, other):
+    def __rfloordiv__(self, other: Any) -> MultiInterval:
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else o._mi // self._mi
 
     @_nat_refused
-    def __mod__(self, other):
+    def __mod__(self, other: Any) -> 'TimeDeltaInterval':
         """by a duration: python's floor-mod over every pair, a duration (as `timedelta % timedelta`)"""
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else self._make(self._mi % o._mi)
 
     @_nat_refused
-    def __rmod__(self, other):
+    def __rmod__(self, other: Any) -> 'TimeDeltaInterval':
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else self._make(o._mi % self._mi)
 
     @_nat_refused
-    def __divmod__(self, other):
+    def __divmod__(self, other: Any) -> Tuple[MultiInterval, 'TimeDeltaInterval']:
         o = _as_timedelta_interval(other)
         if o is NotImplemented:
             return NotImplemented
@@ -1171,7 +1189,7 @@ class TimeDeltaInterval(_TimeInterval):
         return q, self._make(r)
 
     @_nat_refused
-    def __rdivmod__(self, other):
+    def __rdivmod__(self, other: Any) -> Tuple[MultiInterval, 'TimeDeltaInterval']:
         o = _as_timedelta_interval(other)
         if o is NotImplemented:
             return NotImplemented
@@ -1188,7 +1206,7 @@ class TimeDeltaInterval(_TimeInterval):
         return self._make(abs(self._mi))
 
 
-def _timedelta_bound(x, is_start: bool, closed: bool) -> _Bound:
+def _timedelta_bound(x: Any, is_start: bool, closed: bool) -> _Bound:
     if isinstance(x, _Infinity):
         return _infinite_bound(x, is_start, closed)
     if _is_nat(x):
@@ -1199,7 +1217,7 @@ def _timedelta_bound(x, is_start: bool, closed: bool) -> _Bound:
     raise TypeError(f'expected a timedelta, pandas Timedelta, NEG_INF or POS_INF, got {type(x).__name__}')
 
 
-def _as_timedelta_interval(other):
+def _as_timedelta_interval(other: Any) -> Any:
     """an interval or a scalar of durations, for arithmetic (a sentinel is not one)"""
     if isinstance(other, TimeDeltaInterval):
         return other

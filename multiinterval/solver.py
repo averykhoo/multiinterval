@@ -55,6 +55,10 @@ import math
 from dataclasses import dataclass
 from fractions import Fraction
 from numbers import Real
+from typing import Any
+from typing import Callable
+from typing import Iterator
+from typing import Optional
 from typing import Tuple
 
 from multiinterval.applicator import silenced
@@ -79,11 +83,11 @@ class Root:
     interval: MultiInterval
     unique: bool
 
-    def __iter__(self):  # `interval, unique = root`, pinned to these two fields
+    def __iter__(self) -> Iterator[Any]:  # `interval, unique = root`, pinned to these two fields
         return iter((self.interval, self.unique))
 
 
-def newton(f, x, *, tol=1e-10, max_steps=10_000) -> Tuple[Root, ...]:
+def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int = 10_000) -> Tuple[Root, ...]:
     """
     the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order: every zero
     of `f` in `x` is in one of them (see the module docstring for the method and what `f` may use)
@@ -164,7 +168,7 @@ def newton(f, x, *, tol=1e-10, max_steps=10_000) -> Tuple[Root, ...]:
     return tuple(sorted(roots, key=lambda root: root.interval.sort_key))
 
 
-def _newton_step(piece: MultiInterval, slope: MultiInterval, point, value: MultiInterval):
+def _newton_step(piece: MultiInterval, slope: MultiInterval, point: Any, value: MultiInterval) -> Tuple[MultiInterval, bool]:
     """
     the piece narrowed by one newton step from `point` (f's `value` there, `slope` f''s set over the
     piece), and whether the step proves the piece holds exactly one zero: the newton set is non-empty
@@ -176,7 +180,7 @@ def _newton_step(piece: MultiInterval, slope: MultiInterval, point, value: Multi
     return piece & image, bool(image) and 0 not in slope and image.issubset(piece.interior)
 
 
-def _finish(f, piece: MultiInterval, unique: bool, roots: list, work: list):
+def _finish(f: Callable[..., Any], piece: MultiInterval, unique: bool, roots: list, work: list) -> None:
     """output the piece, but a closed end where f is exactly 0 first, as a unique zero of its own: a
     zero on a split point is a closed end of its piece, where no newton set fits inside the interior.
     the rest of the piece goes back on the stack, to be pruned or output"""
@@ -191,7 +195,7 @@ def _finish(f, piece: MultiInterval, unique: bool, roots: list, work: list):
     roots.append(Root(piece, unique))
 
 
-def _evaluate(f, piece: MultiInterval):
+def _evaluate(f: Callable[..., Any], piece: MultiInterval) -> Tuple[MultiInterval, MultiInterval, bool]:
     """f's set and f''s set over the piece, and whether f is C¹ there (both decorated dac or com)"""
     y = f(Dual(DecoratedInterval(piece), DecoratedInterval(type(piece)(1))))
     if isinstance(y, Real) and not isinstance(y, bool):
@@ -203,7 +207,7 @@ def _evaluate(f, piece: MultiInterval):
     return value.interval, slope.interval, smooth
 
 
-def _value_at(f, point) -> MultiInterval:
+def _value_at(f: Callable[..., Any], point: Any) -> MultiInterval:
     """f's set at a single point, in the outward class"""
     y = f(OutwardMultiInterval(point))
     if isinstance(y, Real) and not isinstance(y, bool):
@@ -213,7 +217,7 @@ def _value_at(f, point) -> MultiInterval:
     return y
 
 
-def _point_in(piece: MultiInterval):
+def _point_in(piece: MultiInterval) -> Any:
     """the piece's midpoint (of its hull, the piece being connected), as a float if one is in the
     piece, since exact midpoints make the fractions grow at every step; None if it is not in the
     piece (a half-bounded piece's midpoint is ±max float, or a piece with no float inside). an
@@ -229,7 +233,7 @@ def _point_in(piece: MultiInterval):
     return mid if mid in piece else None
 
 
-def _magnitude_split(piece: MultiInterval, below_one: bool = False):
+def _magnitude_split(piece: MultiInterval, below_one: bool = False) -> Optional[float]:
     """
     on a piece spanning more than a factor of 16 in magnitude, a point in the middle of its
     exponents: 0 if the piece holds it, else ±1 if an end is 0 (and the other beyond ±1), else ±2 **
@@ -253,7 +257,7 @@ def _magnitude_split(piece: MultiInterval, below_one: bool = False):
     return sign * 2.0 ** ((math.frexp(lo)[1] + math.frexp(hi)[1]) // 2)
 
 
-def _bisect(piece: MultiInterval, below_one: bool = False):
+def _bisect(piece: MultiInterval, below_one: bool = False) -> Optional[Tuple[MultiInterval, MultiInterval]]:
     """the piece split at `_magnitude_split`, else at `_point_in`, the point going left; None if one
     side would be empty"""
     point = _magnitude_split(piece, below_one)
@@ -278,11 +282,11 @@ class RootBox:
     box: Tuple[MultiInterval, ...]
     unique: bool
 
-    def __iter__(self):  # `box, unique = root_box`, pinned to these two fields
+    def __iter__(self) -> Iterator[Any]:  # `box, unique = root_box`, pinned to these two fields
         return iter((self.box, self.unique))
 
 
-def solve(F, xs, *, tol=1e-10, max_steps=10_000) -> Tuple[RootBox, ...]:
+def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int = 10_000) -> Tuple[RootBox, ...]:
     """
     the zeros of `F` in the box `xs` (a list or a tuple of n sets or numbers, not decorated), as
     `RootBox`es, pairwise disjoint (in some coordinate), each inside `xs`, sorted by their
@@ -406,7 +410,7 @@ def solve(F, xs, *, tol=1e-10, max_steps=10_000) -> Tuple[RootBox, ...]:
     return tuple(sorted(roots, key=lambda root: tuple(c.sort_key for c in root.box)))
 
 
-def _input_box(xs) -> tuple:
+def _input_box(xs: Any) -> tuple:
     """xs as a tuple of `OutwardMultiInterval`s, a number as its point; a decorated set is refused,
     as `newton` refuses it"""
     if not isinstance(xs, (list, tuple)):
@@ -423,7 +427,7 @@ def _input_box(xs) -> tuple:
     return tuple(box)
 
 
-def _outputs(ys, n: int):
+def _outputs(ys: Any, n: int) -> Any:
     """F's outputs, a list or a tuple of n"""
     if not isinstance(ys, (list, tuple)) or len(ys) != n:
         what = f'{len(ys)} values' if isinstance(ys, (list, tuple)) else type(ys).__name__
@@ -431,7 +435,7 @@ def _outputs(ys, n: int):
     return ys
 
 
-def _values(F, box) -> tuple:
+def _values(F: Callable[..., Any], box: Any) -> tuple:
     """F's sets over the box (or at a point), a number as its point in the outward class"""
     values = []
     for y in _outputs(F(*box), len(box)):
@@ -443,7 +447,7 @@ def _values(F, box) -> tuple:
     return tuple(values)
 
 
-def _jacobian(F, box):
+def _jacobian(F: Callable[..., Any], box: Any) -> Tuple[Any, bool]:
     """the jacobian over the closed hull of the box, by n decorated passes, and whether F is C¹ there:
     every value and every partial dac or better. the closed hull, since krawczyk's theorem is for a
     compact box (a box open at a pole, `(0, 1]` for `1 / x`, is not stepped)"""
@@ -466,7 +470,7 @@ def _jacobian(F, box):
     return tuple(tuple(columns[j][i] for j in range(n)) for i in range(n)), smooth
 
 
-def _points(box):
+def _points(box: Any) -> Optional[tuple]:
     """a point of each component: `_point_in`'s float midpoint, else, on a bounded component with no
     float inside, the exact midpoint (so a component narrowed to two adjacent doubles can still be
     stepped); None if a component has neither"""
@@ -481,7 +485,7 @@ def _points(box):
     return tuple(m)
 
 
-def _mid(s) -> float:
+def _mid(s: Any) -> float:
     """s's midpoint as a float, nan where it has none (empty) or it is beyond the doubles"""
     try:
         return float(s.mid())
@@ -489,7 +493,7 @@ def _mid(s) -> float:
         return math.nan
 
 
-def _inverse(A):
+def _inverse(A: Any) -> Any:
     """the inverse of a float matrix, by gauss-jordan with partial pivoting; None if an entry or the
     result is not finite or a pivot is 0"""
     n = len(A)
@@ -510,7 +514,7 @@ def _inverse(A):
     return Y if all(math.isfinite(a) for row in Y for a in row) else None
 
 
-def _combine(row, sets):
+def _combine(row: Any, sets: Any) -> Any:
     """Σ_k row[k] * sets[k], a term with an exact 0 coefficient skipped: 0 times an entry `[±inf]`
     is empty (D2's corner), where the real product is 0 (`0 * (a, inf)` is already `[0]`)"""
     total = OutwardMultiInterval(0)
@@ -520,7 +524,7 @@ def _combine(row, sets):
     return total
 
 
-def _precondition(J, fm):
+def _precondition(J: Any, fm: Any) -> Tuple[Any, Any]:
     """`Mx = Y J` and `b = Y F(m)`, `Y` the float inverse of `mid J`, or the identity where it has
     none (a midpoint not finite, beyond the doubles, or a singular matrix): any real `Y` keeps the
     step valid, so the fallback is only weaker"""
@@ -532,7 +536,7 @@ def _precondition(J, fm):
     return Mx, tuple(_combine(Y[i], fm) for i in range(n))
 
 
-def _krawczyk(box, Mx, b, m) -> bool:
+def _krawczyk(box: Any, Mx: Any, b: Any, m: Any) -> bool:
     """krawczyk's test on the closed hull `H` of the box: every `K[i] = m[i] - b[i] + Σ_j (δ_ij -
     Mx[i][j]) (H[j] - m[j])` non-empty and inside `H[i]`'s interior (see `solve`). a degenerate
     component has an empty interior, so a box with one is never proved this way"""
@@ -546,7 +550,7 @@ def _krawczyk(box, Mx, b, m) -> bool:
     return True
 
 
-def _gauss_seidel(box, Mx, b, m) -> tuple:
+def _gauss_seidel(box: Any, Mx: Any, b: Any, m: Any) -> tuple:
     """the preconditioned gauss-seidel step with `mul_rev` (see `solve`): the boxes it leaves, none
     if a row is empty, two if a row is two pieces (the sweep stops there, the other components as
     narrowed so far), else the narrowed box"""
@@ -565,17 +569,17 @@ def _gauss_seidel(box, Mx, b, m) -> tuple:
     return (tuple(Z),)
 
 
-def _width(box):
+def _width(box: Any) -> Any:
     return max(c.wid() for c in box)
 
 
-def _wide(c) -> bool:
+def _wide(c: Any) -> bool:
     """a component the step does not run on: unbounded (`[-inf, inf]` included), or spanning more
     than a factor of 16 in magnitude"""
     return not c.is_finite or _magnitude_split(c) is not None
 
 
-def _choose(box, turn):
+def _choose(box: Any, turn: int) -> Any:
     """the coordinate to bisect and its halves: a wide component first, round robin from `turn` (x
     on `[-inf, inf]²` split to its scale while y stays the whole line prunes nothing), then the
     other components, widest first (ties to the lower index); None if no component can be split"""
@@ -604,7 +608,7 @@ def _simplest_between(lo: Fraction, hi: Fraction) -> Fraction:
     return whole + 1 / _simplest_between(1 / (hi - whole), 1 / (lo - whole))
 
 
-def _simplest_point(box):
+def _simplest_point(box: Any) -> Optional[tuple]:
     """the simplest rational of each component's closed hull, if every one is inside its component;
     None if one is not, or a component is unbounded"""
     point = []
@@ -619,7 +623,7 @@ def _simplest_point(box):
     return tuple(point)
 
 
-def _finish_box(F, box, unique, region, roots, work, turn):
+def _finish_box(F: Callable[..., Any], box: Any, unique: bool, region: Any, roots: list, work: list, turn: int) -> None:
     """output the box; but, if it is unproved, first its simplest point, alone, as a unique zero if F
     is exactly [0] there (a zero at a simple rational sits on a split face or a degenerate component,
     where no krawczyk set fits inside the interior), the rest of the box back on the stack as up to
@@ -640,7 +644,7 @@ def _finish_box(F, box, unique, region, roots, work, turn):
     roots.append(RootBox(box, unique))
 
 
-def _regions(region, boxes) -> list:
+def _regions(region: Any, boxes: Any) -> list:
     """the regions of boxes split from one box in one coordinate i, in increasing order there: the
     old region cut between the neighbouring boxes in coordinate i. a zero of a new region is a zero
     of the old one, so in one of the boxes, and on its own box's side of the cuts: in its own box.
@@ -662,7 +666,7 @@ def _regions(region, boxes) -> list:
     return regions
 
 
-def _inflate(box, region):
+def _inflate(box: Any, region: Any) -> Any:
     """the closed hull of (the box inflated) ∩ the region: each component widened on both sides by
     twice its width (at least 1e-12 relative, 1e-30 absolute), each end then clipped to the region's
     closed hull, an inflated end rounded toward the box. None if the box is unbounded or an end
@@ -691,7 +695,7 @@ def _rounded(q: Fraction, up: bool) -> float:
     return v
 
 
-def _inflated_unique(F, box, region) -> bool:
+def _inflated_unique(F: Callable[..., Any], box: Any, region: Any) -> bool:
     """krawczyk's test on `H = _inflate(box, region)`, with its own jacobian and C¹ gate over `H`.
     every zero of the region is in the box, and the box is inside `H`: exactly one zero in `H`, in
     `K ⊆ int H ⊆ region`, is in the box, and is the box's only one (critique B1)"""

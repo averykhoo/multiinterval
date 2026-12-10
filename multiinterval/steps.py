@@ -34,6 +34,7 @@ grid values (0.12) being no doubles, as python's `round(2.675, 2)` is a float.
 import math
 from fractions import Fraction
 from numbers import Integral
+from typing import Any
 from typing import Callable
 from typing import Optional
 from typing import Tuple
@@ -70,7 +71,7 @@ def _half_away(v: Fraction) -> int:
     return n if v >= 0 else -n
 
 
-def _sign(v) -> int:
+def _sign(v: Any) -> int:
     return (v > 0) - (v < 0)
 
 
@@ -150,14 +151,14 @@ def step(name: str, a: Cuts, ndigits: Optional[int] = None, outward: bool = Fals
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
 
 
-def _units(v, unit: Fraction):
+def _units(v: Any, unit: Fraction) -> Any:
     """v in grid units, exactly; -inf and inf for sign, whose rules only need the sign"""
     if is_infinite(v):
         return v
     return Fraction(v) / unit
 
 
-def _value(n, unit: Fraction):
+def _value(n: Any, unit: Fraction) -> Any:
     """grid value n (an int, or ±inf) as a number; an integral Fraction becomes int in Cut"""
     if is_infinite(n):
         return n

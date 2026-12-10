@@ -36,9 +36,11 @@ keeps python's limit on a decimal literal: `parse('1' * 4301)` raises ValueError
 import math
 import re
 from fractions import Fraction
+from typing import Any
 from typing import List
 from typing import Tuple
 
+from multiinterval.cuts import Cut
 from multiinterval.cuts import Value
 from multiinterval.cuts import as_end
 from multiinterval.cuts import as_start
@@ -97,7 +99,7 @@ def _format_int(n: int) -> str:
         return hex(n)
 
 
-def format_piece(start, end) -> str:
+def format_piece(start: Cut, end: Cut) -> str:
     lo, lo_closed = as_start(start)
     hi, hi_closed = as_end(end)
     if lo == hi and type(lo) is type(hi):  # a point whose cuts differ in type (`[1.0, 1]`) keeps both
@@ -187,7 +189,7 @@ def _tokenize(text: str) -> List[Tuple[str, str]]:
 
 
 class _Parser:
-    def __init__(self, text: str):
+    def __init__(self, text: str) -> None:
         self.text = text
         self.tokens = _tokenize(text)
         self.pos = 0
@@ -195,10 +197,10 @@ class _Parser:
     def error(self, message: str) -> ValueError:
         return ValueError(f'cannot parse {self.text!r}: {message}')
 
-    def peek(self):
+    def peek(self) -> Tuple[Any, Any]:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else (None, None)
 
-    def take(self):
+    def take(self) -> Tuple[Any, Any]:
         token = self.peek()
         self.pos += 1
         return token
@@ -236,7 +238,7 @@ class _Parser:
                 raise self.error(f'{separator!r} after the last item')
             return normalize(found)
 
-    def item(self):
+    def item(self) -> List[Any]:
         kind, value = self.take()
         if kind == 'num':
             point = parse_value(value)

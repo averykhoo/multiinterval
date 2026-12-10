@@ -37,6 +37,7 @@ from fractions import Fraction
 from numbers import Integral
 from numbers import Rational
 from numbers import Real
+from typing import Any
 from typing import Iterable
 from typing import List
 from typing import Union
@@ -61,7 +62,7 @@ def _direction(rounding: str) -> int:
         raise ValueError(f"rounding must be 'nearest', 'down' or 'up', got {rounding!r}") from None
 
 
-def _exact(x) -> Exact:
+def _exact(x: Any) -> Exact:
     """an operand held exactly: an int or a Fraction, or ±inf"""
     if isinstance(x, bool) or not isinstance(x, Real):
         raise TypeError(f'expected a real number, got {type(x).__name__}: {x!r}')

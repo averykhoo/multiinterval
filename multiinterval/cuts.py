@@ -30,6 +30,7 @@ from fractions import Fraction
 from numbers import Integral
 from numbers import Rational
 from numbers import Real
+from typing import Any
 from typing import NamedTuple
 from typing import Tuple
 from typing import Union
@@ -42,7 +43,7 @@ class Side(IntEnum):
     ABOVE = 1
 
 
-def normalize_value(value) -> Value:
+def normalize_value(value: Any) -> Value:
     """
     coerce a number to int, Fraction or float; `-0.0` -> `0.0`, integral Fraction -> int
 
@@ -80,7 +81,7 @@ def normalize_value(value) -> Value:
     return value
 
 
-def is_numpy_time(value) -> bool:
+def is_numpy_time(value: Any) -> bool:
     """
     a numpy `timedelta64` or `datetime64` (dtype kind 'm' or 'M'). numpy registers `timedelta64` as a
     `numbers.Integral`, so a real-number check takes it, and `int()` of it is its count in its own unit
@@ -90,7 +91,7 @@ def is_numpy_time(value) -> bool:
     return getattr(getattr(value, 'dtype', None), 'kind', None) in ('m', 'M')
 
 
-def _exact_value(value) -> Union[Fraction, None]:
+def _exact_value(value: Any) -> Union[Fraction, None]:
     """a foreign real's exact value, its `as_integer_ratio()`; None for a nan or an infinity (which
     raise there) or a real without one"""
     ratio = getattr(value, 'as_integer_ratio', None)
@@ -116,14 +117,14 @@ class Cut(_CutBase):
     """
     __slots__ = ()
 
-    def __new__(cls, value, side: Side) -> 'Cut':
+    def __new__(cls, value: Any, side: Side) -> 'Cut':
         return super().__new__(cls, normalize_value(value), Side(side))
 
     def __repr__(self) -> str:
         return f'Cut({_value_repr(self.value)}, Side.{self.side.name})'  # evaluates back with Side in scope
 
 
-def _value_repr(v) -> str:
+def _value_repr(v: Any) -> str:
     """
     `repr(v)`, with an int part past python's int-str limit in hex (a python literal still), so the repr
     of a cut never raises (python's own `repr(10 ** 4300)` does)
@@ -139,25 +140,25 @@ def _value_repr(v) -> str:
         return hex(v)
 
 
-def below(value) -> Cut:
+def below(value: Value) -> Cut:
     """the cut just below `value`: a closed start or an open end"""
     return Cut(value, Side.BELOW)
 
 
-def above(value) -> Cut:
+def above(value: Value) -> Cut:
     """the cut just above `value`: an open start or a closed end"""
     return Cut(value, Side.ABOVE)
 
 
-def start_cut(value, closed: bool) -> Cut:
+def start_cut(value: Value, closed: bool) -> Cut:
     return Cut(value, Side.BELOW if closed else Side.ABOVE)
 
 
-def end_cut(value, closed: bool) -> Cut:
+def end_cut(value: Value, closed: bool) -> Cut:
     return Cut(value, Side.ABOVE if closed else Side.BELOW)
 
 
-def flag(value, name: str) -> bool:
+def flag(value: Any, name: str) -> bool:
     """
     an open/closed flag a user passed: python's bool or numpy's, anything else a TypeError (owner, Q22(a),
     2026-10-04: a flag read by truthiness turned `start_closed='no'` into a closed end, silently)

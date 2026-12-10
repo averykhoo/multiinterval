@@ -20,6 +20,7 @@ too, has itself as midpoint and 0 as radius and width. the empty set has none of
 """
 import math
 from fractions import Fraction
+from typing import Any
 from typing import Tuple
 
 from multiinterval.cuts import Value
@@ -45,7 +46,7 @@ def _hull(cuts: Cuts, what: str) -> Tuple[Value, Value]:
     return cuts[0].value, cuts[-1].value
 
 
-def _exact(v):
+def _exact(v: Any) -> Any:
     return Fraction(v) if is_float(v) else v
 
 
@@ -55,7 +56,7 @@ def mid(cuts: Cuts) -> Value:
     return _mid(lo, hi, has_finite_float(cuts))
 
 
-def _mid(lo, hi, rounded: bool) -> Value:
+def _mid(lo: Any, hi: Any, rounded: bool) -> Value:
     if lo == hi:
         return round_value(lo, NEAREST) if rounded else lo  # `[0, 0.0]` holds one float end
     if is_infinite(lo) and is_infinite(hi):

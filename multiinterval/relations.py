@@ -23,6 +23,8 @@ operands only piece by piece, and each piece is checked by the `allen` it is pas
 """
 import math
 from enum import Enum
+from typing import Any
+from typing import ClassVar
 from typing import FrozenSet
 from typing import Iterator
 from typing import Tuple
@@ -40,15 +42,19 @@ class TruthSet:
     and `.possibly` ("some attained value is T") never raise; on `{}` they are True and False.
     """
     __slots__ = ('values',)
+    NEITHER: ClassVar['TruthSet']
+    TRUE: ClassVar['TruthSet']
+    FALSE: ClassVar['TruthSet']
+    BOTH: ClassVar['TruthSet']
     values: FrozenSet[bool]
 
-    def __init__(self, values=()):
+    def __init__(self, values: Any = ()) -> None:
         values = frozenset(values)
         if not values <= {True, False}:
             raise ValueError(values)
         object.__setattr__(self, 'values', values)
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError('TruthSet is immutable')
 
     @property
@@ -70,12 +76,12 @@ class TruthSet:
     def __invert__(self) -> 'TruthSet':
         return TruthSet(not value for value in self.values)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, TruthSet):
             return NotImplemented
         return self.values == other.values
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash(self.values)
 
     def _name(self) -> str:
@@ -88,7 +94,7 @@ class TruthSet:
     def __str__(self) -> str:
         return self._name()
 
-    def __reduce__(self):  # the immutability guard refuses copy's and pickle's default state restore
+    def __reduce__(self) -> Tuple[Any, ...]:  # the immutability guard refuses copy's and pickle's default state restore
         return TruthSet, (tuple(self.values),)
 
 
@@ -99,7 +105,7 @@ BOTH = TruthSet({True, False})
 TruthSet.NEITHER, TruthSet.TRUE, TruthSet.FALSE, TruthSet.BOTH = NEITHER, TRUE, FALSE, BOTH  # what repr names
 
 
-def _normalized(*operands) -> bool:
+def _normalized(*operands: Any) -> bool:
     """the check every relation asserts on its operands: normalized cut tuples (module docstring)"""
     return all(kernel.is_valid(x) for x in operands)
 
@@ -220,7 +226,7 @@ def possibly_equal(a: Cuts, b: Cuts) -> bool:
 
 # INTERVAL ORDERS (ieee 1788's less and strictLess: bool, on the ends)
 
-def _ends(a: Cuts, b: Cuts):
+def _ends(a: Cuts, b: Cuts) -> Tuple[Any, Any, Any, Any]:
     """`(inf A, sup A, inf B, sup B)` as values, so the hull's; open or closed does not matter"""
     return a[0].value, a[-1].value, b[0].value, b[-1].value
 
@@ -349,7 +355,7 @@ def allen_relations(a: Cuts, b: Cuts) -> FrozenSet[Allen]:
     return frozenset(found)
 
 
-def _allen_pairs(pa, pb) -> Iterator[Tuple[int, int, Allen]]:
+def _allen_pairs(pa: Any, pb: Any) -> Iterator[Tuple[int, int, Allen]]:
     """
     the merge sweep over the cut pairs of two normalized operands: `(i, j, allen(pa[i], pb[j]))`
     for at most `n + m - 1` pairs, advancing the piece that ends first (both on a tie). every pair

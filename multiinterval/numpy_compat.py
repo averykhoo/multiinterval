@@ -44,6 +44,7 @@ classes**: `np.asarray(O(Fraction(1, 3)), dtype=float)` is the double nearest 1/
 `float(O(Fraction(1, 3)))` is.
 """
 import operator
+from typing import Any
 
 # the binary operator ufuncs: numpy's name -> (dunder, reflected dunder, python's operator)
 _OPERATORS = {
@@ -92,7 +93,7 @@ def _ufunc_names() -> dict:
     return _table
 
 
-def _special(cls, name: str):
+def _special(cls: type, name: str) -> Any:
     """a special method as python looks it up: in the class's MRO, never on its metaclass
     (`hasattr(Dual, '__or__')` is True through `type.__or__`); None where there is none"""
     for klass in cls.__mro__:
@@ -101,11 +102,11 @@ def _special(cls, name: str):
     return None
 
 
-def _ours(x) -> bool:
+def _ours(x: Any) -> bool:
     return getattr(type(x), '__array_ufunc__', None) is array_ufunc
 
 
-def _operator(name: str, x, y):
+def _operator(name: str, x: Any, y: Any) -> Any:
     """python's protocol for `x op y`, run on our dunders only"""
     forward, reflected, python = _OPERATORS[name]
     if _ours(x) and _ours(y):
@@ -122,11 +123,11 @@ def _operator(name: str, x, y):
     return result
 
 
-def _method(x, name: str):
+def _method(x: Any, name: str) -> Any:
     return getattr(x, name, None) if _ours(x) else None
 
 
-def _apply(name: str, *args):
+def _apply(name: str, *args: Any) -> Any:
     """one tuple of scalars: the answer, or NotImplemented where ours has none"""
     if name in _OPERATORS:
         return _operator(name, *args)
@@ -155,7 +156,7 @@ def _apply(name: str, *args):
     return NotImplemented if method is None else method(x)
 
 
-def array_ufunc(self, ufunc, method, *inputs, **kwargs):
+def array_ufunc(self: Any, ufunc: Any, method: str, *inputs: Any, **kwargs: Any) -> Any:
     """`__array_ufunc__` of the three classes (see the module docstring)"""
     if method != '__call__' or kwargs:
         return NotImplemented
@@ -167,7 +168,7 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
         # the scalar path: the dunder or the method python reaches, on the scalars numpy hands over
         return _apply(name, *(x[()] if isinstance(x, np.ndarray) else x for x in inputs))
 
-    def element(*args):
+    def element(*args: Any) -> Any:
         result = _apply(name, *args)
         if result is NotImplemented:
             raise TypeError(f'{name} is not defined for {", ".join(type(a).__name__ for a in args)}')
@@ -182,14 +183,14 @@ def array_ufunc(self, ufunc, method, *inputs, **kwargs):
     return out.astype(bool) if name in ('equal', 'not_equal') else out
 
 
-def _zero_d(x):
+def _zero_d(x: Any) -> Any:
     import numpy as np
     out = np.empty((), dtype=object)
     out[()] = x
     return out
 
 
-def array(self, dtype=None, copy=None):
+def array(self: Any, dtype: Any = None, copy: Any = None) -> Any:
     """`MultiInterval.__array__`: a 0-d object array holding self (numpy casts it where a dtype is
     asked); `copy=False` is a ValueError, as numpy 2 asks, since there is no array to share"""
     if copy is False:

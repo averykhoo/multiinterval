@@ -73,6 +73,11 @@ import math
 from fractions import Fraction
 from numbers import Integral
 from numbers import Real
+from typing import Any
+from typing import Callable
+from typing import List
+from typing import Optional
+from typing import Tuple
 
 from multiinterval import decorated as _decorated
 from multiinterval import kernel as _kernel
@@ -100,17 +105,17 @@ _EMPTY = _Outward()
 _QUIET = (EmptySetPropagationWarning, DomainClippedWarning, IndeterminateResultWarning, HullWarning)
 
 
-def _call(op, *args):
+def _call(op: Callable[..., Any], *args: Any) -> Any:
     """a library op with the warnings that have no 1788 meaning silenced, inside the call only"""
     with _silenced(*_QUIET):
         return op(*args)
 
 
-def _is_real(v) -> bool:
+def _is_real(v: Any) -> bool:
     return isinstance(v, Real) and not isinstance(v, bool)
 
 
-def _is_1788_form(s) -> bool:
+def _is_1788_form(s: Any) -> bool:
     if type(s) is not _Outward:
         return False
     if not s:
@@ -146,9 +151,11 @@ class Interval:
     DecoratedInterval(OutwardMultiInterval.parse('[1.0, 2.0]'), Decoration.COM)
     """
     __slots__ = ('_set', '_decoration')
+    _set: _Outward
+    _decoration: Optional[Decoration]
     __array_ufunc__ = None  # numpy defers to the reflected methods; the layer has no ufunc hook (M16d's is on the core types only)
 
-    def __init__(self, lo=None, hi=None, decoration=None):
+    def __init__(self, lo: Any = None, hi: Any = None, decoration: Optional[Decoration] = None) -> None:
         if lo is None:
             if hi is not None:
                 raise TypeError('Interval: an upper bound without a lower one')
@@ -162,44 +169,44 @@ class Interval:
             decoration = _DecoratedInterval(s, decoration).decoration  # strict, on the binary64 set
         self._init(s, decoration)
 
-    def _init(self, s, decoration):
+    def _init(self, s: Any, decoration: Optional[Decoration]) -> None:
         if __debug__:
             assert _is_1788_form(s), s
         object.__setattr__(self, '_set', s)
         object.__setattr__(self, '_decoration', decoration)
 
     @classmethod
-    def _make(cls, s: _Outward, decoration) -> 'Interval':
+    def _make(cls, s: _Outward, decoration: Optional[Decoration]) -> 'Interval':
         """internal: wrap a set in the 1788 form (checked only under __debug__)"""
         out = object.__new__(cls)
         out._init(s, decoration)
         return out
 
     @property
-    def decoration(self):
+    def decoration(self) -> Optional[Decoration]:
         """the `Decoration`, or `None` for a bare interval"""
         return self._decoration
 
-    def to_set(self):
+    def to_set(self) -> Any:
         """the library value the layer computes on: the `OutwardMultiInterval`, or for a decorated
         interval `DecoratedInterval(that, decoration)`"""
         return self._set if self._decoration is None else _DecoratedInterval(self._set, self._decoration)
 
-    def __setattr__(self, name, value):
+    def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
-    def __delattr__(self, name):
+    def __delattr__(self, name: str) -> None:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
-    def __reduce__(self):
+    def __reduce__(self) -> Tuple[Any, ...]:
         return Interval._make, (self._set, self._decoration)
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         if not isinstance(other, Interval):
             return NotImplemented
         return self._decoration is other._decoration and self._set == other._set
 
-    def __hash__(self):
+    def __hash__(self) -> int:
         return hash((self._set, self._decoration))
 
     def __bool__(self) -> bool:
@@ -220,31 +227,31 @@ class Interval:
 
     # python's spellings of a few functions: a number is a point
 
-    def __add__(self, other):
+    def __add__(self, other: Any) -> 'Interval':
         return add(self, other) if _operand(other) else NotImplemented
 
-    def __radd__(self, other):
+    def __radd__(self, other: Any) -> 'Interval':
         return add(other, self) if _operand(other) else NotImplemented
 
-    def __sub__(self, other):
+    def __sub__(self, other: Any) -> 'Interval':
         return sub(self, other) if _operand(other) else NotImplemented
 
-    def __rsub__(self, other):
+    def __rsub__(self, other: Any) -> 'Interval':
         return sub(other, self) if _operand(other) else NotImplemented
 
-    def __mul__(self, other):
+    def __mul__(self, other: Any) -> 'Interval':
         return mul(self, other) if _operand(other) else NotImplemented
 
-    def __rmul__(self, other):
+    def __rmul__(self, other: Any) -> 'Interval':
         return mul(other, self) if _operand(other) else NotImplemented
 
-    def __truediv__(self, other):
+    def __truediv__(self, other: Any) -> 'Interval':
         return div(self, other) if _operand(other) else NotImplemented
 
-    def __rtruediv__(self, other):
+    def __rtruediv__(self, other: Any) -> 'Interval':
         return div(other, self) if _operand(other) else NotImplemented
 
-    def __pow__(self, exponent, modulo=None):
+    def __pow__(self, exponent: Any, modulo: Any = None) -> 'Interval':
         """as D11 reads `**`: an integral real exponent is `pown`, any other real and an `Interval`
         `pow_`"""
         if modulo is not None or not _operand(exponent):
@@ -253,38 +260,38 @@ class Interval:
             return pown(self, int(exponent))
         return pow_(self, exponent)
 
-    def __rpow__(self, base):
+    def __rpow__(self, base: Any) -> 'Interval':
         return pow_(base, self) if _operand(base) else NotImplemented
 
-    def __neg__(self):
+    def __neg__(self) -> 'Interval':
         return neg(self)
 
-    def __pos__(self):
+    def __pos__(self) -> 'Interval':
         return pos(self)
 
-    def __abs__(self):
+    def __abs__(self) -> 'Interval':
         return abs_(self)
 
-    def __and__(self, other):
+    def __and__(self, other: Any) -> 'Interval':
         return intersection(self, other) if _operand(other) else NotImplemented
 
     __rand__ = __and__
 
-    def __or__(self, other):
+    def __or__(self, other: Any) -> 'Interval':
         """the convex hull: the only 1788 interval holding the union"""
         return convex_hull(self, other) if _operand(other) else NotImplemented
 
     __ror__ = __or__
 
-    def __contains__(self, m) -> bool:
+    def __contains__(self, m: Any) -> bool:
         return is_member(m, self)
 
 
-def _operand(v) -> bool:
+def _operand(v: Any) -> bool:
     return isinstance(v, Interval) or _is_real(v)
 
 
-def _flavour(name: str, operands) -> bool:
+def _flavour(name: str, operands: Any) -> bool:
     """whether the call is decorated; a TypeError for mixed flavours or an operand that is neither an
     `Interval` nor a real number"""
     decorated = set()
@@ -298,7 +305,7 @@ def _flavour(name: str, operands) -> bool:
     return decorated == {True}
 
 
-def _interval_of(v, decorated: bool) -> Interval:
+def _interval_of(v: Any, decorated: bool) -> Interval:
     """an operand as an `Interval` of the call's flavour: a number is the point, newDec'd if decorated"""
     if isinstance(v, Interval):
         return v
@@ -306,13 +313,13 @@ def _interval_of(v, decorated: bool) -> Interval:
     return new_dec(point) if decorated else point
 
 
-def _sets(name: str, operands):
+def _sets(name: str, operands: Any) -> Tuple[bool, List[Any]]:
     """(whether decorated, the operands' library values)"""
     decorated = _flavour(name, operands)
     return decorated, [_interval_of(a, decorated).to_set() for a in operands]
 
 
-def from_set(s) -> Interval:
+def from_set(s: Any) -> Interval:
     """
     the output rule: the 1788 interval of a library value (any `MultiInterval`, bare, or a
     `DecoratedInterval`, decorated). the attained infinities are dropped, then the hull is rounded
@@ -332,20 +339,20 @@ def from_set(s) -> Interval:
     raise TypeError(f'from_set: expected a MultiInterval or a DecoratedInterval, got {type(s).__name__}')
 
 
-def _lift(name: str, library, doc: str = ''):
+def _lift(name: str, library: Callable[..., Any], doc: str = '') -> Callable[..., 'Interval']:
     """1788's op `name` as the library's: the operands' sets, the op, the output rule"""
-    def op(*operands):
+    def op(*operands: Any) -> 'Interval':
         return from_set(_call(library, *_sets(name, operands)[1]))
     op.__name__ = op.__qualname__ = name
     op.__doc__ = doc or f"ieee 1788's `{name}`, the library's op through the input and output rules"
     return op
 
 
-def _method(name: str):
+def _method(name: str) -> Callable[[Any], Any]:
     return lambda a: getattr(a, name)()
 
 
-def _exponent(name: str, n) -> int:
+def _exponent(name: str, n: Any) -> int:
     if isinstance(n, bool) or not isinstance(n, Integral) or _is_numpy_time(n):
         raise TypeError(f'{name}: the exponent is an int, got {type(n).__name__}')
     return int(n)
@@ -353,14 +360,14 @@ def _exponent(name: str, n) -> int:
 
 # CONSTRUCTORS
 
-def nums_to_interval(lo, hi) -> Interval:
+def nums_to_interval(lo: Any, hi: Any) -> Interval:
     """1788's `numsToInterval`, bare: `Interval(lo, hi)`"""
     if not (_is_real(lo) and _is_real(hi)):
         raise TypeError('nums_to_interval: the bounds are real numbers')
     return Interval(lo, hi)
 
 
-def nums_to_decorated_interval(lo, hi) -> Interval:
+def nums_to_decorated_interval(lo: Any, hi: Any) -> Interval:
     """1788's `numsToInterval`, decorated: newDec of `Interval(lo, hi)`"""
     return new_dec(nums_to_interval(lo, hi))
 
@@ -389,35 +396,35 @@ def entire() -> Interval:
 
 # DECORATIONS
 
-def _bare(name: str, x) -> Interval:
+def _bare(name: str, x: Any) -> Interval:
     if not isinstance(x, Interval) or x._decoration is not None:
         raise TypeError(f'{name}: expected a bare ieee1788.Interval')
     return x
 
 
-def _decorated_one(name: str, x) -> Interval:
+def _decorated_one(name: str, x: Any) -> Interval:
     if not isinstance(x, Interval) or x._decoration is None:
         raise TypeError(f'{name}: expected a decorated ieee1788.Interval')
     return x
 
 
-def new_dec(x) -> Interval:
+def new_dec(x: Any) -> Interval:
     """1788's `newDec`: the best decoration the bare interval can have (com, dac or trv)"""
     s = _bare('new_dec', x)._set
     return Interval._make(s, _decorated._best(s))
 
 
-def set_dec(x, decoration) -> Interval:
+def set_dec(x: Any, decoration: Any) -> Interval:
     """1788's `setDec`: the bare interval with the decoration, demoted where it does not fit"""
     return from_set(_call(_decorated.set_dec, _bare('set_dec', x)._set, decoration))
 
 
-def interval_part(x) -> Interval:
+def interval_part(x: Any) -> Interval:
     """1788's `intervalPart`"""
     return Interval._make(_decorated_one('interval_part', x)._set, None)
 
 
-def decoration_part(x) -> Decoration:
+def decoration_part(x: Any) -> Decoration:
     """1788's `decorationPart`"""
     return _decorated_one('decoration_part', x)._decoration
 
@@ -455,13 +462,13 @@ intersection = _lift('intersection', lambda a, b: a & b)
 convex_hull = _lift('convex_hull', lambda a, b: (a | b).hull)
 
 
-def pown(x, n) -> Interval:
+def pown(x: Any, n: Any) -> Interval:
     """1788's `pown`: an int exponent (a float, even `2.0`, is a TypeError; `x ** 2.0` is pown by D11)"""
     n = _exponent('pown', n)
     return from_set(_call(lambda a: a ** n, *_sets('pown', (x,))[1]))
 
 
-def rootn(x, n) -> Interval:
+def rootn(x: Any, n: Any) -> Interval:
     """1788's `rootn`: an int n"""
     n = _exponent('rootn', n)
     return from_set(_call(lambda a: a.rootn(n), *_sets('rootn', (x,))[1]))
@@ -470,62 +477,62 @@ def rootn(x, n) -> Interval:
 # REVERSE OPS: 1788's binary form is the last operand `x` given; omitted, the library's default (the
 # affine extended reals), whose infinite points the output rule drops
 
-def _reverse_op(name: str, library, operands, x) -> Interval:
+def _reverse_op(name: str, library: Callable[..., Any], operands: Tuple[Any, ...], x: Any) -> Interval:
     return from_set(_call(library, *_sets(name, operands if x is None else (*operands, x))[1]))
 
 
-def sqr_rev(c, x=None) -> Interval:
+def sqr_rev(c: Any, x: Any = None) -> Interval:
     """1788's `sqrRev`"""
     return _reverse_op('sqr_rev', _reverse.sqr_rev, (c,), x)
 
 
-def abs_rev(c, x=None) -> Interval:
+def abs_rev(c: Any, x: Any = None) -> Interval:
     """1788's `absRev`"""
     return _reverse_op('abs_rev', _reverse.abs_rev, (c,), x)
 
 
-def pown_rev(c, n, x=None) -> Interval:
+def pown_rev(c: Any, n: Any, x: Any = None) -> Interval:
     """1788's `pownRev`: an int n"""
     n = _exponent('pown_rev', n)
     return _reverse_op('pown_rev', lambda c, *x: _reverse.pown_rev(c, n, *x), (c,), x)
 
 
-def cosh_rev(c, x=None) -> Interval:
+def cosh_rev(c: Any, x: Any = None) -> Interval:
     """1788's `coshRev`"""
     return _reverse_op('cosh_rev', _reverse.cosh_rev, (c,), x)
 
 
-def sin_rev(c, x=None) -> Interval:
+def sin_rev(c: Any, x: Any = None) -> Interval:
     """1788's `sinRev`"""
     return _reverse_op('sin_rev', _reverse.sin_rev, (c,), x)
 
 
-def cos_rev(c, x=None) -> Interval:
+def cos_rev(c: Any, x: Any = None) -> Interval:
     """1788's `cosRev`"""
     return _reverse_op('cos_rev', _reverse.cos_rev, (c,), x)
 
 
-def tan_rev(c, x=None) -> Interval:
+def tan_rev(c: Any, x: Any = None) -> Interval:
     """1788's `tanRev`"""
     return _reverse_op('tan_rev', _reverse.tan_rev, (c,), x)
 
 
-def mul_rev(b, c, x=None) -> Interval:
+def mul_rev(b: Any, c: Any, x: Any = None) -> Interval:
     """1788's `mulRev`: `b` the known factor"""
     return _reverse_op('mul_rev', _reverse.mul_rev, (b, c), x)
 
 
-def pow_rev1(b, c, x=None) -> Interval:
+def pow_rev1(b: Any, c: Any, x: Any = None) -> Interval:
     """1788's `powRev1`: the bases"""
     return _reverse_op('pow_rev1', _reverse.pow_rev1, (b, c), x)
 
 
-def pow_rev2(a, c, x=None) -> Interval:
+def pow_rev2(a: Any, c: Any, x: Any = None) -> Interval:
     """1788's `powRev2`: the exponents"""
     return _reverse_op('pow_rev2', _reverse.pow_rev2, (a, c), x)
 
 
-def mul_rev_to_pair(b, c):
+def mul_rev_to_pair(b: Any, c: Any) -> Tuple['Interval', ...]:
     """
     1788's `mulRevToPair`: `{t : t y in c for some y in b}` as two intervals, the second empty unless
     the set has a gap. where 0 is not in `b` it is 1788's wording, `(div(c, b), empty)`, the first
@@ -549,11 +556,11 @@ def mul_rev_to_pair(b, c):
 
 # CANCELLATION: 1788's "no answer" is entire
 
-def _bounded(s) -> bool:
+def _bounded(s: Any) -> bool:
     return not s or s.is_finite
 
 
-def cancel_minus(a, b) -> Interval:
+def cancel_minus(a: Any, b: Any) -> Interval:
     """
     1788's `cancelMinus`: `a` empty and `b` bounded give empty; `a`, `b` non-empty and bounded with
     `wid a >= wid b`, compared exactly, the library's Minkowski difference (then 1788's
@@ -568,7 +575,7 @@ def cancel_minus(a, b) -> Interval:
     return Interval._make(s, Decoration.TRV if decorated else None)
 
 
-def cancel_plus(a, b) -> Interval:
+def cancel_plus(a: Any, b: Any) -> Interval:
     """1788's `cancelPlus`: `cancel_minus(a, neg(b))`"""
     decorated = _flavour('cancel_plus', (a, b))
     return cancel_minus(a, neg(_interval_of(b, decorated)))
@@ -576,13 +583,13 @@ def cancel_plus(a, b) -> Interval:
 
 # NUMBERS: of the interval part, python floats
 
-def _part(name: str, x) -> _Outward:
+def _part(name: str, x: Any) -> _Outward:
     if not isinstance(x, Interval):
         raise TypeError(f'{name}: expected an ieee1788.Interval, got {type(x).__name__}')
     return x._set
 
 
-def inf(x) -> float:
+def inf(x: Any) -> float:
     """1788's `inf`: `+inf` for the empty set, `-0.0` for a lower end of 0"""
     s = _part('inf', x)
     if not s:
@@ -590,7 +597,7 @@ def inf(x) -> float:
     return -0.0 if s.inf == 0 else s.inf
 
 
-def sup(x) -> float:
+def sup(x: Any) -> float:
     """1788's `sup`: `-inf` for the empty set, `+0.0` for an upper end of 0"""
     s = _part('sup', x)
     if not s:
@@ -598,8 +605,8 @@ def sup(x) -> float:
     return 0.0 if s.sup == 0 else s.sup
 
 
-def _number(name: str, library):
-    def number(x) -> float:
+def _number(name: str, library: Callable[..., Any]) -> Callable[[Any], float]:
+    def number(x: Any) -> float:
         s = _part(name, x)
         if not s:
             return math.nan  # 1788's; the library raises ValueError (D9)
@@ -613,7 +620,7 @@ mid, rad, wid = _number('mid', lambda s: s.mid()), _number('rad', lambda s: s.ra
 mag, mig = _number('mag', lambda s: s.mag()), _number('mig', lambda s: s.mig())
 
 
-def mid_rad(x):
+def mid_rad(x: Any) -> Tuple[float, float]:
     """1788's `midRad`: `(mid, rad)`, floats; `(nan, nan)` for the empty set"""
     s = _part('mid_rad', x)
     if not s:
@@ -624,8 +631,8 @@ def mid_rad(x):
 
 # BOOLEANS: of the interval parts
 
-def _boolean(name: str, library):
-    def boolean(*operands) -> bool:
+def _boolean(name: str, library: Callable[..., Any]) -> Callable[..., bool]:
+    def boolean(*operands: Any) -> bool:
         decorated = _flavour(name, operands)
         return bool(_call(library, *(_interval_of(a, decorated)._set for a in operands)))
     boolean.__name__ = boolean.__qualname__ = name
@@ -647,7 +654,7 @@ strict_precedes = _boolean('strict_precedes', lambda a, b: (a < b).certainly)
 interior = _boolean('interior', lambda a, b: a.within(b.interior))
 
 
-def is_member(m, x) -> bool:
+def is_member(m: Any, x: Any) -> bool:
     """1788's `isMember`: `m` a real number; nan and ±inf never are"""
     if not _is_real(m):
         raise TypeError(f'is_member: expected a real number, got {type(m).__name__}')
@@ -677,7 +684,7 @@ class Overlap(enum.Enum):
     AFTER = 'after'
 
 
-def overlap(a, b) -> Overlap:
+def overlap(a: Any, b: Any) -> Overlap:
     """1788's `overlap` (1788-2015 §10.6.4) of the interval parts"""
     decorated = _flavour('overlap', (a, b))
     a, b = _interval_of(a, decorated)._set, _interval_of(b, decorated)._set
@@ -708,7 +715,7 @@ def overlap(a, b) -> Overlap:
 _INFINITY_FIRST = ('sum_abs', 'sum_square')
 
 
-def _signed_zero(rounding: str, sequences, library) -> float:
+def _signed_zero(rounding: str, sequences: Any, library: Callable[..., Any]) -> float:
     """the sign of a reduction whose library result is 0 (the library has one zero, +0). 1788 12.12.12: an exact zero
     is -0 rounded down and +0 otherwise; a negative value that only underflows to zero is not an exact zero, and
     754 keeps its sign: -0 rounded to nearest or up (IV-40)"""
@@ -717,8 +724,8 @@ def _signed_zero(rounding: str, sequences, library) -> float:
     return -0.0 if library(*sequences, rounding='up') == 0 else 0.0  # an exact zero rounded down is -0
 
 
-def _reduction(name: str, library):
-    def reduction(*sequences, rounding: str = 'nearest') -> float:
+def _reduction(name: str, library: Callable[..., Any]) -> Callable[..., float]:
+    def reduction(*sequences: Any, rounding: str = 'nearest') -> float:
         sequences = [list(s) for s in sequences]
         _reductions._direction(rounding)  # a bad rounding is the caller's error, never NaN
         if len({len(s) for s in sequences}) > 1:

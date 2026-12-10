@@ -10,6 +10,7 @@ import math
 from bisect import bisect_right
 from fractions import Fraction
 from itertools import groupby
+from typing import Any
 from typing import Callable
 from typing import Iterable
 from typing import Iterator
@@ -36,7 +37,7 @@ REALS: Cuts = (below(-math.inf), above(math.inf))  # [-inf, inf]
 
 # CONSTRUCTION
 
-def piece(lo, hi, lo_closed: bool = True, hi_closed: bool = True) -> Pair:
+def piece(lo: Value, hi: Value, lo_closed: bool = True, hi_closed: bool = True) -> Pair:
     """
     the cut pair for one piece; reversed values are a ValueError, `[1, 1)` is an (empty) pair
 
@@ -49,7 +50,7 @@ def piece(lo, hi, lo_closed: bool = True, hi_closed: bool = True) -> Pair:
     return start, end
 
 
-def checked_piece(lo, hi, lo_closed: bool = True, hi_closed: bool = True) -> Pair:
+def checked_piece(lo: Any, hi: Any, lo_closed: bool = True, hi_closed: bool = True) -> Pair:
     """`piece` for flags a user passed: each a bool, else a TypeError (`cuts.flag`)"""
     return piece(lo, hi, flag(lo_closed, 'lo_closed'), flag(hi_closed, 'hi_closed'))
 
@@ -129,7 +130,7 @@ def pieces(cuts: Cuts) -> Iterator[Tuple[Value, bool, Value, bool]]:
         yield (*as_start(start), *as_end(end))
 
 
-def is_valid(cuts) -> bool:
+def is_valid(cuts: Any) -> bool:
     """
     the representation invariant: a tuple of Cuts, even length, strictly increasing, and no point whose
     two cuts are one exact and one float value of the same number (`normalize` makes it the exact point, D32)
@@ -153,14 +154,14 @@ class Builder:
     """
     __slots__ = ('_pairs',)
 
-    def __init__(self):
+    def __init__(self) -> None:
         self._pairs = []
 
-    def add_piece(self, lo, hi, lo_closed: bool = True, hi_closed: bool = True) -> 'Builder':
+    def add_piece(self, lo: Any, hi: Any, lo_closed: bool = True, hi_closed: bool = True) -> 'Builder':
         self._pairs.append(checked_piece(lo, hi, lo_closed, hi_closed))
         return self
 
-    def add_point(self, value) -> 'Builder':
+    def add_point(self, value: Any) -> 'Builder':
         return self.add_piece(value, value)
 
     def add(self, cuts: Cuts) -> 'Builder':
@@ -270,7 +271,7 @@ def difference(minuend: Cuts, *subtrahends: Cuts) -> Cuts:
 
 # MEMBERSHIP
 
-def contains_point(cuts: Cuts, value) -> bool:
+def contains_point(cuts: Cuts, value: Value) -> bool:
     """
     the point lies between `below(value)` and `above(value)`, and no cut can fall strictly between
     those two, so it is inside iff an odd number of cuts are at or before `below(value)`
@@ -317,7 +318,7 @@ class Size(NamedTuple):
     length: Union[int, Fraction, float]
     points: int
 
-    def __add__(self, other):
+    def __add__(self, other: Any) -> 'Size':
         if not isinstance(other, Size):
             return NotImplemented
         return Size(self.rays + other.rays, self.length + other.length, self.points + other.points)

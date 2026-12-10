@@ -61,6 +61,7 @@ again: the direction a value was approached from is lost at a degenerate point, 
 import math
 from fractions import Fraction
 from itertools import product
+from typing import Any
 from typing import List
 from typing import Tuple
 
@@ -159,7 +160,7 @@ def _shape(x: Piece, y: Piece) -> List[Span]:
     return _interval_mod_scalar(x0, x1, y1) + _scalar_mod_interval_negative(x0, y0, y1)
 
 
-def _interval_mod_scalar(x0, x1, m) -> List[Span]:
+def _interval_mod_scalar(x0: Any, x1: Any, m: Any) -> List[Span]:
     """`[x0, x1] mod m` for one-signed x and m > 0 (the top edge); m may be inf"""
     if m == INF:
         if x0 >= 0:
@@ -174,7 +175,7 @@ def _interval_mod_scalar(x0, x1, m) -> List[Span]:
     return [(0, m)]
 
 
-def _scalar_mod_interval_nonnegative(c, y0, y1) -> List[Span]:
+def _scalar_mod_interval_nonnegative(c: Any, y0: Any, y1: Any) -> List[Span]:
     """
     `c mod [y0, y1]` for c >= 0 (the right edge). with a = floor(c / y1) and b = floor(c / y0) the
     quotient runs from a to b as y falls; each quotient k is one sector, where `c - k * y` rises from 0
@@ -192,7 +193,7 @@ def _scalar_mod_interval_nonnegative(c, y0, y1) -> List[Span]:
     return [(0, c / (a + 2)), right]
 
 
-def _scalar_mod_interval_negative(c, y0, y1) -> List[Span]:
+def _scalar_mod_interval_negative(c: Any, y0: Any, y1: Any) -> List[Span]:
     """
     `c mod [y0, y1]` for c < 0 (the left edge). on the sector floor(c / y) = -m, `c + m * y` rises
     with y, from 0 at y = -c/m to `-c / (m - 1)` (unbounded for m = 1). with m_lo = -floor(c / y1)
@@ -209,7 +210,7 @@ def _scalar_mod_interval_negative(c, y0, y1) -> List[Span]:
     return [(0, top), (0, -c / m_lo)]
 
 
-def _fmod(x, y):
+def _fmod(x: Any, y: Any) -> Any:
     """x mod y for finite x and y > 0, exact; y may be inf"""
     if y == INF:
         return x if x >= 0 else INF
@@ -218,7 +219,7 @@ def _fmod(x, y):
 
 # ATTAINMENT: exact, y > 0
 
-def _attained(v, x: Piece, y: Piece) -> bool:
+def _attained(v: Any, x: Piece, y: Piece) -> bool:
     """
     does some point of the box give v? with y > 0 that needs 0 <= v < y and `x = v + k * y` for an
     integer k: k = 0 is v in x, k >= 1 puts a multiple of y in `x - v`, k <= -1 one in `v - x`
@@ -265,12 +266,12 @@ def _holds_multiple(c: Piece, j: Piece) -> bool:
 
 # PIECES
 
-def _exact(p) -> Piece:
+def _exact(p: Any) -> Piece:
     lo, lo_closed, hi, hi_closed = p
     return _exact_value(lo), lo_closed, _exact_value(hi), hi_closed
 
 
-def _exact_value(v):
+def _exact_value(v: Any) -> Any:
     return v if is_infinite(v) else Fraction(v)
 
 
@@ -279,7 +280,7 @@ def _negated(p: Piece) -> Piece:
     return -hi, hi_closed, -lo, lo_closed
 
 
-def _contains(p: Piece, v) -> bool:
+def _contains(p: Piece, v: Any) -> bool:
     lo, lo_closed, hi, hi_closed = p
     return lo < v < hi or (v == lo and lo_closed) or (v == hi and hi_closed)
 
@@ -343,7 +344,7 @@ def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     return float_cuts(out, outward) if as_float else out
 
 
-def _floordiv_by_infinity(finite_dividend: Cuts, y) -> Cuts:
+def _floordiv_by_infinity(finite_dividend: Cuts, y: Any) -> Cuts:
     """the limit of floor(x / t) as t -> y = ±inf: 0 where x has y's sign or is 0, -1 where it has the other"""
     same = kernel.piece(0, INF, True, False) if y > 0 else kernel.piece(-INF, 0, False, True)
     other = kernel.piece(-INF, 0, False, False) if y > 0 else kernel.piece(0, INF, False, False)

@@ -45,9 +45,14 @@ import operator
 from fractions import Fraction
 from functools import lru_cache
 from numbers import Integral
+from typing import Any
+from typing import Callable
+from typing import Optional
+from typing import Tuple
 
 from multiinterval import kernel
 from multiinterval.applicator import OpDescriptor
+from multiinterval.applicator import Piece
 from multiinterval.applicator import Unbuilt
 from multiinterval.applicator import apply_binary
 from multiinterval.applicator import apply_unary
@@ -57,12 +62,14 @@ from multiinterval.applicator import signed_inf
 from multiinterval.applicator import warn
 from multiinterval.cuts import Cut
 from multiinterval.cuts import Side
+from multiinterval.cuts import Value
 from multiinterval.cuts import above
 from multiinterval.cuts import below
 from multiinterval.cuts import mirror
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.kernel import Cuts
+from multiinterval.kernel import Pair
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
@@ -77,7 +84,7 @@ from multiinterval import elementary
 
 # POINTWISE (None where the op has no value)
 
-def _add(x, y):
+def _add(x: Value, y: Value) -> Optional[Value]:
     if is_infinite(x):
         return None if is_infinite(y) and y != x else x
     if is_infinite(y):
@@ -85,18 +92,18 @@ def _add(x, y):
     return _finite(operator.add, x, y)
 
 
-def _sub(x, y):
+def _sub(x: Value, y: Value) -> Optional[Value]:
     return _add(x, -y)
 
 
-def _mul(x, y):
+def _mul(x: Value, y: Value) -> Optional[Value]:
     if is_infinite(x) or is_infinite(y):
         s = sign(x) * sign(y)
         return signed_inf(s) if s else None
     return _finite(operator.mul, x, y)
 
 
-def _div(x, y):
+def _div(x: Value, y: Value) -> Optional[Value]:
     if y == 0:
         return None
     if is_infinite(y):
@@ -110,7 +117,7 @@ def _div(x, y):
     return Fraction(x) / y
 
 
-def _finite(op, x, y):
+def _finite(op: Callable[[Any, Any], Any], x: Value, y: Value) -> Value:
     """
     `op(x, y)` for finite x and y. python turns the exact one of a mixed pair into a float first,
     which overflows (`10**400 + 0.5`), makes a nonzero divisor 0.0 (`1.0 / Fraction(1, 10**400)`)
@@ -126,39 +133,39 @@ def _finite(op, x, y):
         return signed_inf(sign(exact))
 
 
-def _div_pole(args, dirs):
+def _div_pole(args: Tuple[Value, ...], dirs: Tuple[int, ...]) -> Optional[Value]:
     x, y = args
     if y == 0 and x != 0 and dirs[1]:
         return signed_inf(sign(x) * dirs[1])
     return None
 
 
-def _reciprocal(x):
+def _reciprocal(x: Value) -> Optional[Value]:
     return _div(1, x)
 
 
-def _reciprocal_pole(args, dirs):
+def _reciprocal_pole(args: Tuple[Value, ...], dirs: Tuple[int, ...]) -> Optional[Value]:
     return _div_pole((1, *args), (0, *dirs))
 
 
-def _neg(x):
+def _neg(x: Value) -> Value:
     return -x
 
 
-def _pos(x):
+def _pos(x: Value) -> Value:
     return x
 
 
-def _abs(x):
+def _abs(x: Value) -> Value:
     return abs(x)
 
 
-def _holds(p, v) -> bool:
+def _holds(p: Piece, v: Value) -> bool:
     lo, lo_closed, hi, hi_closed = p
     return lo < v < hi or (v == lo and lo_closed) or (v == hi and hi_closed)
 
 
-def _reaches(p, v, upward: bool) -> bool:
+def _reaches(p: Piece, v: Value, upward: bool) -> bool:
     """does piece p hold a point >= v (upward) or <= v?"""
     lo, lo_closed, hi, hi_closed = p
     if upward:
@@ -166,13 +173,13 @@ def _reaches(p, v, upward: bool) -> bool:
     return lo < v or (lo == v and lo_closed)
 
 
-def _min_attained(v, box) -> bool:
+def _min_attained(v: Value, box: Tuple[Piece, Piece]) -> bool:
     """min(x, y) == v: one of them is v and the other is at least v"""
     a, b = box
     return (_holds(a, v) and _reaches(b, v, True)) or (_holds(b, v) and _reaches(a, v, True))
 
 
-def _max_attained(v, box) -> bool:
+def _max_attained(v: Value, box: Tuple[Piece, Piece]) -> bool:
     a, b = box
     return (_holds(a, v) and _reaches(b, v, False)) or (_holds(b, v) and _reaches(a, v, False))
 
@@ -204,15 +211,15 @@ def outward(desc: OpDescriptor) -> OpDescriptor:
     """
     fast_op = next((op for d, op in _FAST_OPS if d is desc), None)
 
-    def exact(*args):
+    def exact(*args: Value) -> Any:
         # an infinite corner is exact already (the pointwise functions treat ±inf symbolically), and
         # evaluating it on the floats keeps a float operand's result float (`2.5 / inf` is 0.0)
         if any(is_infinite(x) for x in args):
             return desc.fn(*args)
         return desc.fn(*(Fraction(x) if is_float(x) else x for x in args))
 
-    def rounding(direction):
-        def rounded(*args):
+    def rounding(direction: int) -> Callable[..., Any]:
+        def rounded(*args: Value) -> Any:
             fast = backend.fast
             if fast is not None and fast_op is not None and (
                     answer := fast.outward(fast_op, args, direction)) is not None:
@@ -254,15 +261,15 @@ class _NotADouble(Unbuilt):
     """
     __slots__ = ()
 
-    def __eq__(self, other):
+    def __eq__(self, other: object) -> bool:
         return False
 
-    def __ne__(self, other):
+    def __ne__(self, other: object) -> bool:
         return True
 
     __hash__ = object.__hash__
 
-    def __repr__(self):
+    def __repr__(self) -> str:
         return '<a power too long to build>'
 
 
@@ -288,7 +295,7 @@ _check_marker_premises(elementary.EXACT_POWER_LIMIT)
 _check_marker_premises(elementary.EXACT_RESULT_LIMIT, 'EXACT_RESULT_LIMIT')
 
 
-def _power_sign(x, n: int) -> int:
+def _power_sign(x: Value, n: int) -> int:
     """the sign of `x ** n` for x != 0: the int n's own parity, never a float's"""
     return -1 if x < 0 and n % 2 else 1
 
@@ -306,7 +313,7 @@ def _power_name(n: int) -> str:
     return f"pow{'-' if n < 0 else ''}<a {abs(n).bit_length()}-bit int>"
 
 
-def _too_long(x, n: int) -> bool:
+def _too_long(x: Value, n: int) -> bool:
     """is the power of a finite exact corner (int or Fraction) past `elementary.EXACT_RESULT_LIMIT`?"""
     return elementary.exact_power_bits(x, n) > elementary.EXACT_RESULT_LIMIT
 
@@ -324,7 +331,7 @@ def _exact_power_descriptor(n: int) -> OpDescriptor:
     k = abs(n)
     name = _power_name(n)
 
-    def fn(x):
+    def fn(x: Value) -> Any:
         if is_infinite(x):
             return math.inf if k % 2 == 0 else x
         try:
@@ -335,7 +342,7 @@ def _exact_power_descriptor(n: int) -> OpDescriptor:
     if n > 0:
         return OpDescriptor(name, fn, split_points=(0,) if n % 2 == 0 else ())
 
-    def fn_negative(x):
+    def fn_negative(x: Value) -> Any:
         if x == 0:
             return None
         if is_float(x) and not is_infinite(x):
@@ -352,7 +359,7 @@ def _exact_power_descriptor(n: int) -> OpDescriptor:
             return signed_inf(sign(x) ** k)
         return _div(1, p)
 
-    def pole(args, dirs):
+    def pole(args: Tuple[Value, ...], dirs: Tuple[int, ...]) -> Optional[Value]:
         return signed_inf(dirs[0] ** k) if args[0] == 0 and dirs[0] else None
 
     return OpDescriptor(name, fn_negative, split_points=(0,), pole=pole)
@@ -388,13 +395,13 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
     # exact_pow bounds the longer of the two), and a box has at most two corners. the cache is this
     # descriptor's, keyed on x: the value depends on n too
     @lru_cache(maxsize=4)
-    def float_exact(x: float):
+    def float_exact(x: float) -> Any:
         if x == 0:
             return base.fn(Fraction(0))
         v = elementary.exact_pow(abs(Fraction(x)), n)
         return _NOT_A_DOUBLE if v is None else _power_sign(x, n) * v
 
-    def exact(x):
+    def exact(x: Value) -> Any:
         """the exact value at a corner, the marker where it is too long to build, None at the pole"""
         if is_float(x):
             return float_exact(x)
@@ -402,7 +409,7 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
             return _NOT_A_DOUBLE
         return base.fn(x)
 
-    def rounded(x, v, direction: int) -> float:
+    def rounded(x: Value, v: Any, direction: int) -> float:
         """the double of a finite corner x with a value, v its `exact(x)`"""
         if v is not _NOT_A_DOUBLE:
             return round_rational(v, direction)
@@ -410,20 +417,20 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
         return s * elementary.rounded_pow(abs(Fraction(x)), n, direction * s, 'pown') + 0.0
 
     if not rounds_outward:
-        def nearest(x):
+        def nearest(x: Value) -> Any:
             v = exact(x)
             if v is None or not is_float(x):
                 return v  # the pole, ±inf, an exact corner's built power or the marker past the limit
             return rounded(x, v, NEAREST)
 
-        def nearest_hook(direction):
-            def rounding(x):  # a float corner to nearest; an exact one past the limit encloses (Q17 (c))
+        def nearest_hook(direction: int) -> Callable[..., Any]:
+            def rounding(x: Value) -> Any:  # a float corner to nearest; an exact one past the limit encloses (Q17 (c))
                 return rounded(x, exact(x), NEAREST if is_float(x) else direction)
             return rounding
         return base._replace(fn=nearest, rounded=(nearest_hook(DOWN), nearest_hook(UP)))
 
-    def hook(direction):
-        def rounding(x):  # a finite corner with a value: a float, or an exact one past the limit
+    def hook(direction: int) -> Callable[..., Any]:
+        def rounding(x: Value) -> Any:  # a finite corner with a value: a float, or an exact one past the limit
             return rounded(x, exact(x), direction)
         return rounding
     return base._replace(fn=exact, rounded=(hook(DOWN), hook(UP)))
@@ -447,7 +454,7 @@ def pos(a: Cuts) -> Cuts:
     return _exactly(POS, a, lambda cuts: cuts)
 
 
-def _exactly(desc: OpDescriptor, a: Cuts, fn) -> Cuts:
+def _exactly(desc: OpDescriptor, a: Cuts, fn: Callable[[Cuts], Cuts]) -> Cuts:
     if not a:
         warn(EmptySetPropagationWarning, f'{desc.name}: an operand is empty, so the result is empty')
         return kernel.EMPTY
@@ -666,7 +673,7 @@ def _fitting(a: Cuts, b: Cuts) -> Cuts:
     return kernel.union(*parts)
 
 
-def _piece_fits(p, q):
+def _piece_fits(p: Pair, q: Pair) -> Optional[Pair]:
     """
     the cut pair of the finite `x` with `x + q ⊆ p`, for pieces `p`, `q` of the finite points, or
     None when an unbounded side of `q` meets a bounded one of `p`. the pair may come out empty or

@@ -9,8 +9,11 @@ the rounding direction is a property of the type that asks for it (`MultiInterva
 import math
 import sys
 from fractions import Fraction
+from typing import Any
+from typing import Tuple
 
 from multiinterval import kernel
+from multiinterval.kernel import Cuts
 
 DOWN, NEAREST, UP = -1, 0, 1
 
@@ -18,16 +21,16 @@ MAX = sys.float_info.max
 INF = math.inf
 
 
-def is_infinite(x) -> bool:
+def is_infinite(x: Any) -> bool:
     return x == INF or x == -INF
 
 
-def is_float(x) -> bool:
+def is_float(x: Any) -> bool:
     """a finite float: the values that are rounded (±inf is exact whatever its python type)"""
     return isinstance(x, float) and not is_infinite(x)
 
 
-def round_rational(v, direction: int) -> float:
+def round_rational(v: Any, direction: int) -> float:
     """
     the double nearest to v (NEAREST, ties to even), the largest double <= v (DOWN) or the smallest
     double >= v (UP), for an exact finite v; ±inf past the float range where the direction allows it
@@ -51,14 +54,14 @@ def round_rational(v, direction: int) -> float:
     return f + 0.0  # no -0.0
 
 
-def round_value(v, direction: int):
+def round_value(v: Any, direction: int) -> Any:
     """`round_rational` for a finite value; ±inf and a float as they are"""
     if is_infinite(v) or isinstance(v, float):
         return v
     return round_rational(v, direction)
 
 
-def round_piece(p, outward: bool):
+def round_piece(p: Any, outward: bool) -> Tuple[Any, bool, Any, bool]:
     """
     a piece's finite ends made float. outward, the low end goes down and the high end up, and an end
     that moved is open (nothing attains it). to nearest, the flags stay: conservative, not a promise.
@@ -76,21 +79,21 @@ def round_piece(p, outward: bool):
     return lo_rounded, lo_closed, hi_rounded, hi_closed
 
 
-def has_finite_float(cuts) -> bool:
+def has_finite_float(cuts: Any) -> bool:
     return any(is_float(cut.value) for cut in cuts)
 
 
-def exact_cuts(cuts):
+def exact_cuts(cuts: Cuts) -> Cuts:
     """the same set with every finite float end as the Fraction it denotes"""
     return kernel.normalize(kernel.piece(_exact(lo), _exact(hi), lo_closed, hi_closed)
                             for lo, lo_closed, hi, hi_closed in kernel.pieces(cuts))
 
 
-def float_cuts(cuts, outward: bool):
+def float_cuts(cuts: Cuts, outward: bool) -> Cuts:
     """every finite end rounded to a float (see `round_piece`)"""
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed)
                             for lo, lo_closed, hi, hi_closed in (round_piece(p, outward) for p in kernel.pieces(cuts)))
 
 
-def _exact(v):
+def _exact(v: Any) -> Any:
     return Fraction(v) if is_float(v) else v

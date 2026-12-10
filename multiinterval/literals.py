@@ -57,6 +57,7 @@ import math
 import re
 import sys
 from fractions import Fraction
+from typing import Any
 from typing import NamedTuple
 from typing import Optional
 
@@ -124,8 +125,8 @@ class _End:
     """
     __slots__ = ('value', 'sign', 'base', 'mant', 'e', 'k')
 
-    def __init__(self, value, sign: int = 0, base: Optional[int] = None, mant: Optional[Fraction] = None,
-                 e: int = 0, k: int = 0):
+    def __init__(self, value: Any, sign: int = 0, base: Optional[int] = None, mant: Optional[Fraction] = None,
+                 e: int = 0, k: int = 0) -> None:
         self.value, self.sign, self.base, self.mant, self.e, self.k = value, sign, base, mant, e, k
 
     @property
@@ -136,7 +137,7 @@ class _End:
     def infinite(self) -> bool:
         return self.value is not None and _is_infinite(self.value)
 
-    def enclosure(self, lower: bool):
+    def enclosure(self, lower: bool) -> Any:
         """the end as `Literal` holds it: the value, or for a far end the float on the open side of its enclosure"""
         if not self.far:
             return self.value
@@ -153,7 +154,7 @@ _DIGIT_CHUNK = 1000
 _ORDER_BUDGET = 1 << 32
 
 
-def _exact_end(value) -> _End:
+def _exact_end(value: Any) -> _End:
     """an end that is built at once: +-inf, or the exact value of a `p/q`"""
     sign = (value > 0) - (value < 0)
     if sign == 0 or _is_infinite(value):
@@ -228,7 +229,7 @@ def _number_end(text: str) -> _End:
     return _scaled(-mant if sign == '-' else mant, exponent, base, -unit * len(fraction))
 
 
-def _ln_enclosure(end: _End, q: int, work) -> elementary.Fix:
+def _ln_enclosure(end: _End, q: int, work: Any) -> elementary.Fix:
     """ln |end| at fixed-point precision q (`elementary`'s enclosures), every bit of the mantissa accounted for"""
     n, d = end.mant.numerator, end.mant.denominator
     sn, sd = max(n.bit_length() - q - 16, 0), max(d.bit_length() - q - 16, 0)
@@ -387,7 +388,7 @@ def parse_literal(text: str) -> Literal:
     return Literal(lo, hi, decoration)
 
 
-def _bounds(m):
+def _bounds(m: Any) -> Any:
     """the two `_End`s of a matched literal, `None` for empty; ValueError for an invalid one"""
     word = (m.group('word') or '').lower()
     if word == 'nai':
@@ -415,7 +416,7 @@ def _bounds(m):
     return lo, hi
 
 
-def _uncertain(m):
+def _uncertain(m: Any) -> Any:
     """the uncertain form `m?r` with its direction and exponent"""
     whole, _, fraction = m.group('m').partition('.')
     exponent = m.group('exponent')
@@ -438,11 +439,11 @@ def _uncertain(m):
     return lo, hi
 
 
-def _is_infinite(v) -> bool:
+def _is_infinite(v: Any) -> bool:
     return v == INF or v == -INF
 
 
-def _bare(lo, hi) -> MultiInterval:
+def _bare(lo: Any, hi: Any) -> MultiInterval:
     """1788's input rule: a finite end is closed and an infinite one open, since 1788 never attains
     infinity"""
     if lo is None:
@@ -467,7 +468,7 @@ def text_to_interval(text: str) -> MultiInterval:
     return _bare(literal.lo, literal.hi)
 
 
-def nums_to_interval(lo, hi) -> MultiInterval:
+def nums_to_interval(lo: Any, hi: Any) -> MultiInterval:
     """
     1788's `b-numsToInterval`: `[lo, hi]` with an infinite end open (1788's input rule). invalid,
     raising `UndefinedOperationError`: `lo > hi`, `lo = +inf`, `hi = -inf` or a `nan`. anything not

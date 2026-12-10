@@ -85,6 +85,7 @@ import math
 from fractions import Fraction
 from numbers import Integral
 from numbers import Real
+from typing import Any
 from typing import Callable
 from typing import NamedTuple
 from typing import Optional
@@ -133,13 +134,13 @@ class Branch(NamedTuple):
     increasing: bool
 
 
-def named(name: str, image: Cuts, increasing: bool = True, base=None) -> Branch:
+def named(name: str, image: Cuts, increasing: bool = True, base: Any = None) -> Branch:
     """the branch whose inverse is `multiinterval.elementary`'s `name` (`base`: rootn's degree)"""
     return Branch(image, lambda v: elementary.exact(name, v, base),
                   lambda v, direction: elementary.rounded(name, v, direction, base), increasing)
 
 
-def _one(lo, hi, lo_closed: bool = True, hi_closed: bool = True) -> Cuts:
+def _one(lo: Any, hi: Any, lo_closed: bool = True, hi_closed: bool = True) -> Cuts:
     return kernel.normalize([kernel.piece(lo, hi, lo_closed, hi_closed)])
 
 
@@ -149,7 +150,7 @@ _IDENTITY = Branch(_NON_NEGATIVE, lambda v: v, round_rational, True)
 
 # THE ENGINE
 
-def _end(branch: Branch, v, closed: bool, want: int, outward: bool) -> Tuple[Value, bool]:
+def _end(branch: Branch, v: Any, closed: bool, want: int, outward: bool) -> Tuple[Value, bool]:
     """
     g at one end v of a piece of values, as `(g(v), closed)`: `want` is DOWN for the preimage's low
     end and UP for its high end. an exact v gives g(v) exactly where rational, else its enclosure's
@@ -209,7 +210,7 @@ def _odd(c: Cuts, branch: Branch, outward: bool) -> Cuts:
 
 # THE OPS
 
-def _operands(name: str, *operands):
+def _operands(name: str, *operands: Any) -> Tuple[Any, Any]:
     """the operands as MultiIntervals (a real number is a point), and the result's class"""
     out = []
     for a in operands:
@@ -223,7 +224,7 @@ def _operands(name: str, *operands):
     return out, cls
 
 
-def _reverse(name: str, c, x, preimage: Callable[..., Cuts], given=(), x_given: bool = False) -> MultiInterval:
+def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Tuple[Any, ...] = (), x_given: bool = False) -> MultiInterval:
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
     b), or `x` itself for the periodic ops, which list their branches from it (`x_given`)"""
     if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
@@ -245,7 +246,7 @@ def _reverse(name: str, c, x, preimage: Callable[..., Cuts], given=(), x_given: 
 
 def _around(x: Cuts) -> Cuts:
     """x's closure, each finite end moved out past the next double: a neighbourhood of every point of x"""
-    def out(v, toward):
+    def out(v: Any, toward: float) -> Any:
         if is_infinite(v):
             return v
         return math.nextafter(math.nextafter(float(v), toward), toward)
@@ -279,12 +280,12 @@ def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded
     return kernel.union(result, *points)
 
 
-def _decorated(name: str, c, x, preimage: Callable[..., Cuts], given, x_given: bool) -> DecoratedInterval:
+def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Tuple[Any, ...], x_given: bool) -> DecoratedInterval:
     """the decorated reverse op (M13's merge of M13e and M13g): the op on the operands' intervals,
     decorated trv as 1788 decorates a reverse op's result (`decorated.py::_trivial`). an operand is a
     DecoratedInterval or a real number (a point); a bare MultiInterval is refused, as the wrapper's
     ops refuse it, but for the omitted `x` (the default, the affine extended reals)"""
-    def interval(a):
+    def interval(a: Any) -> Any:
         if isinstance(a, DecoratedInterval):
             return a.interval
         if isinstance(a, MultiInterval) and a is not _REALS:
@@ -293,7 +294,7 @@ def _decorated(name: str, c, x, preimage: Callable[..., Cuts], given, x_given: b
     return _trivial(_reverse(name, interval(c), interval(x), preimage, tuple(map(interval, given)), x_given))
 
 
-def sqr_rev(c, x=_REALS) -> MultiInterval:
+def sqr_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : t ** 2 in c}` (ieee 1788's sqrRev; with `x`, sqrRevBin)
 
@@ -309,7 +310,7 @@ def sqr_rev(c, x=_REALS) -> MultiInterval:
 _SQRT = named('sqrt', _NON_NEGATIVE)
 
 
-def abs_rev(c, x=_REALS) -> MultiInterval:
+def abs_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : abs(t) in c}` (ieee 1788's absRev; with `x`, absRevBin)
 
@@ -320,7 +321,7 @@ def abs_rev(c, x=_REALS) -> MultiInterval:
     return _reverse('abs_rev', c, x, lambda cuts, outward: _even(cuts, _IDENTITY, outward))
 
 
-def pown_rev(c, n: int, x=_REALS) -> MultiInterval:
+def pown_rev(c: Any, n: int, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : t ** n in c}` for an int n (ieee 1788's pownRev; with `x`, pownRevBin). `t ** 0` is 1
     everywhere, ±inf included; for n < 0, 0 has no value (`1/[0]` is empty) and `(±inf) ** n` is 0
@@ -346,7 +347,7 @@ def pown_rev(c, n: int, x=_REALS) -> MultiInterval:
     return _reverse('pown_rev', c, x, lambda cuts, outward: parity(cuts, branch, outward))
 
 
-def cosh_rev(c, x=_REALS) -> MultiInterval:
+def cosh_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : cosh(t) in c}` (ieee 1788's coshRev; with `x`, coshRevBin)
 
@@ -362,7 +363,7 @@ _ACOSH = named('acosh', _one(1, INF))
 
 # MULTIPLICATION (M13e: ieee 1788's mulRev, mulRevTen and mulRevToPair)
 
-def mul_rev(b, c, x=_REALS) -> MultiInterval:
+def mul_rev(b: Any, c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : t * y in c for some y in b}`, `*` being the library's (ieee 1788's mulRev; with `x`,
     mulRevTen; mulRevToPair's two intervals are the pieces of this one set)
@@ -574,7 +575,7 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     return k + (low + 2) * step  # every branch up to low + 1 misses
 
 
-def sin_rev(c, x=_REALS) -> MultiInterval:
+def sin_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : sin(t) in c}` (ieee 1788's sinRev; with `x`, sinRevBin), sin having no value at ±inf
 
@@ -597,7 +598,7 @@ def sin_rev(c, x=_REALS) -> MultiInterval:
     return _reverse('sin_rev', c, x, _periodic(_SIN), given=(x,), x_given=True)
 
 
-def cos_rev(c, x=_REALS) -> MultiInterval:
+def cos_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : cos(t) in c}` (ieee 1788's cosRev; with `x`, cosRevBin): as `sin_rev`, the ends
     `2k pi ± acos v`
@@ -609,7 +610,7 @@ def cos_rev(c, x=_REALS) -> MultiInterval:
     return _reverse('cos_rev', c, x, _periodic(_COS), given=(x,), x_given=True)
 
 
-def tan_rev(c, x=_REALS) -> MultiInterval:
+def tan_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : tan(t) in c}` (ieee 1788's tanRev; with `x`, tanRevBin): as `sin_rev`, the ends
     `k pi + atan v`. the poles `pi/2 + k pi` have no value, so they are in no preimage (as 0 is in none
@@ -650,7 +651,7 @@ _BELOW_ONE_FROM_0 = _one(0, 1, True, False)  # [0, 1): the x with `x ** inf` = 0
 _ABOVE_ONE_TO_INF = _one(1, INF, False, True)  # (1, inf]: the x with `x ** inf` = inf and `x ** -inf` = 0
 
 
-def pow_rev1(b, c, x=_REALS) -> MultiInterval:
+def pow_rev1(b: Any, c: Any, x: Any = _REALS) -> MultiInterval:
     """
     `{t in x : t ** y in c for some y in b}`, `**` being the library's pow (`functions.pow_`, D11:
     ieee 1788's pow, with ±inf as points where it has a limit); ieee 1788's powRev1
@@ -712,11 +713,11 @@ def _pow1_preimage(b: Cuts, c: Cuts, outward: bool) -> Cuts:
     return kernel.union(*parts)
 
 
-def _reciprocal(w, sign: int):
+def _reciprocal(w: Any, sign: int) -> Any:
     """`{1/y : y in w}` for a piece w of one sign, exactly: its ends swapped, 1/0 the signed infinity"""
     lo, lo_closed, hi, hi_closed = w
 
-    def inverse(y):
+    def inverse(y: Any) -> Any:
         return sign * INF if y == 0 else 0 if is_infinite(y) else 1 / Fraction(y)
     return inverse(hi), hi_closed, inverse(lo), lo_closed
 
@@ -725,7 +726,7 @@ def _meets(cuts: Cuts, part: Cuts) -> bool:
     return bool(kernel.intersection(cuts, part))
 
 
-def pow_rev2(a, c, y=_REALS) -> MultiInterval:
+def pow_rev2(a: Any, c: Any, y: Any = _REALS) -> MultiInterval:
     """
     `{s in y : t ** s in c for some t in a}`, `**` being the library's pow (`functions.pow_`, D11);
     ieee 1788's powRev2
@@ -785,7 +786,7 @@ def _pow2_preimage(a: Cuts, c: Cuts, outward: bool) -> Cuts:
     return kernel.union(*parts)
 
 
-def _log_box(v, t, sv: int, st: int, as_float: bool, outward: bool):
+def _log_box(v: Any, t: Any, sv: int, st: int, as_float: bool, outward: bool) -> Any:
     """
     `{log_r u : u in v, r in t}` as a piece, for pieces v and t on sides `sv` and `st` of 1: `log_r u =
     ln u / ln r` rises with u iff `st > 0` and with r iff `sv < 0`, so the least value is at v's low end
@@ -803,7 +804,7 @@ def _log_box(v, t, sv: int, st: int, as_float: bool, outward: bool):
     return lo, lo_closed, hi, hi_closed
 
 
-def _log_corner(u, r, sv: int, st: int, want: int, attained: bool, as_float: bool, outward: bool):
+def _log_corner(u: Any, r: Any, sv: int, st: int, want: int, attained: bool, as_float: bool, outward: bool) -> Any:
     """
     `(log_r u, closed)` at a corner, the limit where the corner is an open end at 0, 1 or inf (an extreme
     corner never pairs 1 with 1, nor 0 or inf with 0 or inf), rounded as `functions._power_corner` rounds

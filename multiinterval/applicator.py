@@ -32,11 +32,14 @@ import warnings
 from contextlib import contextmanager
 from contextvars import ContextVar
 from itertools import product
+from typing import Any
 from typing import Callable
+from typing import Iterator
 from typing import List
 from typing import NamedTuple
 from typing import Optional
 from typing import Tuple
+from typing import Type
 
 from multiinterval import fmt
 from multiinterval import kernel
@@ -85,11 +88,11 @@ class Unbuilt:
 
 # SCALAR HELPERS (shared with ops.py)
 
-def is_infinite(x) -> bool:
+def is_infinite(x: Any) -> bool:
     return x == math.inf or x == -math.inf
 
 
-def sign(x) -> int:
+def sign(x: Any) -> int:
     return (x > 0) - (x < 0)
 
 
@@ -141,7 +144,7 @@ def _apply(desc: OpDescriptor, operands: Tuple[Cuts, ...]) -> Cuts:
 
 # SPLITTING
 
-def split_pieces(pieces, points) -> List[Piece]:
+def split_pieces(pieces: Any, points: Any) -> List[Piece]:
     """
     split each piece at every point strictly inside it; the point goes into both halves
 
@@ -214,7 +217,7 @@ def evaluate_box(desc: OpDescriptor, box: Box) -> Optional[Piece]:
     return lo, lo_closed, hi, hi_closed
 
 
-def _attained(desc: OpDescriptor, box: Box, ends, v) -> bool:
+def _attained(desc: OpDescriptor, box: Box, ends: Any, v: Any) -> bool:
     if desc.attained is not None:
         return desc.attained(v, box)
     for corner in product(*ends):
@@ -237,7 +240,7 @@ def _attained(desc: OpDescriptor, box: Box, ends, v) -> bool:
     return False
 
 
-def _ends(p: Piece):
+def _ends(p: Piece) -> Tuple[Tuple[Value, bool, int], ...]:
     """the distinct ends of a piece as `(value, closed, direction into the piece)`"""
     lo, lo_closed, hi, hi_closed = p
     if lo == hi:
@@ -245,7 +248,7 @@ def _ends(p: Piece):
     return (lo, lo_closed, 1), (hi, hi_closed, -1)
 
 
-def _stand_ins(p: Piece):
+def _stand_ins(p: Piece) -> Tuple[int, ...]:
     """
     two finite points with the sign of the open piece (it lies on one side of zero once split,
     or crosses it for add/sub). along an edge from a special value only that sign matters
@@ -254,22 +257,22 @@ def _stand_ins(p: Piece):
     return (1, 2) if lo >= 0 else (-1, -2) if hi <= 0 else (-1, 1)
 
 
-def _value(desc: OpDescriptor, args, dirs):
+def _value(desc: OpDescriptor, args: Any, dirs: Any) -> Any:
     value = desc.fn(*args)
     if value is None and desc.pole is not None:
         value = desc.pole(args, dirs)
     return value
 
 
-def _put(t: tuple, i: int, x) -> tuple:
+def _put(t: tuple, i: int, x: Any) -> tuple:
     return t[:i] + (x,) + t[i + 1:]
 
 
-def _is_float(v) -> bool:
+def _is_float(v: Any) -> bool:
     return isinstance(v, float) and not is_infinite(v)
 
 
-def _rounds(args) -> bool:
+def _rounds(args: Any) -> bool:
     return all(not is_infinite(x) for x in args) and any(isinstance(x, float) for x in args)
 
 
@@ -284,7 +287,7 @@ _SILENCED: ContextVar = ContextVar('multiinterval_silenced_warnings', default=()
 
 
 @contextmanager
-def silenced(*categories):
+def silenced(*categories: Type[Warning]) -> Iterator[None]:
     """the library's warnings of these categories (and their subclasses) are not issued, in this thread or task
     only, inside the block; blocks nest"""
     token = _SILENCED.set(_SILENCED.get() + tuple(categories))
@@ -294,7 +297,7 @@ def silenced(*categories):
         _SILENCED.reset(token)
 
 
-def warn(category, message: str) -> None:
+def warn(category: Type[Warning], message: str) -> None:
     """warnings.warn, attributed to the first caller outside this package; not issued inside `silenced`"""
     silenced_here = _SILENCED.get()
     if silenced_here and issubclass(category, silenced_here):

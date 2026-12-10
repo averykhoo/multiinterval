@@ -26,6 +26,9 @@ import math
 import struct
 from fractions import Fraction
 from functools import lru_cache
+from typing import Any
+from typing import Callable
+from typing import Iterator
 from typing import Optional
 from typing import Tuple
 
@@ -104,7 +107,7 @@ class _Work:
     """
     __slots__ = ('spent', 'now', 'last', 'q', 'terms', 'ln2')
 
-    def __init__(self):
+    def __init__(self) -> None:
         self.spent = self.now = self.q = self.terms = 0
         self.last = None
         self.ln2 = False
@@ -128,7 +131,7 @@ class _Work:
 
 
 # the active meter: a context variable, so two threads or two asyncio tasks never charge each other's (D-108)
-_METER = contextvars.ContextVar('multiinterval.elementary._METER', default=None)
+_METER: contextvars.ContextVar[Optional[_Work]] = contextvars.ContextVar('multiinterval.elementary._METER', default=None)
 
 
 def _charge(units: int) -> None:
@@ -144,7 +147,7 @@ def _units(q: int) -> int:
 
 
 @contextlib.contextmanager
-def _metered(work):
+def _metered(work: Optional[_Work]) -> Iterator[Optional[_Work]]:
     """`work` (a `_Work`, or None for none) as the active meter inside the block, the one outside restored after"""
     token = _METER.set(work)
     try:
@@ -155,7 +158,7 @@ def _metered(work):
 
 # FIXED-POINT INTERVAL ARITHMETIC
 
-def _fix(x, p: int) -> Fix:
+def _fix(x: Any, p: int) -> Fix:
     """the enclosure of an exact rational"""
     x = Fraction(x)
     n, d = x.numerator << p, x.denominator
@@ -242,12 +245,12 @@ def _guard(p: int) -> int:
     return p.bit_length() + 8
 
 
-def _cached(charge):
+def _cached(charge: Callable[[int], int]) -> Callable[..., Any]:
     """
     a constant computed at the next multiple of 64 bits and cached there. an active meter is charged `charge(top)` on
     every call, and the computation runs with none, so a cache miss charges what a hit does (D-115)
     """
-    def wrap(compute):
+    def wrap(compute: Callable[[int], Fix]) -> Any:
         at = lru_cache(maxsize=16)(compute)
 
         def constant(p: int) -> Fix:
@@ -345,7 +348,7 @@ def _ln10(p: int) -> Fix:
 
 # CORE SERIES (each returns an enclosure at precision p)
 
-def _exp_fix(x: Fix, p: int, work=None) -> Tuple[Fraction, Fraction]:
+def _exp_fix(x: Fix, p: int, work: Optional[_Work] = None) -> Tuple[Fraction, Fraction]:
     """
     exp over an enclosure x (|x| < 2**12), as Fractions: x = k ln 2 + r, then exp(r / 2**s) by taylor
     and s squarings. the squarings double the relative error s times, which the guard bits pay for. it charges the
@@ -381,7 +384,7 @@ def _exp_fix(x: Fix, p: int, work=None) -> Tuple[Fraction, Fraction]:
     return lo * scale, hi * scale
 
 
-def _log_rational(x: Fraction, p: int, work=None) -> Fix:
+def _log_rational(x: Fraction, p: int, work: Optional[_Work] = None) -> Fix:
     """
     ln x for an exact x > 0: x = 2**e y with y in [2/3, 4/3], ln y = 2 atanh((y - 1) / (y + 1)). it charges the active
     meter its terms; a `work` (literals' explicit meter) counts them; ln 2 is left out where e is 0
@@ -528,7 +531,7 @@ def _series_sin_cos(first: Fix, r2: Fix, q: int, odd: int) -> Fix:
 
 # ENCLOSURES OF THE FUNCTIONS (x exact and finite, inside the domain, not an exact case)
 
-def _enclose(name: str, x: Fraction, p: int, base=None) -> Tuple[Fraction, Fraction]:
+def _enclose(name: str, x: Fraction, p: int, base: Any = None) -> Tuple[Fraction, Fraction]:
     if name == 'sqrt':
         return _sqrt_fractions(x, p)
     if name == 'exp':
@@ -704,7 +707,7 @@ _DOMAIN = {'sqrt': (0, INF), 'log': (0, INF), 'log2': (0, INF), 'log10': (0, INF
 _FINITE_ONLY = ('sin', 'cos', 'tan', 'cot', 'sec', 'csc')
 
 
-def _check_domain(name: str, x, base) -> None:
+def _check_domain(name: str, x: Any, base: Any) -> None:
     """a ValueError where x is outside f's domain: past it the series and ziv's loop never settle"""
     if name == 'rootn':
         outside = base % 2 == 0 and x < 0
@@ -719,7 +722,7 @@ def _check_domain(name: str, x, base) -> None:
         raise ValueError(f'{name} has no value at {x}, outside its domain')
 
 
-def exact(name: str, x, base=None, limit: int = EXACT_RESULT_LIMIT):
+def exact(name: str, x: Any, base: Any = None, limit: int = EXACT_RESULT_LIMIT) -> Any:
     """
     `f(x)` where it is rational or ±inf, None where it is irrational (then `rounded` is needed). x is
     an exact value (int, Fraction, ±inf) inside f's domain, the domain's ends included. `exp2` and
@@ -844,7 +847,7 @@ def _exact_root(x: Fraction, k: int) -> Optional[Fraction]:
     return Fraction(rn, rd) if rn ** k == n and rd ** k == d else None
 
 
-def _exact_rootn(x, n: int):
+def _exact_rootn(x: Any, n: int) -> Any:
     """rootn(x, n) where rational: at ±inf its limit, at 0 for n < 0 the limit from above (+inf)"""
     if is_infinite(x):
         return 0 if n < 0 else x
@@ -855,7 +858,7 @@ def _exact_rootn(x, n: int):
     return None if r is None else r if n > 0 else 1 / r
 
 
-def _exact_log(x: Fraction, b: Fraction):
+def _exact_log(x: Fraction, b: Fraction) -> Any:
     """
     `log_b x` where it is rational (an int or a Fraction), None where it is not (b > 0, b != 1, x > 0).
     with x, b > 1 (an operand below 1 is inverted and the sign flipped), `log_b x` = e > 0 is rational
@@ -930,7 +933,7 @@ def _divide_out(a: int, b: int) -> Tuple[int, int]:
     return a, t
 
 
-def _log_at_infinity(x, base):
+def _log_at_infinity(x: Any, base: Any) -> Any:
     if base is not None and base < 1:
         return -x
     return x
@@ -963,7 +966,7 @@ _AT_INFINITY = {
 
 # ROUNDING
 
-def rounded(name: str, x, direction: int, base=None, op: Optional[str] = None) -> float:
+def rounded(name: str, x: Any, direction: int, base: Any = None, op: Optional[str] = None) -> float:
     """
     f(x) rounded to a double (DOWN, NEAREST or UP) for an exact x inside the domain. `op` is the operation the caller
     used, for the give-up warning (the name by default)
@@ -995,7 +998,7 @@ def rounded(name: str, x, direction: int, base=None, op: Optional[str] = None) -
         if name in _PERIODIC:
             enclose = _periodic_enclose(name, x, direction)
         else:
-            def enclose(p):
+            def enclose(p: int) -> Tuple[Fraction, Fraction]:
                 return _enclose(name, x, p, base)
         try:
             answer = _ziv(enclose, direction)
@@ -1017,14 +1020,14 @@ _GMPY2_NAMES = frozenset((
 _GMPY2_REMEDY = '; for the tight answer on smaller dyadic {}: MULTIINTERVAL_BACKEND=gmpy2'
 
 
-def _gmpy2_answers(name: str, base) -> bool:
+def _gmpy2_answers(name: str, base: Any) -> bool:
     """whether gmpy2 rounds f at a short dyadic argument tight, where the pure path gave up: the remedy to name"""
     if name == 'rootn':
         return 0 < base < 1 << 31
     return name in _GMPY2_NAMES and not (name == 'log' and base is not None)
 
 
-def _ziv(enclose, direction: int, cap=None, start=_START_PRECISION) -> Optional[float]:
+def _ziv(enclose: Callable[[int], Any], direction: int, cap: Optional[int] = None, start: int = _START_PRECISION) -> Optional[float]:
     """
     the double the enclosures round to; with a `cap`, None once p passes it (the caller has another way). under an
     active meter (`_metered`), whose `_Work` `enclose`'s kernels charge, it is metered: its `last` is left holding the
@@ -1088,7 +1091,7 @@ def _give_up(last: Tuple[Fraction, Fraction], direction: int, op: str, subject: 
     return outward
 
 
-def _beyond(name: str, x: Fraction, base):
+def _beyond(name: str, x: Fraction, base: Any) -> Optional[str]:
     """
     where the value is known to round like a value just past a double, without computing it: past the
     float range (`'overflow'` / `'-overflow'`), just above 0 or just below ±1. None elsewhere. an exact x != 0
@@ -1113,7 +1116,7 @@ def _within(x: Fraction, e: int) -> bool:
 _TINY_VALUE = ('sin', 'tan', 'sinh', 'tanh', 'asin', 'atan', 'asinh', 'atanh', 'expm1', 'log1p')
 
 
-def _beyond_near(name: str, x: Fraction, base):
+def _beyond_near(name: str, x: Fraction, base: Any) -> Optional[str]:
     """the tiny rows of `_beyond`: x tiny, or (the logs, acos, acosh) the argument tiny's distance from 1"""
     if x == 0:  # `exact` has the answer (and a caller that lost it must reach the guard, not a row)
         return None
@@ -1172,7 +1175,7 @@ def _base_overflows(x: Fraction, base: Fraction) -> bool:
     return ln_x > ln_b * 2 ** 1024
 
 
-def _beyond_far(name: str, x: Fraction, base):
+def _beyond_far(name: str, x: Fraction, base: Any) -> Optional[str]:
     if name == 'exp':
         return 'overflow' if x >= 710 else 'above 0' if x <= -746 else None
     if name == 'exp2':
@@ -1242,16 +1245,16 @@ _ROWS = {'zero': ('above 0', 'below 0'), 'pole': ('overflow', '-overflow'), 'cos
 class _Resolved(Exception):
     """raised out of ziv by `_periodic_enclose`: the residual settled the value, `where` (a `_round_outside` row)"""
 
-    def __init__(self, where: str):
+    def __init__(self, where: str) -> None:
         super().__init__(where)
         self.where = where
 
 
-def _periodic_enclose(name: str, x: Fraction, direction: int):
+def _periodic_enclose(name: str, x: Fraction, direction: int) -> Callable[[int], Any]:
     """`_enclose` for one of `_PERIODIC`, which looks at the residual once, as p reaches `_RESIDUAL_AT`"""
     looked = []
 
-    def enclose(p):
+    def enclose(p: int) -> Tuple[Fraction, Fraction]:
         if p >= _RESIDUAL_AT and not looked:
             looked.append(p)
             _residual(name, x, direction)
@@ -1332,7 +1335,7 @@ def _residual(name: str, x: Fraction, direction: int) -> None:
 EXP_BASES = {'exp2': 2, 'exp10': 10}
 
 
-def exact_power_bits(x, n: int) -> int:
+def exact_power_bits(x: Any, n: int) -> int:
     """
     the length the exact powers are measured by, for a rational x and an int n: `|n|` times the longer
     of x's numerator and denominator in bits, a bound on the bits of `x ** n` in lowest terms (within a
@@ -1349,7 +1352,7 @@ def exact_power_bits(x, n: int) -> int:
     return abs(n) * max(x.numerator.bit_length(), x.denominator.bit_length())
 
 
-def exact_pow(x, y, limit: int = EXACT_POWER_LIMIT, too_long=None):
+def exact_pow(x: Any, y: Any, limit: int = EXACT_POWER_LIMIT, too_long: Optional[Callable[..., Any]] = None) -> Any:
     """
     `x ** y` where it is rational, None where it is not (then `rounded_pow` is needed), for exact
     finite x > 0, or x = 0 with y > 0. with y = a/b in lowest terms it is rational iff x is a b-th
@@ -1376,7 +1379,7 @@ def exact_pow(x, y, limit: int = EXACT_POWER_LIMIT, too_long=None):
     return root ** a
 
 
-def _settle_at_a_double(x: Fraction, y: Fraction, direction: int, enclosure) -> Optional[float]:
+def _settle_at_a_double(x: Fraction, y: Fraction, direction: int, enclosure: Any) -> Optional[float]:
     """
     the rounding of `x ** y` (x > 0) when the enclosure straddles a double d, and d is the power of a rational: with
     y = a/c in lowest terms, x ** y = d iff x = d ** (c/a), a rational r when d ** c is a perfect |a|-th power
@@ -1404,7 +1407,7 @@ def _settle_at_a_double(x: Fraction, y: Fraction, direction: int, enclosure) -> 
     return None
 
 
-def rounded_pow(x, y, direction: int, name: str = 'pow') -> float:
+def rounded_pow(x: Any, y: Any, direction: int, name: str = 'pow') -> float:
     """
     `x ** y` rounded to a double, for the operands of `exact_pow`: exp(y ln x) enclosed, or known to
     round like a value past the float range. `name` is the operation the caller used, for the give-up warning
@@ -1428,7 +1431,7 @@ def rounded_pow(x, y, direction: int, name: str = 'pow') -> float:
         return answer
     extra = max(0, abs(y.numerator).bit_length() - y.denominator.bit_length()) + 16
 
-    def enclose(p):
+    def enclose(p: int) -> Tuple[Fraction, Fraction]:
         q = p + extra
         return _exp_fix(_mul(_log_rational(x, q), _fix(y, q), q), q)
     with _metered(None):  # unmetered to the cap, as IV-45 has it: the meter starts past it
@@ -1484,7 +1487,7 @@ def _ln_bracket(x: Fraction) -> Tuple[Fraction, Fraction]:
 
 # ANGLES, FOR ATAN2
 
-def rounded_angle(q, m: int, direction: int) -> float:
+def rounded_angle(q: Any, m: int, direction: int) -> float:
     """
     `atan(q) + m * pi/2` rounded to a double, for an exact q and an int m: every value of atan2 is one
     (`atan2(y, x)` = atan(y/x) + {0, pi, -pi} by quadrant, and ±pi/2 on the axis). it is rational only
@@ -1502,7 +1505,7 @@ def rounded_angle(q, m: int, direction: int) -> float:
     if fast is not None and (answer := fast.rounded_angle(q, m, direction)) is not None:
         return answer
 
-    def enclose(p):
+    def enclose(p: int) -> Tuple[Fraction, Fraction]:
         lo, hi = _fractions(_add(_atan_rational(q, p), _scale(_shift(_pi(p), -1), m)), p)
         return lo, hi
     with _metered(_Work()) as work:
@@ -1517,7 +1520,7 @@ def rounded_angle(q, m: int, direction: int) -> float:
 
 # PI, FOR THE PERIODIC FUNCTIONS
 
-def floor_over_pi(x, offset: Fraction) -> Tuple[int, bool]:
+def floor_over_pi(x: Any, offset: Fraction) -> Tuple[int, bool]:
     """
     `(floor(x / pi - offset), exact)` for an exact finite x, where `exact` says `x / pi - offset` is
     that integer itself. it is irrational unless x == 0, so the loop ends
@@ -1542,7 +1545,7 @@ def floor_over_pi(x, offset: Fraction) -> Tuple[int, bool]:
         p *= 2
 
 
-def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int, op: Optional[str] = None) -> float:
+def rounded_inverse_trig(name: str, v: Any, sign: int, k: int, direction: int, op: Optional[str] = None) -> float:
     """
     `k pi + sign * f(v)` rounded to a double (DOWN, NEAREST or UP), f one of asin, acos, atan at an exact
     v in its domain (atan also at ±inf, where it is ±pi/2), sign ±1 and k an int: the ends of the
@@ -1576,7 +1579,7 @@ def rounded_inverse_trig(name: str, v, sign: int, k: int, direction: int, op: Op
         return answer
     extra = abs(k).bit_length() + 4
 
-    def enclose(p):
+    def enclose(p: int) -> Tuple[Fraction, Fraction]:
         q = p + extra
         if value is not None:
             lo = hi = Fraction(sign * value)
@@ -1618,7 +1621,7 @@ def _inverse_enclosure_at(name: str, v: Fraction, p: int) -> Tuple[Fraction, Fra
     return lo, hi, work.now
 
 
-def compare(name: str, x, y, op: Optional[str] = None) -> int:
+def compare(name: str, x: Any, y: Any, op: Optional[str] = None) -> int:
     """
     the sign of f(x) - f(y) for exact x, y where the two values are known to differ. with an `op` (the caller's
     operation) it is metered as a value rounded is (D-116): 0 once the next iteration would take the work past
@@ -1652,7 +1655,7 @@ def compare(name: str, x, y, op: Optional[str] = None) -> int:
     raise ArithmeticError('the two values never separated: they are equal')
 
 
-def _point_enclosure(name: str, x, p: int) -> Tuple[Fraction, Fraction]:
+def _point_enclosure(name: str, x: Any, p: int) -> Tuple[Fraction, Fraction]:
     value = exact(name, x)
     if value is not None:
         return Fraction(value), Fraction(value)
