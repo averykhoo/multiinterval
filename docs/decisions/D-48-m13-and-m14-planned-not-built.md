@@ -37,3 +37,7 @@ in short:
 * **D16** decorations, NaI and 1788's constructors in a separate decorated wrapper type, brought
   forward from "later"; the core stays undecorated. open: 1788's signals as warnings or exceptions
 * **D17** M13 does not block 2.0.0, and the release is in no hurry
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "owner requests: vendor the whole itf1788 suite ... and fuzzing, as M14. the owner accepted every" recommendation, so the scope is the owner's. The plan itself is the session's. Import left the actor unrecorded; read it as owner for the requests and acceptances. Not accepted.
