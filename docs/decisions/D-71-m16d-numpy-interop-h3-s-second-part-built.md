@@ -35,3 +35,7 @@ v2-implementation-plan.md):
   flipped); a number exponent is now an int (integral) or a point set of u's kind first, which
   also changes the nearest class (an exact derivative for an integral float exponent; pow, not
   pown, for an r like 1e-20 whose float `r - 1` is -1.0)
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner asked (2026-09-27) for the rest of H3", and the build's choices are "each the session's default, open for the owner". The owner's part is the request only; actor not ruled here, left for the owner. Not accepted.
