@@ -31,3 +31,7 @@ the session re-ran its claims). to be built in M8; the design goes into "current
 * with them: an end that is no whole number of microseconds raises when read out as a datetime (a raw
   Fraction accessor beside it; never rounded silently); comparisons return `TruthSet`; `==` with a
   foreign type is `NotImplemented`; the wrappers are immutable and hashable; `NaT` and nan are refused
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner accepted the recommendations of references/m8-choices-2026-10-04/", so the choices are the owner's. Import left the actor unrecorded; read it as owner. Not accepted.
