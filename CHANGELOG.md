@@ -42,7 +42,7 @@ may return the tight double where 2.0.0 gave up.
 * **`multiinterval.ieee1788`**: 1788's own binary64 intervals and answers, a thin layer over the library (not a runtime
   mode of `MultiInterval`).
 * **backends and numpy**: `pip install multiinterval[fast]` adds an optional gmpy2 backend (`MULTIINTERVAL_BACKEND`,
-  `backend.name()`), which computes the same doubles faster; numpy scalars, ufuncs and arrays work with sets, though
+  `backend.name()`), which computes the same doubles faster (except a value the pure path gives up on with a `PrecisionLimitWarning`, which gmpy2 may give as the tight double, without the warning); numpy scalars, ufuncs and arrays work with sets, though
   numpy is never imported by the library.
 * **warnings**: every lossy or surprising step warns with a subclass of `IntervalWarning` (`DomainClippedWarning`,
   `IndeterminateResultWarning`, `HullWarning`, `EmptySetPropagationWarning`, `PowerLimitWarning` and

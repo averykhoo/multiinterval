@@ -300,7 +300,8 @@ Interval(float('-inf'), float('inf'))
   `MULTIINTERVAL_BACKEND=gmpy2` (or `auto`: gmpy2 when it imports, else the pure path, silently) picks
   it at `import multiinterval`. it computes the same doubles as the default pure-python path, only
   faster (a few times for the elementary functions at a float, less over a whole set, little for
-  arithmetic), and changes no flag, so every result is the same either way:
+  arithmetic), and changes no flag, so every result is the same either way, with one exception: a value
+  the pure path gives up on (a `PrecisionLimitWarning`, above) gmpy2 may return as the tight double, without the warning:
 
   ```python
   >>> from multiinterval import OutwardMultiInterval
