@@ -100,7 +100,7 @@ Interval(float('-inf'), float('inf'))
   irrational value, with a `PowerLimitWarning` (ignored by default; make it an error to forbid it). a power of exact
   operands, or any other value of an exact argument (`sin`, `log`, `atan2`, ...), too close to a double (or to a midpoint) to round within a work
   budget (for a power: too long to build, or irrational) (about 2**36 units, 17 s on one laptop; a count of work, never a
-  time, so every machine gives up at the same place; `(2 + Fraction(1, 2 ** 2000000)) ** 600`) is given up on with a
+  time, so every machine gives up at the same place; `sin` at an exact argument whose value is within about 2**-64000 of a double) is given up on with a
   `PrecisionLimitWarning`, which is not ignored by default: a directed bound is the neighbouring double, at most one ulp wider than the tight one and still a valid bound; to
   nearest it is the even one of the two doubles around the value, within one ulp, and may not be the nearest (the
   gmpy2 backend, which rounds short exact dyadic arguments (up to 2**20 bits; atan, acot and atan2: any rational of that size) of the functions it answers in MPFR, may give

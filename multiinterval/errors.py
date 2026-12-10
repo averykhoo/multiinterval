@@ -54,8 +54,8 @@ class PrecisionLimitWarning(IntervalWarning):
     a value was given up on: rounding it needed more work than the budget allows, so the result is a neighbouring
     double, not the tightest one. emitted wherever a value is rounded by the Ziv loop (`elementary._ziv`, through
     `_give_up`) on an exact argument that may sit within 2**-K of a rounding boundary for any K: pow, pown and the
-    powers of exact operands (an exact power too long to build, `(2 + Fraction(1, 2 ** 2000000)) ** 600`, or an
-    irrational one), and the named functions (`exp`, `log`, `sin`, `atan`, `sinh`, ... in every rounding direction,
+    powers of exact operands (an exact power whose root is irrational, or too close to a double to
+    settle), and the named functions (`exp`, `log`, `sin`, `atan`, `sinh`, ... in every rounding direction,
     `atan2`, the reverse trigonometric operations) of an exact argument that is close to such a boundary. one more
     emitter, `elementary.compare` (called from `functions.py`'s `lower_end` and `segment`): where two ends of a piece
     have equal or neighbouring doubles and it cannot order their values within the budget, the outer of the two doubles is given,
@@ -70,9 +70,9 @@ class PrecisionLimitWarning(IntervalWarning):
     the budget is a private deterministic integer work meter (`elementary._WORK_BUDGET`, 2**36 units), never a clock and
     never a setting, so every machine gives up at the same place; it is charged per value rounded (one end of one
     result) and a give-up only comes from an enclosure already narrow enough to round to two neighbouring doubles.
-    nominally about 17 s; measured on one laptop (pure path, cold process, 2026-12-09): the interval
-    `(2 + Fraction(1, 2 ** 2000000)) ** 600` (one end, or the whole interval) 7 s to 8 s, and the named-function hard cases of
-    `tests/test_precision_limit.py` at 64000 bits from a boundary 0.3 s (`sin`), 0.4 s (`atan`, `atan2`), 0.8 s (`log`),
+    nominally about 17 s; measured on one laptop (pure path, cold process, 2026-12-09): the named-function hard cases of
+    `tests/test_precision_limit.py` at 64000 bits from a boundary 0.3 s (`sin`; `MultiInterval(x).sin()` at that case,
+    both ends, 0.9 s, measured separately on 2026-12-10), 0.4 s (`atan`, `atan2`), 0.8 s (`log`),
     3.8 s (the compare corner) and 10 s (`sin_rev`). neither its value nor its unit is promised:
     which inputs warn, and which double they get, may change in a 2.x, which may return the tight double where 2.0.0
     gave up. what is kept is this class and the guarantee above

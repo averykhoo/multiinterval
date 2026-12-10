@@ -2,6 +2,7 @@
 
 ## unreleased
 
+- `pow` settles a power of exact operands that stalls at a double tight and silent when the double it straddles is an exact rational power (for y = a/c, d**c is a perfect |a|-th power), comparing x with that root exactly (`(2 + Fraction(1, 2 ** 2000000)) ** 600`, IV-48), instead of giving up with a `PrecisionLimitWarning`; an irrational root still gives up. `log` to a base near 1 no longer stalls (IV-50, f55717c).
 - `ieee1788` reductions: a negative value that underflows to zero (`dot([1e-300], [-1e-300])`) is `-0.0` rounded to nearest or up, as 754 keeps the sign of an underflow; an exact zero is unchanged (1788 12.12.12: `-0.0` rounded down, `+0.0` otherwise).
 
 ## 2.0.0 (2026-12-10; release candidates 2.0.0rc1, 2.0.0rc2)
