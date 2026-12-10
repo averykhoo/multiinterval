@@ -698,3 +698,93 @@ def test_mpfr_the_rows_against_directed_rounding(name, around, es):
             want = _mpfr_oracle(name, x)
             got = tuple(elementary.rounded(name, x, d) for d in DIRS)
             assert all(_same(g, w) for g, w in zip(got, want)), (name, e, s, got, want)
+
+
+# C-LOGBASE: log to a base within 2**-K of 1 (IV-50: it stalled, a `_Retry` at every precision up to K)
+
+_BASE_XS = (Fraction(3), Fraction(1, 3), 1 + _pow2(5), 1 - _pow2(5), Fraction(10 ** 30), Fraction(1, 10 ** 30))
+
+
+@pytest.mark.parametrize('k', (1030, 1100, 1500))
+def test_a_base_near_1_overflows_like_the_slow_path(monkeypatch, k):
+    """the row against `_ziv(_enclose)`: both signs of base - 1 and of ln x, in the three directions, with no ziv loop"""
+    for base in (1 + _pow2(k), 1 - _pow2(k)):
+        for x in _BASE_XS:
+            _check(monkeypatch, 'log', x, base, inside=k >= 1100)
+
+
+@pytest.mark.parametrize('k', (1020, 1023, 1024, 1025, 1026, 1027, 1030))
+def test_the_base_row_does_not_pass_the_ziv_threshold(monkeypatch, k):
+    """around the exact edge (ln 3 / 2**-k near 2**1024 at k = 1025) the row is a true statement or silent: equal to the reference"""
+    for base in (1 + _pow2(k), 1 - _pow2(k)):
+        for x in (Fraction(3), Fraction(1, 3), 1 + _pow2(6), Fraction(5, 2), Fraction(2, 5), Fraction(21, 10)):
+            _check(monkeypatch, 'log', x, base)
+
+
+def test_the_base_row_names_the_sign_by_both_sides_of_1():
+    for k in (2000, 100000):
+        up, down = 1 + _pow2(k), 1 - _pow2(k)
+        for base, x, want in ((up, 3, 'overflow'), (up, Fraction(1, 3), '-overflow'),
+                              (down, 3, '-overflow'), (down, Fraction(1, 3), 'overflow')):
+            assert elementary._beyond('log', Fraction(x), base) == want, (k, base, x)
+    assert elementary._beyond('log', Fraction(3), Fraction(2)) is None  # an ordinary base
+    assert elementary._beyond('log', Fraction(3), 1 + _pow2(5)) is None
+    assert elementary._beyond('log', Fraction(3), Fraction(1, 2)) is None
+    assert elementary._beyond('log', 1 + _pow2(2000), 1 + _pow2(2010)) is None  # x as near 1 as the base: a ratio of 2**10
+
+
+@pytest.mark.parametrize('k', (16000, 100000, 400000))
+def test_a_base_near_1_returns_within_a_bound(k):
+    """1.3 s at k = 16000 and 11.6 s at 32000 before the row; both signs of the base and of x"""
+    import time
+    start = time.perf_counter()
+    for base in (1 + _pow2(k), 1 - _pow2(k)):
+        for x in (Fraction(3), Fraction(1, 3)):
+            for d in DIRS:
+                elementary.rounded('log', x, d, base)
+    assert time.perf_counter() - start < 5
+    assert elementary.rounded('log', Fraction(3), DOWN, 1 + _pow2(k)) == MAX
+    assert elementary.rounded('log', Fraction(3), UP, 1 + _pow2(k)) == math.inf
+    assert elementary.rounded('log', Fraction(3), DOWN, 1 - _pow2(k)) == -math.inf
+    assert elementary.rounded('log', Fraction(3), UP, 1 - _pow2(k)) == -MAX
+    assert elementary.rounded('log', Fraction(1, 3), UP, 1 - _pow2(k)) == math.inf
+
+
+@pytest.mark.parametrize('k', (16000, 100000))
+def test_x_as_near_1_as_the_base_is_answered(k):
+    """an ordinary ratio (no row): the quotient is computed, in time that grows with k (0.4 s at 100000 on 2026-12-10)"""
+    import time
+    start = time.perf_counter()
+    for base in (1 + _pow2(k), 1 - _pow2(k)):
+        for x in (1 + _pow2(k - 5), 1 - _pow2(k - 1000)):
+            assert math.isfinite(elementary.rounded('log', x, NEAREST, base))
+    assert time.perf_counter() - start < 20
+
+
+def test_x_as_near_1_as_the_base_is_answered_past_the_precision_cap(monkeypatch):
+    """a scale model of k > _MAX_PRECISION: the logs carry their own distance to 1, so no `_Retry` runs ziv out of precision"""
+    monkeypatch.setattr(elementary, '_MAX_PRECISION', 1 << 12)
+    k = 6000
+    for base in (1 + _pow2(k), 1 - _pow2(k)):
+        for x in (1 + _pow2(k - 5), 1 - _pow2(k - 7)):
+            assert math.isfinite(elementary.rounded('log', x, NEAREST, base))
+
+
+def test_the_base_row_reads_the_outward_end_of_each_bracket(monkeypatch):
+    """ln x is read at the end of its bracket nearer 0, ln b at the far one: with brackets a factor 2 wide the row
+    claims only what the worst end of each keeps (a bracket is no tighter than 12% in general, so a swapped end
+    needs a point no real argument reaches: a stand-in bracket pins it)"""
+    x, base = Fraction(3), 1 + _pow2(2000)
+    big = Fraction(2) ** 1024
+    unit = Fraction(1, 8)  # a base's ln under 1, or the row is not asked
+
+    def fake(lo_x, hi_x, lo_b, hi_b):
+        monkeypatch.setattr(elementary, '_ln_bracket',
+                            lambda v: (lo_x, hi_x) if v == x else (lo_b, hi_b))
+        return elementary._base_overflows(x, base)
+
+    assert fake(2 * unit * big, 4 * unit * big, unit, unit) is True
+    assert fake(unit * big, 2 * unit * big, unit, unit) is False  # ln x's lower end is not past it
+    assert fake(2 * unit * big, 4 * unit * big, unit / 2, 2 * unit) is False  # ln b's upper end counts, not its lower
+    assert fake(2 * unit * big, 4 * unit * big, unit / 2, unit) is True
+    assert fake(unit * big / 2, 4 * unit * big, unit, unit) is False  # ln x's upper end does not count

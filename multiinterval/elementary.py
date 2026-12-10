@@ -541,7 +541,11 @@ def _enclose(name: str, x: Fraction, p: int, base=None) -> Tuple[Fraction, Fract
         return _exp_fix(_mul(_fix(x, q), _ln10(q), q), q)
     if name == 'log':
         if base is not None:
-            return _fractions(_div(_log_rational(x, p), _log_rational(Fraction(base), p), p), p)
+            # both logs to the bits their own distance to 1 costs, so the quotient's relative error is 2**-p: a log near 1
+            # is tiny, and at p bits absolute the enclosure of the quotient would raise `_Retry` until p passed that distance
+            b = Fraction(base)
+            q = p + max(_tiny_bits(x - 1), _tiny_bits(b - 1)) - 8
+            return _fractions(_div(_log_rational(x, q), _log_rational(b, q), q), q)
         return _fractions(_log_rational(x, p), p)
     if name == 'log2':
         return _fractions(_div(_log_rational(x, p), _ln2(p), p), p)
@@ -1131,6 +1135,10 @@ def _beyond_near(name: str, x: Fraction, base):
             return 'above 1' if x > 0 else 'below 1'
     elif name in ('log', 'log2', 'log10'):
         n, d = x.numerator, x.denominator
+        if base is not None and n != d and _base_overflows(x, Fraction(base)):
+            # log to a base within 2**-K of 1 is |ln x| / |ln b| past 2**1024 (the enclosure's quotient would never
+            # be tight before p passed K: a `_Retry` at each precision, with nothing for ziv's meter to give up on)
+            return 'overflow' if (x > 1) == (base > 1) else '-overflow'
         if n != d and abs(n - d) << 1080 <= d:
             # |ln x| < 2 |x - 1|: under 2**-1079, and log2, log10 divide by ln 2, ln 10 (more than 0.69)
             if base is not None:
@@ -1151,6 +1159,17 @@ def _beyond_near(name: str, x: Fraction, base):
         if x > 1 and (x.numerator - x.denominator) << 2160 <= x.denominator:
             return 'above 0'
     return None
+
+
+def _base_overflows(x: Fraction, base: Fraction) -> bool:
+    """log_base(x) > 2**1024 in magnitude, for x != 1: the two brackets of ln, an exact integer compare"""
+    if base == 1:
+        return False
+    ln_b = max(abs(end) for end in _ln_bracket(base))
+    if ln_b >= 1:  # an ordinary base: ziv answers in time
+        return False
+    ln_x = min(abs(end) for end in _ln_bracket(x))
+    return ln_x > ln_b * 2 ** 1024
 
 
 def _beyond_far(name: str, x: Fraction, base):
