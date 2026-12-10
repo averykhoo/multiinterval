@@ -31,3 +31,7 @@ choices the plan left open are the four parts' entries below; the close-out made
 * itf1788 now 9269 vectors of 102 ops; 273 statements of 9 ops skipped, all M13g's (2026-09-26,
   `tools/itf1788_census.py`). the totals in "ieee 1788" above are M13d's until the merge with
   M13g's branch re-measures them
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 note 2026-12-10 (provisional; owner has not reviewed it). The "still PROPOSED and awaiting the owner" marker for "tighter than the vector" is stale: D-18 (:13) records the owner approving it on 2026-09-27, and D-66 says the PROPOSED markers are gone.
