@@ -1,5 +1,7 @@
 # IV-8: the 2.0 surface work, built and verified but not committed (2026-12-07)
 
+FROZEN 2026-12-10 (session 2026-12-10b): IV-8 closed; below, the plan as it stood
+
 ACTIVE-PLAN 2026-12-07 (session 2026-12-06d, paused). This doc holds what the session's `.scratch/` notes held:
 what was built, what the verifiers found, and what still has to happen before the commit. It is frozen when the
 commit lands.

@@ -4,13 +4,15 @@ id: IV-8
 title: Release 2.0.0
 brief: 'Waits on x2-cosh-zero, from-cuts-reason, release-meta; owner 2026-09-26: release when everything is fully done'
 pri: NOW
-state: open
+state: closed
 deps: [IV-1, IV-2, IV-3, IV-28, IV-29, IV-30, IV-31, IV-32, IV-33, IV-34, IV-35, IV-36, IV-39, IV-45, IV-46, IV-51]
 source: session 2026-11-02a
 created: 2026-11-02
-moved: 2026-12-03c
+moved: 2026-12-10b
 updated: 2026-12-10b
 aliases: [H1]
+status: deprecated
+closed: 2026-12-10b
 ---
 
 Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, section "open items (ranked)", row 8 of 8 (id `H1`). The cells below are verbatim.
@@ -33,3 +35,5 @@ Spec: `docs/decisions.md` D5, D17, D36, H1 in "owner answers to the open questio
 - 2026-12-07c (claude-code/claude-opus-5-5): 2026-12-07c: full CORE-MATH check clean at 92ad545 (17959805 inputs, 0 mismatches, 3890 s on 6 jobs; a first run on 4 jobs was killed at the 2-hour background limit at 8600/8993 chunks, 0 mismatches). Left for 2.0.0: owner review of D-95..D-104 and RISK-2, the version/classifier/CHANGELOG bump, then docs/runbooks/release.md.
 - 2026-12-09a (claude-code/claude-opus-5-5): 2026-12-09a: 2.0.0rc2 published (IV-49): IV-45 and IV-46 are on PyPI; installed trial 35799 passed, 1 deselected; CORE-MATH full check 0 mismatches. 2.0.0 itself waits on the owner.
 - 2026-12-10a (claude-code/claude-opus-5-5): 2026-12-10a: owner, verbatim: "Get fable to check those decisions and lmk". Fable review (read-only) of D-114, D-115, D-117, D-118, D-119 at references/decision-review-2026-12-10.md: accept D-115 and D-119; accept D-114, D-117, D-118 with amendments to the record text; no correctness blocker. One missed stall site (log to a base near 1), filed as its own item; whether it blocks 2.0.0 is the owner's call. Decisions stay PROVISIONAL until the owner accepts.
+- 2026-12-10b (claude-code/claude-opus-5-5): closed: IV-8: 2.0.0 released: tag v2.0.0 at 24117c2 (owner go D-121); ci 48467015707 and fuzz 48467015743 green; publish 48473965061 green; live on PyPI; installed trial from the index 35799 passed, 1 deselected, exit 0; wheel 31 entries, sdist 38 files, Production/Stable (D-122)
+  residual risk: none
