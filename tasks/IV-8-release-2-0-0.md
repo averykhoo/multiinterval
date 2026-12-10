@@ -9,7 +9,7 @@ deps: [IV-1, IV-2, IV-3, IV-28, IV-29, IV-30, IV-31, IV-32, IV-33, IV-34, IV-35,
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-12-03c
-updated: 2026-12-09a
+updated: 2026-12-10a
 aliases: [H1]
 ---
 
@@ -32,3 +32,4 @@ Spec: `docs/decisions.md` D5, D17, D36, H1 in "owner answers to the open questio
 - 2026-12-03f (claude-code/claude-opus-5-5): Owner, 2026-12-03, verbatim: "Yes file all of them but don't start just yet, tag them to the 2.0 release but if there are new things not needed for 2.0 then just file them for later". Filed IV-29..IV-36 as deps of IV-8; IV-37 (py.typed, 2.x) and IV-38 (property/method naming, 3.0) at LATER, no dep. IV-32 needs the owner's call on the reductions' return type. The version/CHANGELOG bump and the Beta->Stable classifier (owner's taste) stay in IV-8 itself.
 - 2026-12-07c (claude-code/claude-opus-5-5): 2026-12-07c: full CORE-MATH check clean at 92ad545 (17959805 inputs, 0 mismatches, 3890 s on 6 jobs; a first run on 4 jobs was killed at the 2-hour background limit at 8600/8993 chunks, 0 mismatches). Left for 2.0.0: owner review of D-95..D-104 and RISK-2, the version/classifier/CHANGELOG bump, then docs/runbooks/release.md.
 - 2026-12-09a (claude-code/claude-opus-5-5): 2026-12-09a: 2.0.0rc2 published (IV-49): IV-45 and IV-46 are on PyPI; installed trial 35799 passed, 1 deselected; CORE-MATH full check 0 mismatches. 2.0.0 itself waits on the owner.
+- 2026-12-10a (claude-code/claude-opus-5-5): 2026-12-10a: owner, verbatim: "Get fable to check those decisions and lmk". Fable review (read-only) of D-114, D-115, D-117, D-118, D-119 at references/decision-review-2026-12-10.md: accept D-115 and D-119; accept D-114, D-117, D-118 with amendments to the record text; no correctness blocker. One missed stall site (log to a base near 1), filed as its own item; whether it blocks 2.0.0 is the owner's call. Decisions stay PROVISIONAL until the owner accepts.
