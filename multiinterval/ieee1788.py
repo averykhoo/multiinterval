@@ -710,6 +710,15 @@ def overlap(a, b) -> Overlap:
 _INFINITY_FIRST = ('sum_abs', 'sum_square')
 
 
+def _signed_zero(rounding: str, sequences, library) -> float:
+    """the sign of a reduction whose library result is 0 (the library has one zero, +0). 1788 12.12.12: an exact zero
+    is -0 rounded down and +0 otherwise; a negative value that only underflows to zero is not an exact zero, and
+    754 keeps its sign: -0 rounded to nearest or up (IV-40)"""
+    if rounding != 'down':
+        return -0.0 if library(*sequences, rounding='down') < 0 else 0.0  # a negative underflow
+    return -0.0 if library(*sequences, rounding='up') == 0 else 0.0  # an exact zero rounded down is -0
+
+
 def _reduction(name: str, library):
     def reduction(*sequences, rounding: str = 'nearest') -> float:
         sequences = [list(s) for s in sequences]
@@ -722,14 +731,15 @@ def _reduction(name: str, library):
             if name in _INFINITY_FIRST and any(isinstance(x, float) and math.isinf(x) for x in sequences[0]):
                 return math.inf  # 12.12.12: sumAbs and sumSquare of an infinity are +inf, whatever else is NaN
             return math.nan
-        if result == 0 and rounding == 'down' and library(*sequences, rounding='up') == 0:
-            return -0.0  # an exact zero rounded down is -0 (754 6.3); the library has one zero, +0
+        if result == 0:
+            return _signed_zero(rounding, sequences, library)
         return result
     reduction.__name__ = reduction.__qualname__ = name
     reduction.__doc__ = (f"ieee 1788's `{name}`: `multiinterval.{library.__name__}`, but `nan` for a nan operand, "
                          f"`inf + -inf` or `0 * inf`, as 1788 has it (the library raises ValueError); "
                          f"12.12.12's two more rules: an infinity operand of sumAbs and sumSquare gives `inf` "
-                         f"before NaN, and an exact zero rounded down is `-0.0`")
+                         f"before NaN, an exact zero rounded down is `-0.0`, "
+                         f"and a negative underflow is `-0.0` rounded to nearest or up")
     return reduction
 
 

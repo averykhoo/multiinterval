@@ -1,5 +1,9 @@
 # changelog
 
+## unreleased
+
+- `ieee1788` reductions: a negative value that underflows to zero (`dot([1e-300], [-1e-300])`) is `-0.0` rounded to nearest or up, as 754 keeps the sign of an underflow; an exact zero is unchanged (1788 12.12.12: `-0.0` rounded down, `+0.0` otherwise).
+
 ## 2.0.0 (2026-12-10; release candidates 2.0.0rc1, 2.0.0rc2)
 
 v2 is a rewrite of the v1 `Interval` / `MultipleInterval` code around one class, `MultiInterval`: a finite union of

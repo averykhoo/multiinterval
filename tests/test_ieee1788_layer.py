@@ -673,6 +673,23 @@ def test_reductions_an_exact_zero_rounded_down_is_negative_zero():
         assert math.copysign(1, ieee1788.NAMES[name](*args, rounding='down')) == 1, (name, args)
 
 
+def test_reductions_a_negative_underflow_is_negative_zero_and_an_exact_zero_follows_1788():
+    """IV-40: a negative value that underflows to zero is not an exact zero: 754 keeps its sign, -0 rounded to nearest
+    or up. IV-41: an exact zero (-0 operands and products, nonempty sumAbs and sumSquare too) is 1788 12.12.12's:
+    -0 rounded down, +0 otherwise"""
+    for rounding in ('nearest', 'up'):
+        assert math.copysign(1, ieee1788.dot([1e-300], [-1e-300], rounding=rounding)) == -1, rounding
+        assert math.copysign(1, ieee1788.dot([1e-300, 1e-300], [-1e-300, 0.0], rounding=rounding)) == -1, rounding
+        assert math.copysign(1, ieee1788.dot([1e-300], [1e-300], rounding=rounding)) == 1  # a positive underflow
+    assert ieee1788.dot([1e-300], [-1e-300], rounding='down') == -5e-324
+    exact = [('sum', [[-0.0]]), ('sum', [[-0.0, -0.0]]), ('dot', [[-0.0], [1.0]]), ('dot', [[0], [-1]]),
+             ('sumAbs', [[0.0, -0.0]]), ('sumSquare', [[0.0]])]
+    for name, args in exact:
+        for rounding, sign in (('nearest', 1), ('up', 1), ('down', -1)):
+            r = ieee1788.NAMES[name](*args, rounding=rounding)
+            assert r == 0 and math.copysign(1, r) == sign, (name, args, rounding)
+
+
 def test_sum_abs_and_sum_square_an_infinity_before_nan():
     """IV-39: 1788 12.12.12: sumAbs and sumSquare of an operand list with an infinity are +inf, nan or not;
     sum and dot keep NaN for inf + -inf, 0 * inf and a nan operand"""
