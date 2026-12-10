@@ -1,5 +1,6 @@
 # tools/coremath.py check appends one row per run: when, our commit, whether the scalar files were dirty, the
-# CORE-MATH commit, which functions, inputs, mismatches, calls over 1 s, seconds, jobs
+# CORE-MATH commit, which functions, inputs, mismatches, calls over 1 s, seconds, jobs; a row from 2026-12-10 on has an 11th column: the parts it took from
+# an earlier stopped run (then `seconds` is this run's wall time only; jobs is a count or `auto`)
 # when	ours	scalar files	core-math	functions	inputs	mismatches	slow	seconds	jobs
 2026-10-02 22:58	3044197	clean	284b3b0e1980	all	17077691	0	0	2547	4
 2026-10-08 16:16	7dd2c0d	clean	284b3b0e1980	all	17959805	0	0	2930	4

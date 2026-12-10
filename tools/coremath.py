@@ -9,7 +9,7 @@ they cannot, is `references/test-vector-sources.md` §3h.
 
     $PY tools/coremath.py fetch              # download the pinned files into the cache, check sha256
     $PY tools/coremath.py sample [--check]   # (re)write tests/coremath/*.tsv, or check they are current
-    $PY tools/coremath.py check [--jobs N] [--only exp,log]   # every input, three directions
+    $PY tools/coremath.py check [--jobs N|auto] [--only exp,log] [--fresh]   # every input, three directions
     $PY tools/coremath.py status             # what changed since the last full check
     $PY tools/coremath.py pin [<commit>]     # move the pin (master by default): rewrites the manifest
 
@@ -18,12 +18,20 @@ directory `MULTIINTERVAL_COREMATH_CACHE` names (a worktree reads the main checko
 pin and every file's sha256 are `tests/coremath/MANIFEST.tsv`; a file whose bytes differ is refused.
 pown has no file of its own: its rows are pow.wc's with an integral exponent (`DERIVED`), through pown's
 own descriptors (`ops._power_descriptor`), so `status`'s scalar closure does not cover it.
+a check is resumable: it is split into parts of 2000 inputs of one function, each stored (atomically, as it
+finishes) in `.scratch/coremath-parts/<pin>-<source id>/`, so a stopped run (a tool's time limit, a reboot) is
+run again and does only the parts not stored. the id is a hash of the scalar evaluator's files (`closure`
+and `ops.py`), the manifest and the chunk size: a part of other code or another pin is never counted, and
+`--fresh` ignores the stored ones. `--jobs auto` sizes the workers by the CPU's load, re-sampled every 30 s:
+the cores others are not using, less one (at least 1).
 the gate runs only the vendored sample (`tests/test_coremath.py`); `check` runs everything and appends
 its verdict to `references/coremath-runs.tsv`, which `status` reads.
 """
 import argparse
 import ast
 import hashlib
+import inspect
+import json
 import math
 import multiprocessing
 import os
@@ -43,6 +51,9 @@ RUNS = ROOT / 'references' / 'coremath-runs.tsv'  # prose to the ledger: a check
 CACHE = Path(os.environ.get('MULTIINTERVAL_COREMATH_CACHE') or ROOT / '.scratch' / 'coremath-cache')
 REPO = 'https://gitlab.inria.fr/core-math/core-math'
 API = 'https://gitlab.inria.fr/api/v4/projects/35719'
+# the full check's stored parts (gitignored, rebuildable): one folder per pin and scalar-evaluator source
+PARTS = ROOT / '.scratch' / 'coremath-parts'
+CHUNK = 2000  # inputs per part
 
 # our functions with a CORE-MATH binary64 file. the three of two operands go through the scalar calls
 # the set layer uses: atan2 through `rounded_angle`, hypot through sqrt of the exact x*x + y*y, pow
@@ -293,22 +304,144 @@ def _check_chunk(job):
     return name, len(operands), bad, slow
 
 
-def check(jobs: int, only) -> int:
+# a part is one chunk of CHUNK inputs of one function. its result is stored as it finishes, under an id of
+# the scalar evaluator's source and the CORE-MATH pin, so a stopped run resumes from the parts not done and a
+# part of other code or another pin is never counted (the trap of a stale verdict)
+
+def source_id() -> str:
+    """12 hex digits of sha256 over the bytes of the scalar evaluator's closure, `ops.py` (pown's descriptors,
+    which the closure misses), the manifest (the pin and every file's sha256), the chunk size and the source of
+    `ours`, `_oracle` and `inputs`"""
+    digest = hashlib.sha256(f'chunk {CHUNK}\n'.encode())
+    for rel in sorted({*closure(), 'multiinterval/ops.py'}):
+        digest.update(rel.encode() + b'\0' + (ROOT / rel).read_bytes() + b'\0')
+    digest.update(MANIFEST.read_bytes())
+    for fn in (ours, _oracle, inputs):  # the harness and the oracle too: a fix to them stales the parts
+        digest.update(inspect.getsource(fn).encode())
+    return digest.hexdigest()[:12]
+
+
+def parts_dir(sid: str) -> Path:
+    return PARTS / f'{read_manifest()[0][:12]}-{sid}'
+
+
+def _operands_key(operands) -> str:
+    return hashlib.sha256('\n'.join(_hex(o) for o in operands).encode()).hexdigest()[:16]
+
+
+def load_part(folder: Path, name: str, k: int, operands):
+    """the stored result of part (name, k) if it is there, whole, and of exactly these operands, else None"""
+    path = folder / f'{name}-{k}.json'
+    try:
+        data = json.loads(path.read_text(encoding='utf-8'))
+    except (OSError, ValueError):
+        return None
+    if (not isinstance(data, dict) or data.get('key') != _operands_key(operands) or data.get('inputs') != len(operands)
+            or not isinstance(data.get('bad'), list) or not isinstance(data.get('slow'), list)):
+        return None
+    return data
+
+
+def save_part(folder: Path, name: str, k: int, operands, bad, slow, seconds: float) -> None:
+    """write part (name, k) whole or not at all: a temporary file in the same folder, then a rename"""
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f'{name}-{k}.json'
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps({'key': _operands_key(operands), 'inputs': len(operands), 'bad': bad, 'slow': slow,
+                               'finished_after_s': round(seconds, 2)}), encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def cpu_busy(interval: float = 0.5) -> float:
+    """the fraction (0..1) of all cores busy over `interval` seconds, any process's, from the standard library
+    alone (psutil is not in the env); 0.0 where it cannot be read"""
+    if sys.platform == 'win32':
+        import ctypes
+        from ctypes import wintypes
+
+        def times():
+            idle, kernel, user = (wintypes.FILETIME() for _ in range(3))
+            if not ctypes.windll.kernel32.GetSystemTimes(ctypes.byref(idle), ctypes.byref(kernel), ctypes.byref(user)):
+                return None
+            return tuple((t.dwHighDateTime << 32) | t.dwLowDateTime for t in (idle, kernel, user))
+        before = times()
+        time.sleep(interval)
+        after = times()
+        if before is None or after is None:
+            return 0.0
+        idle = after[0] - before[0]
+        total = (after[1] - before[1]) + (after[2] - before[2])  # kernel time includes idle
+        return min(1.0, max(0.0, 1 - idle / total)) if total > 0 else 0.0
+    try:
+        return min(1.0, os.getloadavg()[0] / (os.cpu_count() or 1))
+    except (OSError, AttributeError):
+        return 0.0
+
+
+def pick_jobs(busy: float, cores: int, mine: int) -> int:
+    """workers to run now: the cores no one else is using, less one core left for the others. `busy` is
+    the machine's busy fraction, `mine` the workers of ours running while it was sampled (their load is not
+    others'). at least 1: a busy laptop slows the check, it does not stop it"""
+    others = max(0.0, busy * cores - mine)
+    return max(1, min(cores - 1, int(cores - others - 1 + 1e-9)))
+
+
+def check(jobs, only, fresh: bool = False) -> int:
+    """`jobs` is a count, or 'auto' (`pick_jobs`, re-sampled every 30 s)"""
     names = only or FUNCTIONS
     started, t0 = datetime.now(), time.perf_counter()
+    folder = parts_dir(source_id())
     work = []
     for name in names:
         operands = [o for _, _, kept in inputs(name) for o in kept]
-        work += [(name, operands[k:k + 2000]) for k in range(0, len(operands), 2000)]
-    totals, bad, slow = {}, [], []
-    with multiprocessing.Pool(jobs) as pool:
-        for k, (name, n, b, s) in enumerate(pool.imap_unordered(_check_chunk, work), 1):
-            totals[name] = totals.get(name, 0) + n
-            bad += b
-            slow += s
-            if k % 50 == 0 or k == len(work):
-                print(f'  {k} of {len(work)} chunks, {sum(totals.values())} inputs, {len(bad)} mismatches, '
-                      f'{time.perf_counter() - t0:.0f} s', flush=True)
+        work += [(name, k, operands[i:i + CHUNK]) for k, i in enumerate(range(0, len(operands), CHUNK))]
+    totals, bad, slow, done, resumed, pending = {}, [], [], 0, 0, []
+    for name, k, operands in work:
+        part = None if fresh else load_part(folder, name, k, operands)
+        if part is None:
+            pending.append((name, k, operands))
+            continue
+        totals[name] = totals.get(name, 0) + part['inputs']
+        bad += part['bad']
+        slow += part['slow']
+        done += 1
+        resumed += 1
+    if resumed:
+        print(f'  resuming: {resumed} of {len(work)} parts are stored for this source and pin ({folder.name})', flush=True)
+
+    def finish(name, k, operands, result):
+        nonlocal done
+        _, n, b, s = result
+        save_part(folder, name, k, operands, b, s, time.perf_counter() - t0)
+        totals[name] = totals.get(name, 0) + n
+        bad.extend(b)
+        slow.extend(s)
+        done += 1
+        if done % 50 == 0 or done == len(work):
+            print(f'  {done} of {len(work)} chunks, {sum(totals.values())} inputs, {len(bad)} mismatches, '
+                  f'{time.perf_counter() - t0:.0f} s', flush=True)
+
+    cores = os.cpu_count() or 1
+    if jobs == 1:  # in this process: no pool to start, and a test can stub the chunk call
+        for name, k, operands in pending:
+            finish(name, k, operands, _check_chunk((name, operands)))
+    elif pending:
+        auto = jobs == 'auto'
+        workers = cores if auto else jobs
+        target, sampled, running = 1 if auto else jobs, -1e9, {}
+        todo = list(reversed(pending))
+        with multiprocessing.Pool(workers) as pool:
+            while todo or running:
+                if auto and time.perf_counter() - sampled > 30:
+                    target = pick_jobs(cpu_busy(), cores, len(running))
+                    sampled = time.perf_counter()
+                while todo and len(running) < target:
+                    name, k, operands = todo.pop()
+                    running[(name, k)] = (operands, pool.apply_async(_check_chunk, ((name, operands),)))
+                for key in [key for key, (_, r) in running.items() if r.ready()]:
+                    operands, r = running.pop(key)
+                    finish(key[0], key[1], operands, r.get())
+                time.sleep(0.2)
     seconds = time.perf_counter() - t0
     for name in names:
         print(f'{name}: {totals.get(name, 0)} inputs x3')
@@ -321,7 +454,7 @@ def check(jobs: int, only) -> int:
     commit = read_manifest()[0]
     with RUNS.open('a', encoding='utf-8', newline='\n') as out:
         out.write(f'{started:%Y-%m-%d %H:%M}\t{head}\t{dirty}\t{commit[:12]}\t{",".join(names) if only else "all"}\t'
-                  f'{inputs_n}\t{len(bad)}\t{len(slow)}\t{seconds:.0f}\t{jobs}\n')
+                  f'{inputs_n}\t{len(bad)}\t{len(slow)}\t{seconds:.0f}\t{jobs}\t{resumed}\n')
     return 1 if bad else 0
 
 
@@ -376,6 +509,11 @@ def status() -> int:
                   f'our .wc files changed: {", ".join(touched) or "none"}')
         except Exception as exc:  # noqa: BLE001
             print(f'upstream: master {upstream[:12]} differs from the pin ({exc!r} comparing them)')
+    if PARTS.exists():
+        mine = parts_dir(source_id())
+        here = sum(1 for _ in mine.glob('*.json')) if mine.exists() else 0
+        other = sum(1 for p in PARTS.glob('*/*.json')) - here
+        print(f'stored check parts for this source and pin: {here} ({other} under another id, not counted)')
     files = closure()
     runs = [line.split('\t') for line in RUNS.read_text(encoding='utf-8').splitlines()
             if line and not line.startswith('#')] if RUNS.exists() else []
@@ -426,7 +564,8 @@ def main(argv=None) -> int:
     s = sub.add_parser('sample')
     s.add_argument('--check', action='store_true')
     c = sub.add_parser('check')
-    c.add_argument('--jobs', type=int, default=1)
+    c.add_argument('--jobs', type=lambda t: t if t == 'auto' else int(t), default=1)
+    c.add_argument('--fresh', action='store_true')
     c.add_argument('--only', type=lambda t: t.split(','), default=None)
     sub.add_parser('status')
     p = sub.add_parser('pin')
@@ -439,7 +578,7 @@ def main(argv=None) -> int:
     if args.command == 'sample':
         return sample(args.check)
     if args.command == 'check':
-        return check(args.jobs, args.only)
+        return check(args.jobs, args.only, args.fresh)
     if args.command == 'status':
         return status()
     return pin(args.commit)
