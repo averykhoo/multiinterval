@@ -19,3 +19,7 @@ the owner, on the v1 parity audit's two questions (`v2-implementation-plan.md` Â
   the time classes, for the empty set's flags as well. internal callers pass computed bools and are not checked
 * **(b)** the v1 README is kept whole as `references/v1-readme.md` (its "notes:" and "Geminis feedback" were kept
   nowhere else); then H4: `archive/v1/` deleted, with its two differential tests and the `pythonpath` entry
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner, on the v1 parity audit's two questions", so the answers (Q22) are the owner's. Import left the actor unrecorded; read it as owner. Not accepted.
