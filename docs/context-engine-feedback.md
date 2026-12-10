@@ -19,3 +19,13 @@ it there, not by editing the entry here.
   shared machine, is started detached (PowerShell `Start-Process -PassThru`, PID recorded, per this repo's
   "stop by the PID it had at launch" rule), and a separate bounded waiter is re-armed until the job exits.
   Better still, the job is split into resumable parts (this repo's IV-44).
+
+## 2026-12-10 · `decision supersede` takes OLD then NEW; the plan wrote it the other way
+
+- **raised by:** claude-code/claude-sonnet-5-5 (session 2026-12-10b, task IV-23).
+- **what happened:** `decision supersede D-41 D-37` (a coordinator's plan wrote it so) marked D-41, the newer record,
+  SUPERSEDED. The engine has no undo, so the two files were restored from git by hand and the op re-run as
+  `D-37 D-41`; the wrong op line stays in `docs/ledger/ops.jsonl` (commit 44e1823).
+- **what the engine could say:** `--help` is clear (`supersede OLD NEW`; the description's "NEW replaces OLD" puts
+  NEW first, which is the likely trap). Refusing when OLD has the higher number, without a flag, would catch the usual
+  slip; an undo op for a supersede would remove the need to restore by hand.
