@@ -413,6 +413,7 @@ _BIG = '1.7976931348623157e+308'
     (O(-1), '[1]', '[-1152921504606846976]'),
     # a float base is rounded (pown-huge, 2026-09-29): these three saturate, so they check that it
     # finishes, and `u ** 2 ** 60` would give the same answer as `u ** (2 ** 60 - 1)` there
+    (O(2), f'({_BIG}, inf)', f'({_BIG}, inf)'),  # an exact int base saturates the same way (IV-16)
     (O(2.0), f'({_BIG}, inf)', f'({_BIG}, inf)'),
     (O(1e300), f'({_BIG}, inf)', f'({_BIG}, inf)'),
     (O(1e-300), '(0.0, 5e-324)', '(0.0, 5.696189077778436e-306)'),
@@ -422,6 +423,7 @@ _BIG = '1.7976931348623157e+308'
     (O(1.0000000000000002), '(1.5114276650040605e+111, 1.5114276650040608e+111)',
      '(1.7425574576408943e+129, 1.7425574576408946e+129)'),  # MPFR's, 2026-09-29
 ])
+@pytest.mark.filterwarnings('ignore::multiinterval.errors.PowerLimitWarning')  # O(2) is past the exact-result limit (D-28)
 @pytest.mark.parametrize('r', [2.0 ** 60, 2 ** 60, Fraction(2 ** 60)])
 def test_pow_integral_exponent_derivative_is_exact(r, u, value, derivative):
     """an integral exponent n is pown and `n - 1` is exact int arithmetic: the float `2.0 ** 60 - 1`
