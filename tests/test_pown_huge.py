@@ -694,6 +694,16 @@ _NEAR_A_DOUBLE = [
     ('3 + Fraction(1, 2 ** 2200000)', 32, float(3 ** 32), 1 << 33),  # at a smaller one: the default is 12 s a direction
 ]
 
+
+def _no_rational_root(monkeypatch):
+    """
+    the exact-root side test (IV-48) settles these powers, each of which has a rational root (2, 3, 1, 4), before the
+    budgeted loop; a power with none stalls at a double in the same way, so the tests that pin that loop (the give-up,
+    its meter, its warning) switch the side test off: `_irrational_root_still_gives_up` is the real one
+    """
+    monkeypatch.setattr(elementary, '_settle_at_a_double', lambda *args: None)
+
+
 _ROUND_NEAR = '''
 import warnings
 from multiinterval import elementary, PrecisionLimitWarning
@@ -718,14 +728,67 @@ def _round_near_a_double(base, power, budget=None):
 @pytest.mark.parametrize('base, power, double, budget', _NEAR_A_DOUBLE)
 def test_a_power_too_long_and_too_close_gives_the_outward_double(base, power, double, budget):
     """
-    under one time bound (an unmetered ziv is a `TimeoutExpired`, red): the bound is valid (the true value is just
-    above `double`) and one ulp from the tight one, and warns; to nearest it settles and is silent
+    under one time bound (an unmetered ziv is a `TimeoutExpired`, red): the true value is just above `double`, so the
+    exact-root side test (IV-48; 2 and 3 are the rational roots) settles both directions tight and silent: `double`
+    (DOWN), its successor (UP)
     """
     (down, down_warns), (nearest, nearest_warns), (up, up_warns) = _round_near_a_double(base, power, budget)
-    assert down == math.nextafter(double, -INF)  # <= the true value, one ulp under the tight `double`
-    assert up == math.nextafter(double, INF)  # the tight one
+    assert down == double
+    assert up == math.nextafter(double, INF)
     assert nearest == double
-    assert (down_warns, nearest_warns, up_warns) == (1, 0, 1)
+    assert (down_warns, nearest_warns, up_warns) == (0, 0, 0)
+
+
+def test_the_irrational_root_still_gives_up_the_outward_double(monkeypatch):
+    """
+    a stall with no rational root (`_exact_root` finds none, as for x ** 600 just above 2 with x near 2 ** (1/600), too
+    long to build here) is not settled by the side test: the outward double and the warning, as before IV-48. the
+    stand-in is the same operands with the root hidden
+    """
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
+    monkeypatch.setattr(elementary, '_exact_root', lambda x, k: None)
+    x = 3 + Fraction(1, 2 ** 2200000)
+    with pytest.warns(PrecisionLimitWarning):
+        assert elementary.rounded_pow(x, 32, DOWN) == math.nextafter(float(3 ** 32), -INF)
+    with pytest.warns(PrecisionLimitWarning):
+        assert elementary.rounded_pow(x, 32, UP) == math.nextafter(float(3 ** 32), INF)
+
+
+# the side test, in process on a short enclosure (the stall's own is 2**-4096 wide): the direction of the value from d
+_SIDES = [  # x, y, the double d the enclosure straddles, whether the value is above d
+    (Fraction(8) + Fraction(1, 2 ** 3000), Fraction(1, 3), 2.0, True),
+    (Fraction(8) - Fraction(1, 2 ** 3000), Fraction(1, 3), 2.0, False),
+    (Fraction(1, 8) + Fraction(1, 2 ** 3000), Fraction(-1, 3), 2.0, False),  # a negative y flips the side
+    (Fraction(1, 8) - Fraction(1, 2 ** 3000), Fraction(-1, 3), 2.0, True),
+    (Fraction(4, 9) + Fraction(1, 2 ** 3000), Fraction(-3, 2), 3.375, False),  # (2/3)**-3 = 27/8
+    (Fraction(4, 9) - Fraction(1, 2 ** 3000), Fraction(-3, 2), 3.375, True),
+    (Fraction(2) + Fraction(1, 2 ** 3000), 600, 2.0 ** 600, True),
+    (Fraction(2) - Fraction(1, 2 ** 3000), 600, 2.0 ** 600, False),
+]
+
+
+@pytest.mark.parametrize('x, y, d, above', _SIDES)
+def test_the_side_test_settles_a_power_at_a_double(x, y, d, above):
+    y = Fraction(y)
+    window = (Fraction(d) - Fraction(1, 2 ** 200), Fraction(d) + Fraction(1, 2 ** 200))
+    down, up, nearest = (elementary._settle_at_a_double(x, y, direction, window) for direction in (DOWN, UP, NEAREST))
+    if above:
+        assert (down, up, nearest) == (d, math.nextafter(d, INF), d)
+    else:
+        assert (down, up, nearest) == (math.nextafter(d, -INF), d, d)
+
+
+def test_the_side_test_passes_where_there_is_no_rational_root_or_no_double():
+    def window(d):
+        return Fraction(d) - Fraction(1, 2 ** 200), Fraction(d) + Fraction(1, 2 ** 200)
+    # 2 ** 2 = 4 and 3 ** 2 = 9 are the squares x ** 2 = d would need; 5 and 10 are not squares
+    assert elementary._settle_at_a_double(Fraction(4) + Fraction(1, 2 ** 3000), Fraction(1, 2), UP, window(2)) is not None
+    assert elementary._settle_at_a_double(Fraction(2) + Fraction(1, 2 ** 3000), Fraction(2), UP, window(2)) is None  # sqrt 2
+    assert elementary._settle_at_a_double(Fraction(10) + Fraction(1, 2 ** 3000), Fraction(2, 3), UP, window(3)) is None
+    # a window with no double inside (d is not in [lo, hi]) is not a stall at a double
+    assert elementary._settle_at_a_double(Fraction(4), Fraction(1, 2), UP,
+                                          (Fraction(2) + Fraction(1, 2 ** 80), Fraction(2) + Fraction(1, 2 ** 70))) is None
 
 
 def test_a_power_that_converges_does_not_warn(monkeypatch):
@@ -734,6 +797,7 @@ def test_a_power_that_converges_does_not_warn(monkeypatch):
     seen to get there, and the tight pair comes back silent
     """
     monkeypatch.setattr(elementary.backend, 'fast', None)
+    _no_rational_root(monkeypatch)
     runs = []
     real = elementary._ziv
     monkeypatch.setattr(elementary, '_ziv', lambda *a, **k: runs.append(a) or real(*a, **k))
@@ -769,6 +833,7 @@ def test_a_power_that_settles_within_the_budget_stays_tight(monkeypatch, x, y, d
 def test_the_give_up_warning_is_a_warning_and_the_bound_is_outward(monkeypatch):
     """in process, on the pure path, at a small budget: the warning can be an error, and the bound is the outward end"""
     monkeypatch.setattr(elementary.backend, 'fast', None)
+    _no_rational_root(monkeypatch)
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
     x = 3 + Fraction(1, 2 ** 2200000)
     with pytest.warns(PrecisionLimitWarning, match='at most one ulp.*MULTIINTERVAL_BACKEND=gmpy2'):
@@ -787,6 +852,7 @@ def test_the_budget_is_integer_work_the_same_on_every_run(monkeypatch):
     the constants' caches cleared before the first (a cache miss charges what a hit does) and warm for the second
     """
     monkeypatch.setattr(elementary.backend, 'fast', None)
+    _no_rational_root(monkeypatch)
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
     x = 3 + Fraction(1, 2 ** 2200000)
     seen = []
@@ -856,6 +922,7 @@ def test_the_meter_gives_up_at_a_pinned_place(monkeypatch):
     checks at q = 8213 and 16405 with 9164052678 spent; the kernels' own charges (D-115) count 1.2% more
     """
     monkeypatch.setattr(elementary.backend, 'fast', None)
+    _no_rational_root(monkeypatch)
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 48_000_000_000)
     seen = []
     real = elementary._Work.can_double
@@ -875,6 +942,7 @@ def test_the_meter_gives_up_at_a_pinned_place(monkeypatch):
 def test_the_give_up_warning_names_the_operation_and_both_causes(monkeypatch):
     """pow and pown say which they are; the text covers an irrational power as well as one too long to build"""
     monkeypatch.setattr(elementary.backend, 'fast', None)
+    _no_rational_root(monkeypatch)
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 27)
     with pytest.warns(PrecisionLimitWarning, match=r'^pow: .*too long to build, or an irrational one') as w:
         elementary.rounded_pow(4 + Fraction(1, 2 ** 20000), Fraction(1, 2), DOWN)  # irrational: exact_pow is None

@@ -905,6 +905,8 @@ def test_the_pure_give_up_is_the_one_difference_gmpy2_answers_tight(monkeypatch)
     tight one, silently: equal, or the pure path warned and its double is the outward neighbour of gmpy2's
     """
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 32)
+    # the exact-root side test (IV-48) settles this power, whose root is 2, tight and silent: off, so the budgeted loop gives up
+    monkeypatch.setattr(elementary, '_settle_at_a_double', lambda *args: None)
     x = 2 + Fraction(1, 2 ** 1000000)
     with backend._use('gmpy2'), warnings.catch_warnings():
         warnings.simplefilter('error')

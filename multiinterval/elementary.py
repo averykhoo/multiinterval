@@ -1376,6 +1376,34 @@ def exact_pow(x, y, limit: int = EXACT_POWER_LIMIT, too_long=None):
     return root ** a
 
 
+def _settle_at_a_double(x: Fraction, y: Fraction, direction: int, enclosure) -> Optional[float]:
+    """
+    the rounding of `x ** y` (x > 0) when the enclosure straddles a double d, and d is the power of a rational: with
+    y = a/c in lowest terms, x ** y = d iff x = d ** (c/a), a rational r when d ** c is a perfect |a|-th power
+    (`_exact_root`). x ** y is monotone in x, so comparing x with r exactly says which side of d the value is on (IV-48):
+    a power stalled at a double, an `exact_pow` too long to build, is then settled tight and silent. None where no
+    candidate has such a root (the budgeted loop goes on) or d ** c is long
+
+    >>> _settle_at_a_double(Fraction(8) + Fraction(1, 2 ** 100), Fraction(1, 3), UP, (Fraction(2), Fraction(2)))
+    2.0000000000000004
+    """
+    lo, hi = enclosure
+    a, c = y.numerator, y.denominator
+    for d in {round_rational(lo, NEAREST), round_rational(hi, NEAREST)}:
+        if not (math.isfinite(d) and d > 0 and lo <= Fraction(d) <= hi) or c * 1100 > 1 << 20:
+            continue
+        root = _exact_root(Fraction(d) ** c, abs(a))
+        if root is None:
+            continue
+        r = root if a > 0 else 1 / root
+        if x == r:
+            return d
+        if (x > r) == (a > 0):  # the value is above d
+            return d if direction != UP else math.nextafter(d, INF)
+        return d if direction != DOWN else math.nextafter(d, -INF)
+    return None
+
+
 def rounded_pow(x, y, direction: int, name: str = 'pow') -> float:
     """
     `x ** y` rounded to a double, for the operands of `exact_pow`: exp(y ln x) enclosed, or known to
@@ -1411,6 +1439,8 @@ def rounded_pow(x, y, direction: int, name: str = 'pow') -> float:
     value = exact_pow(x, y, _AFFORDABLE_POWER, None)
     if value is not None:
         return round_rational(value, direction)
+    if (answer := _settle_at_a_double(x, y, direction, enclose(_ZIV_EXACT_CAP))) is not None:
+        return answer
     with _metered(_Work()) as work:
         answer = _ziv(enclose, direction, start=2 * _ZIV_EXACT_CAP)  # on from where the first stopped
     if answer is not None:
