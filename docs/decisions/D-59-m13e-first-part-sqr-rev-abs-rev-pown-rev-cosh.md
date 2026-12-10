@@ -35,3 +35,7 @@ reading, are now current design too:
 * the 476 vectors: 420 match in both passes, 52 (26 keys) are degenerate infinities of the unary
   `pownRev`, 4 (2 keys) the proposed category. itf1788 now 7790 vectors of 91 ops; 1752
   statements of 20 ops skipped (the rest of M13e, and M13g)
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 note 2026-12-10 (provisional; owner has not reviewed it). The "proposed new residual category ... (not yet approved)" marker is stale: D-18 (:13) records the owner approving "tighter than the vector" on 2026-09-27, and D-66 says the PROPOSED markers are gone.
