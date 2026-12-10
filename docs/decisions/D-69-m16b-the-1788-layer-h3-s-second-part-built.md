@@ -42,3 +42,7 @@ build made, each the session's default, open for the owner (`HANDOFF.md` Q13; D2
   `tests/test_ieee1788_layer.py::test_the_sign_of_zero_is_1788s`. the package's one zero (2026-09-22
   revision) is unchanged: the ends of an `Interval` are never `-0.0`, and nothing re-enters the
   library from `inf`/`sup`
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner asked (2026-09-27) "get the rest of h3 done"", and the build's choices are "each the session's default, open for the owner". The owner's part is the request only; actor not ruled here, left for the owner. D-78 later confirmed D21 (see D-78). Not accepted.
