@@ -4,12 +4,14 @@ id: IV-42
 title: 'README: say the scalar functions never return -0.0 (D-41)'
 brief: Doc only
 pri: LATER
-state: open
+state: closed
 deps: []
 source: session 2026-12-07b
 created: 2026-12-07
-moved: 2026-12-07b
-updated: 2026-12-07b
+moved: 2026-12-10b
+updated: 2026-12-10b
+status: deprecated
+closed: 2026-12-10b
 ---
 
 README: say that the scalar functions never return -0.0 (D-41).
@@ -22,3 +24,6 @@ Found 2026-12-07 (session 2026-12-07a). `elementary.rounded` returns +0.0 at -0.
 D-41
 
 ## Log
+
+- 2026-12-10b (claude-code/claude-sonnet-5-5): closed: README zero row corrected in eae4b65; doctest passes
+  residual risk: none
