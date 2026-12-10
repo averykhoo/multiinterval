@@ -96,3 +96,7 @@ doubles and flags, nothing frozen, and the stability text already lets 2.x be ti
 speedup alone (plan rows 7, 8, 11) would then ship slow but bounded by input length.
 
 Changes my mind: a real user waiting on 2.0.0, or the speedups failing verification (then ship the must-precede set).
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-opus-5-5):** 2026-12-10b, per the fable review (references/decision-review-2026-12-10.md, D-117), accepted by the owner (D-120): the limit is not abs(e) > 1262611. The code's limit is abs(k) > 1048576 for a decimal end and abs(k) > 2097152 for a hex end, k the real magnitude (D-118), because exact_power_bits(10, k) counts 4 bits per power of ten. The README phrase "about 1.26M digits" is corrected to match.
