@@ -740,3 +740,13 @@ def test_root_box_is_a_frozen_dataclass_that_unpacks():
         root.unique = False
     assert hash(root) == hash(RootBox((MultiInterval(1, 2), MultiInterval(3)), True))
     assert pickle.loads(pickle.dumps(root)) == root
+
+
+def test_inflate_refuses_an_unbounded_box():
+    """the inflated test needs a compact box: an unbounded component gives no inflation, so none is claimed
+    (IV-17: a break that returned the unbounded hull there was green over the whole suite)"""
+    half = OutwardMultiInterval(0, math.inf)
+    unit = OutwardMultiInterval(0, 1)
+    assert solver._inflate((unit, half), (unit, half)) is None
+    assert solver._inflate((half, unit), (half, unit)) is None
+    assert solver._inflate((unit, unit), (OutwardMultiInterval(-5, 5),) * 2) is not None
