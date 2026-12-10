@@ -49,3 +49,7 @@ m14b-open found (`HANDOFF.md` row m14b-open; the fix is built before 2.0.0).
   float operand (`M(1.0) / 3`). the README should say so where `/` is introduced, and the to-nearest
   `MultiInterval.rounded()` (row "later") would make the way back one call. long exact iterations grow their
   denominators: the docs should point heavy numerical work at floats
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Status: three bullets are superseded in part by D-32 (the record marks each "superseded 2026-10-08 by D32"). Partial, so the record stays BUILT rather than SUPERSEDED; read D-32 for the current rule.
