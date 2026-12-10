@@ -154,3 +154,5 @@ split by domain, layered so imports only point downward (no cycles):
 ## Amendments
 
 - **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Status: the record says "partly superseded 2026-09-22"; signed zero, zero modes, config.py, mixins and the measure name are dropped (see D-41, D-37), and a 2026-09-23 subsection by D-42/D-43. Partial, so it stays BUILT; each subsection carries its own marker.
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 correction 2026-12-10: the clause above after "and a 2026-09-23 subsection by D-42/D-43" is unverified and withdrawn. The record's own markers ("superseded 2026-09-23", "amended") are the authority; signed zero is superseded by D-41 (D-37 likewise).
