@@ -54,3 +54,7 @@ cons and when it is the better choice (`README.md` there is the table). where a 
 * left open, as the reports said: `Root`/`RootBox` as dataclasses if a third state appears; an `rtol`;
   the outward fma, `%`, hypot and `cancel_minus` per corner (tighter, optional); rootn run on cbrt's
   worst-case inputs (optional); a public strategies module after 2.0 if asked
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner accepted every recommendation of references/owner-questions-2026-10-03/ on 2026-10-03", so the answers are the owner's. Import left the actor unrecorded; read it as owner. Confirms D19-D22 (as built) and D27, per its own bullets; the "awaiting" markers of D-19..D-22 are answered here. Not accepted.
