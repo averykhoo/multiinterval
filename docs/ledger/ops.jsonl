@@ -408,3 +408,4 @@
 {"at": "2026-12-10T17:42:44+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "supersede", "id": "D-37", "path": "docs/decisions/D-37-negative-zero.md", "fields": ["supersedes"], "mechanical": false}
 {"at": "2026-12-10T17:42:57+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "supersede", "id": "D-37", "path": "docs/decisions/D-37-negative-zero.md", "fields": ["decision_status", "status", "superseded_by"], "mechanical": false}
 {"at": "2026-12-10T17:42:57+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "supersede", "id": "D-41", "path": "docs/decisions/D-41-signed-zero-dropped.md", "fields": ["supersedes"], "mechanical": false}
+{"at": "2026-12-10T17:43:14+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-43", "path": "docs/decisions/D-43-d1-d6-settled.md", "fields": [], "mechanical": false}

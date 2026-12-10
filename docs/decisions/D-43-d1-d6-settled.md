@@ -29,3 +29,7 @@ owner decisions on the review's open list (v2-implementation-plan.md section 0).
 * **v1 files** (owner, later the same day): archived to `archive/v1/`, never deleted, until v2
   works. this includes `time_interval.py`, which returns on top of the v2 class; the D4 bullet's
   "stay" means "stay in the archive"
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "owner decisions on the review's open list (v2-implementation-plan.md section 0)" and "v1 files (owner, later the same day)", so the owner made D1-D6. Import left the actor unrecorded; read it as owner. Not accepted.
