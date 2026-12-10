@@ -33,3 +33,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** the precision bits are needed to answer near-1 arguments
 - **control:** reduce: new scale-model and bracket tests, gate, gmpy2 gate before push, CORE-MATH full check offered to the owner
 - **from:** IV-50, session 2026-12-10b
+
+## RISK-5: M(2)**2**60 derivative [inf] beside value (MAX, inf) may surprise a user
+
+- **affects:** callers of pow with huge integral exponents
+- **why not eliminated:** D-28/ASK-1 reading says nearest gives [inf]; owner has not ruled
+- **control:** reduce: none, left for owner ruling
+- **from:** IV-16, session 2026-12-10b
