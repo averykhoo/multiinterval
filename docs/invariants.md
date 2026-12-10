@@ -40,3 +40,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** D-28/ASK-1 reading says nearest gives [inf]; owner has not ruled
 - **control:** reduce: none, left for owner ruling
 - **from:** IV-16, session 2026-12-10b
+
+## RISK-6: full coremath check not re-run after evaluator changes (IV-50, IV-48, IV-19)
+
+- **affects:** the maintainer relying on stored parts
+- **why not eliminated:** takes 2547 s, local only by owner rule
+- **control:** individual: tools/coremath.py status lists stale files; owner decides the run
+- **from:** IV-44, session 2026-12-10b

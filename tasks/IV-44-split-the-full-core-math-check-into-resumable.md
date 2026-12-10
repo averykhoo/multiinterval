@@ -4,12 +4,14 @@ id: IV-44
 title: Split the full CORE-MATH check into resumable parts; size its jobs by CPU load
 brief: a stopped run resumes from the parts not done; parts count only on the same source and pin
 pri: LATER
-state: open
+state: closed
 deps: []
 source: session 2026-12-07c
 created: 2026-12-07
-moved: 2026-12-07c
-updated: 2026-12-07c
+moved: 2026-12-10b
+updated: 2026-12-10b
+status: deprecated
+closed: 2026-12-10b
 ---
 
 Make the full CORE-MATH check (`tools/coremath.py check`) robust to being stopped partway, and size its parallelism by how busy the CPU is.
@@ -34,3 +36,6 @@ Session 2026-12-07c: the full check (`--jobs 4`) was killed at the harness's 2-h
 - `tools/coremath.py` (`check`, `status`)
 
 ## Log
+
+- 2026-12-10b (claude-code/claude-sonnet-5-5): closed: coremath parts source id follows evaluator, harness, manifest; 15 tests, gate green
+  residual risk: RISK-6
