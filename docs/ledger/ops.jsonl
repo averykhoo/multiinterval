@@ -433,3 +433,4 @@
 {"at": "2026-12-10T17:47:43+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-59", "path": "docs/decisions/D-59-m13e-first-part-sqr-rev-abs-rev-pown-rev-cosh.md", "fields": [], "mechanical": false}
 {"at": "2026-12-10T17:47:45+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-63", "path": "docs/decisions/D-63-m13e-the-reverse-ops-built.md", "fields": [], "mechanical": false}
 {"at": "2026-12-10T17:47:46+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-78", "path": "docs/decisions/D-78-owner-answers-to-q9-q20-and-the-owner-s-call.md", "fields": [], "mechanical": false}
+{"at": "2026-12-10T17:47:48+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-69", "path": "docs/decisions/D-69-m16b-the-1788-layer-h3-s-second-part-built.md", "fields": [], "mechanical": false}

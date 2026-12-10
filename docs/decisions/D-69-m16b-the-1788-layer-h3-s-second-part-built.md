@@ -46,3 +46,5 @@ build made, each the session's default, open for the owner (`HANDOFF.md` Q13; D2
 ## Amendments
 
 - **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner asked (2026-09-27) "get the rest of h3 done"", and the build's choices are "each the session's default, open for the owner". The owner's part is the request only; actor not ruled here, left for the owner. D-78 later confirmed D21 (see D-78). Not accepted.
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 correction 2026-12-10 (provisional; owner has not reviewed it). My amendment above said "D-78 later confirmed D21". Too strong: D-78 (:19) confirms D21 "but (b)", so D21 is confirmed except its (b).
