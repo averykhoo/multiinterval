@@ -4,9 +4,24 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-10a · kind: open
+## 2026-12-10a · kind: close
 
-- **opened:** 2026-12-10T07:44:44+08:00 by claude-code/claude-opus-5-5
+- **rows:** IV-8 (commented: fable review of D-114..D-119); IV-50 (filed at NEXT)
+- **receipts:**
+  - guards: pytest not run: only prose changed, and tools/gate.py status --require commit exits 0
+    (gate, fuzz x10 already green on this code); context-engine lint: clean
+  - read: HANDOFF via orient; IV-8 and deps; references/decision-review-2026-12-10.md
+  - asked: none (no open questions)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-09a
+- **summary** (the owner digest):
+  - Owner: "Get fable to check those decisions and lmk". Fable review (read-only) at
+    references/decision-review-2026-12-10.md: D-115, D-119 accept; D-114, D-117, D-118 accept with
+    amendments to record text; no correctness blocker for 2.0.0. Missed stall site (log to a base
+    near 1, time only) filed as IV-50; before 2.0.0 (rc3) or 2.0.1 is the owner's call.
+- **Still owed:**
+  - owner: accept D-114..D-119 (with or without fable's amendments); owner: IV-50 before 2.0.0 or in
+    2.0.1; owner: 2.0.0 (IV-8) go
 - **start head:** 8fdcbf9d42883acc23e71bd3d3a45b814b8b6f1a
 
 ---
