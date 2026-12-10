@@ -45,12 +45,14 @@ from numbers import Real
 from typing import Any
 from typing import List
 from typing import Optional
+from typing import Sequence
 from typing import Tuple
 
 from multiinterval import elementary
 from multiinterval import fmt
 from multiinterval import kernel
 from multiinterval import ops
+from multiinterval import periodic
 from multiinterval.applicator import split_pieces
 from multiinterval.applicator import warn
 from multiinterval.cuts import Value
@@ -163,7 +165,12 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
         warn(DomainClippedWarning, f'{name}: points outside its domain {fmt.format_cuts(where)} were dropped')
     fn = _Function(name, outward, base)
     out = []
-    for p in kernel.pieces(inside):
+    pieces = list(kernel.pieces(inside))
+    held = None
+    if periodic.EARLY_EXIT and (name in PERIODIC or name == 'cot') and len(pieces) > 1:
+        out, held, per_piece = _periodic_early_exit(fn, pieces)
+        pieces = ()
+    for p in pieces:
         if name in PERIODIC:
             out.extend(fn.periodic(p))
         elif name in RECIPROCAL_TRIG:
@@ -178,7 +185,10 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
     if fn.too_long:
         warn(PowerLimitWarning, f'{name}: the power of an exact operand is longer than '
                                 f'{elementary.EXACT_RESULT_LIMIT} bits, so its tightest float enclosure was returned')
-    return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
+    result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
+    if held:
+        periodic.emit_held(held, per_piece)
+    return result
 
 
 def _check_base(base: Any) -> Value:
@@ -496,6 +506,35 @@ class _Function:
             return _settled(lo, lo_closed, v, v_closed)
         hi, hi_closed = self.end(*x_end, UP)
         return _settled(v, v_closed, hi, hi_closed)
+
+
+# the sorted early exit (IV-47), shared with `x % m` (multiinterval/periodic.py, whose docstring is the contract): sin, cos,
+# tan and cot on a set of several pieces. `periodic.EARLY_EXIT = False` is the reference path (every piece mapped)
+#
+# a width strictly above 2 pi, as an exact rational: 710/113 = 2 * 355/113, and 355/113 = 3.14159292035... is above pi
+# = 3.14159265358... (by 2.7e-7; 355/113 is the classical convergent that overshoots pi, and 355/113 > 3.14159266 > pi
+# is checked by `tests/test_periodic_early_exit.py::test_the_wide_bound_is_above_two_pi`). STRICTLY above: an open piece
+# of width exactly 2 pi can miss an extremum (the ends sit on two maxima), though no rational or float width equals 2 pi.
+# an open piece wider than 2 pi holds two critical points, so one maximum and one minimum (sin, cos: the whole [-1, 1]),
+# and two poles (tan: a whole branch between them, the line; cot: the segment between two poles is the line)
+_WIDE = Fraction(710, 113)
+
+
+def _is_wide(lo: Any, hi: Any) -> bool:
+    return periodic.is_wide(lo, hi, _WIDE)
+
+
+def _periodic_early_exit(fn: '_Function', pieces: List[Piece]) -> Tuple[List[Piece], List[periodic.Held], List[List[Piece]]]:
+    """`periodic.sorted_early_exit` over `fn.periodic` (sin, cos, tan) or `fn.reciprocal_trig` (cot)"""
+    name = fn.name
+    full = (-INF, True, INF, True) if name in ('tan', 'cot') else (-1, True, 1, True)
+
+    def poles(pieces: Sequence[Piece]) -> None:  # an exact pole of cot is only 0 (tan has none in the rationals and floats): a skipped point [0] still sets it
+        if name == 'cot' and any(lo == 0 == hi for lo, _, hi, _ in pieces):
+            fn.poles_hit = True
+
+    return periodic.sorted_early_exit(pieces, fn.periodic if name != 'cot' else fn.reciprocal_trig, full, _WIDE,
+                                      exact_only=name in ('sin', 'cos'), prescan=poles)
 
 
 def _neighbours(u: Any, v: Any) -> bool:

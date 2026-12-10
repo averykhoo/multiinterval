@@ -297,10 +297,33 @@ def silenced(*categories: Type[Warning]) -> Iterator[None]:
         _SILENCED.reset(token)
 
 
+# the warnings `recorded` collects in this thread or task instead of issuing them (None: not recording)
+_RECORDED: ContextVar = ContextVar('multiinterval_recorded_warnings', default=None)
+
+
+@contextmanager
+def recorded() -> Iterator[List[Tuple[Type[Warning], str]]]:
+    """
+    yields a list that collects `(category, message)` of the library's warnings instead of issuing them, in this thread
+    or task only, inside the block (no process-wide filter is touched, as with `silenced`); what `silenced` drops is not
+    recorded; blocks nest, the innermost collecting. the caller re-issues what it keeps with `warn`
+    """
+    seen: List[Tuple[Type[Warning], str]] = []
+    token = _RECORDED.set(seen)
+    try:
+        yield seen
+    finally:
+        _RECORDED.reset(token)
+
+
 def warn(category: Type[Warning], message: str) -> None:
-    """warnings.warn, attributed to the first caller outside this package; not issued inside `silenced`"""
+    """warnings.warn, attributed to the first caller outside this package; not issued inside `silenced`, collected inside `recorded`"""
     silenced_here = _SILENCED.get()
     if silenced_here and issubclass(category, silenced_here):
+        return
+    collecting = _RECORDED.get()
+    if collecting is not None:
+        collecting.append((category, message))
         return
     frame, level = sys._getframe(0), 1
     while frame is not None and os.path.normcase(frame.f_code.co_filename).startswith(_PACKAGE_DIR):

@@ -67,6 +67,7 @@ from typing import Tuple
 
 from multiinterval import kernel
 from multiinterval import ops
+from multiinterval import periodic
 from multiinterval import steps
 from multiinterval.applicator import is_infinite
 from multiinterval.applicator import split_pieces
@@ -119,14 +120,37 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     if divisor != b:
         warn(DomainClippedWarning, 'mod: x mod 0 has no value, so 0 was dropped from the divisor')
     rounded = has_finite_float(a) or has_finite_float(b)
-    xs = split_pieces([_exact(p) for p in kernel.pieces(dividend)], (0,))
+    dividend_pieces = [_exact(p) for p in kernel.pieces(dividend)]
     ys = [_exact(p) for p in kernel.pieces(divisor)]
+    if periodic.EARLY_EXIT and not rounded and len(dividend_pieces) > 1 and len(ys) == 1 and ys[0][0] == ys[0][2] and not is_infinite(ys[0][0]):
+        return _mod_by_scalar(dividend_pieces, ys[0])
+    xs = split_pieces(dividend_pieces, (0,))
     out = []
     for x, y in product(xs, ys):
         for p in _box(x, y):
             lo, lo_closed, hi, hi_closed = round_piece(p, outward) if rounded else p
             out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
     return kernel.normalize(out)
+
+
+def _mod_by_scalar(dividend_pieces: List[Piece], y: Piece) -> Cuts:
+    """
+    `x mod m` for a finite m != 0 and several exact dividend pieces, with the sorted early exit (`multiinterval.periodic`).
+    the range is `[0, m)` for m > 0 and `(m, 0]` for m < 0, and a piece strictly wider than |m| holds every residue
+    (an open piece of exactly |m| misses the residue of its ends, so the bound is strict). only exact operands (no float
+    anywhere, `rounded` is False): a float result rounds each piece's ends and keeps their flags, so a skipped piece's
+    rounded end could carry a flag the covering pieces' do not, and the union would differ. no piece of a scalar mod
+    warns, so there is nothing to hold or drop. divmod keeps its quotient out of this: the quotient set needs every
+    piece's integers, so no piece can be skipped for it, and `divmod_` calls `floordiv` unchanged and this for the remainder
+    """
+    m = y[0]
+    full = (Fraction(0), True, m, False) if m > 0 else (m, False, Fraction(0), True)
+
+    def mapped(p: Piece) -> List[Piece]:
+        return [q for x in split_pieces([p], (0,)) for q in _box(x, y)]
+
+    out, _, _ = periodic.sorted_early_exit(dividend_pieces, mapped, full, abs(m))
+    return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
 
 
 def _box(x: Piece, y: Piece) -> List[Piece]:
