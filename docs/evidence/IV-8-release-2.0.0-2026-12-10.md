@@ -1,4 +1,4 @@
-ACTIVE-PLAN until the prepush result is added and the file is frozen (session 2026-12-10b).
+FROZEN 2026-12-10 (session 2026-12-10b): the record of the 2.0.0 release commit checks.
 
 # IV-8: 2.0.0 release commit, checked (2026-12-10, session 2026-12-10b)
 
@@ -29,3 +29,11 @@ pyproject.toml (`version = "2.0.0"`, classifier `Development Status :: 5 - Produ
   and it certifies nothing.
 - gate:rest, third run: 8030 passed, 2023 s, exit 0.
 - `tools/gate.py status --require commit`: exit 0. `context-engine lint`: clean, exit 0.
+
+## Prepush on bb4d078 (GATE_WORKERS=4, `tools/prepush.sh`, exit 0)
+
+- fuzz-x10:itf: 27878 passed, 91 s. fuzz-x10:rest: 8030 passed, 4599 s.
+- 24 files changed since origin/master: src 1, readme 1, prose 22; no `BACKEND_FILES` file, so no gate:gmpy2 run needed;
+  README doctests green on this code.
+- `tools/gate.py status --require push`: exit 0 ("push (base origin/master): nothing to run").
+- Not pushed, not tagged here: the coordinator does both.
