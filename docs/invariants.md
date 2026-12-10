@@ -54,3 +54,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** a cheap agreement test was left out of scope
 - **control:** reduce: exit 3 names a wanted run that never appeared, and the watcher brief cross-checks gh run list
 - **from:** IV-27, session 2026-12-10b
+
+## RISK-8: a piece that warns and then raises loses its warning on the early-exit path, where the reference issues it first
+
+- **affects:** callers of sin/cos/tan/cot/% on several pieces
+- **why not eliminated:** found by the round-3 verifier, rare and the exception still propagates
+- **control:** individual: none yet; noted in the close
+- **from:** IV-47, session 2026-12-10b

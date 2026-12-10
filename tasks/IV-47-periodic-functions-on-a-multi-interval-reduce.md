@@ -4,13 +4,14 @@ id: IV-47
 title: 'Periodic functions on a multi-interval: reduce pieces mod 2pi and merge before evaluating (owner idea, measure first)'
 brief: owner 2026-12-08; measure the saving before building; not an IV-46 blocker
 pri: LATER
-state: open
+state: closed
 deps: []
 source: session 2026-12-08b
 created: 2026-12-08
 moved: 2026-12-10b
 updated: 2026-12-10b
-closed:
+closed: 2026-12-10b
+status: deprecated
 ---
 
 Periodic functions on a multi-interval: reduce every piece mod 2pi, merge, then evaluate (owner idea, measure first)
@@ -46,3 +47,5 @@ useful part.
 - 2026-12-10b (claude-code/claude-opus-5-5): reopened: 2026-12-10b: owner, verbatim: "Okay let's just build it and then measure it, lmk when done and I'll try to turn off fast mode somehow, might need to kill and restart the session". Reopened for the sorted early exit (owner's 2026-12-08 idea): process pieces cheapest first, stop once sin/cos output is [-1, 1] (tan/cot: once a pole is inside). The merge-mod-2pi variant stays not built (measured).
 - 2026-12-10b (claude-code/claude-opus-5-5): 2026-12-10b: owner, verbatim: "Why wider than 7? Shouldn't it be 2pi? Maybe plus an ulp or two, but 7 is a bit big right? And in cases where we don't manage to exit early we may still be able to skip precision limit warningsnwhich is great"
 - 2026-12-10b (claude-code/claude-opus-5-5): 2026-12-11: owner, verbatim: "Hmm just fold it in, the code is ready and we might as well do it since I can't think of anything else that's periodic that we support aside from trig and mod things. Maybe divmod so do that too" (in answer to: generalise the early exit to one helper used by sin/cos/tan/cot and % / divmod, apply the warning filter to every piece-by-piece op, measure %).
+- 2026-12-10b (claude-code/claude-opus-5-5): closed: IV-47: done: 47f27c8 (sorted early exit for sin/cos/tan/cot and scalar mod/divmod; covered precision warnings dropped); verified independently in three rounds
+  residual risk: RISK-8
