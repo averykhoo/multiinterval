@@ -26,3 +26,7 @@ the owner accepted the session's recommendation on each choice the time layer's 
 * (h) `pd.Timedelta % A` and `divmod(pd.Timedelta, A)` sound but wider than exact, `TimeDeltaInterval(x) % A` the
   documented workaround (no pandas hook defers it); (i) `degenerate_points` a tuple (a DST fold's two instants compare
   equal)
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner accepted the session's recommendation on each choice the time layer's build made beyond D30", so the confirmation (Q21) is the owner's. Import left the actor unrecorded; read it as owner. Confirms D-80's build choices. Not accepted.
