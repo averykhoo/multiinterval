@@ -61,8 +61,8 @@ engine saw it die, recorded a false RED and ran on to exit 0 (5 of 5 red with th
 masked by design, each backed by another guard; placebo rows that came out GREEN: a control's
 `not failed` and `not errors` (exit 0 implies both), its `not timeout` (a killed child exits non-zero),
 `filecmp.clear_cache` (the read_bytes compare backs it), the clear after each restore (the next clear
-backs it), the pristine-drift Abort (unreachable after a verified restore). untested: the `finally` in
-Run.pytest that kills the child when the wait itself is interrupted
+backs it), the pristine-drift Abort (unreachable after a verified restore). the `finally` in Run.pytest and the
+posix kill and /proc paths are pinned by fakes at the end of the file (IV-18); the macOS fallback has no start time
 """
 import importlib.util
 import json
@@ -652,3 +652,152 @@ def test_stop_kills_the_run_by_its_pid_and_nothing_else(tmp_path):
                 p.wait()
         if grandchild:
             sabotage.kill_tree(grandchild)
+
+
+# ---- the finally in Run.pytest, and the kill paths (IV-18)
+
+class _Interrupt(Exception):
+    """stands for a ctrl-C (a real KeyboardInterrupt would end this pytest session)"""
+
+
+class _InterruptedWait(subprocess.Popen):
+    """a child whose first wait is interrupted, as a ctrl-C in the engine's own wait would"""
+    seen = []
+
+    def __init__(self, command, **kw):
+        super().__init__([sys.executable, '-c', 'import time; time.sleep(600)'], **kw)
+        _InterruptedWait.seen.append(self)
+        self.interrupted = False
+
+    def wait(self, timeout=None):
+        if not self.interrupted:
+            self.interrupted = True
+            raise _Interrupt
+        return super().wait(timeout)
+
+
+def test_an_interrupted_wait_kills_the_child_and_clears_its_pid_file(tmp_path, monkeypatch):
+    """the `finally` in Run.pytest: an interrupt in the wait propagates, the child is dead, and
+    the `child` pid file is gone"""
+    run = sabotage.Run(tmp_path, 'interrupted')
+    for d in (run.tree, run.logs, run.guard):
+        d.mkdir(parents=True)
+    _InterruptedWait.seen.clear()
+    real = subprocess.Popen
+    # only the engine's pytest child: taskkill (subprocess.run) goes through Popen too
+    monkeypatch.setattr(sabotage.subprocess, 'Popen',
+                        lambda command, **kw: (_InterruptedWait if '-m' in command else real)(command, **kw))
+    try:
+        with pytest.raises(_Interrupt):
+            run.pytest('row', ['x'], 60)
+        child = _InterruptedWait.seen[0]
+        assert child.poll() is not None, 'the interrupted wait left the child running'
+        assert not (run.dir / 'child').exists()
+    finally:
+        for child in _InterruptedWait.seen:
+            if child.poll() is None:
+                sabotage.kill_tree(child.pid)
+                child.wait()
+
+
+class _Calls:
+    def __init__(self, killpg=None, kill=None):
+        self.log, self._killpg, self._kill = [], killpg, kill
+
+    def killpg(self, pid, sig):
+        self.log.append(('killpg', pid, sig))
+        if self._killpg:
+            raise self._killpg
+
+    def kill(self, pid, sig):
+        self.log.append(('kill', pid, sig))
+        if self._kill:
+            raise self._kill
+
+
+def _posix_kill(monkeypatch, **raises):
+    calls = _Calls(**raises)
+    monkeypatch.setattr(sabotage.os, 'name', 'posix')
+    monkeypatch.setattr(sabotage.signal, 'SIGKILL', 9, raising=False)
+    monkeypatch.setattr(sabotage.os, 'killpg', calls.killpg, raising=False)
+    monkeypatch.setattr(sabotage.os, 'kill', calls.kill)
+    return calls
+
+
+def test_kill_tree_on_posix_kills_the_process_group_only(monkeypatch):
+    calls = _posix_kill(monkeypatch)
+    sabotage.kill_tree(4321)
+    assert calls.log == [('killpg', 4321, 9)]
+
+
+@pytest.mark.parametrize('error', [ProcessLookupError, PermissionError])
+def test_kill_tree_falls_back_to_the_pid_when_the_group_is_refused(monkeypatch, error):
+    calls = _posix_kill(monkeypatch, killpg=error())
+    sabotage.kill_tree(4321)
+    assert calls.log == [('killpg', 4321, 9), ('kill', 4321, 9)]
+
+
+def test_kill_tree_ignores_a_process_already_gone(monkeypatch):
+    calls = _posix_kill(monkeypatch, killpg=ProcessLookupError(), kill=ProcessLookupError())
+    sabotage.kill_tree(4321)
+    assert [c[0] for c in calls.log] == ['killpg', 'kill']
+
+
+def test_kill_tree_on_windows_runs_taskkill_on_the_tree(monkeypatch):
+    seen = []
+    monkeypatch.setattr(sabotage.os, 'name', 'nt')
+    monkeypatch.setattr(sabotage.subprocess, 'run', lambda cmd, **kw: seen.append(cmd))
+    sabotage.kill_tree(4321)
+    assert seen == [['taskkill', '/T', '/F', '/PID', '4321']]
+
+
+def _fake_proc(tmp_path, monkeypatch, stat=None):
+    """a posix host whose /proc is tmp_path/proc; `stat` the text of /proc/77/stat (None: no /proc/77)"""
+    real = type(tmp_path)
+    if stat is not None:
+        (tmp_path / 'proc' / '77').mkdir(parents=True)
+        (tmp_path / 'proc' / '77' / 'stat').write_text(stat, encoding='utf-8')
+    monkeypatch.setattr(sabotage.os, 'name', 'posix')
+    monkeypatch.setattr(sabotage, 'Path', lambda s: real(str(s).replace('/proc/', str(tmp_path / 'proc') + '/')))
+    return tmp_path
+
+
+def _stat(state, start='4242', comm='py (x) y'):
+    return f'77 ({comm}) {state} ' + ' '.join(['0'] * 18 + [start] + ['0'] * 5) + '\n'
+
+
+def test_process_token_reads_the_start_time_from_proc(tmp_path, monkeypatch):
+    _fake_proc(tmp_path, monkeypatch, _stat('S'))
+    assert sabotage.process_token(77) == '4242'  # a ')' inside the command name does not shift the fields
+
+
+@pytest.mark.parametrize('state', ['Z', 'X'])
+def test_process_token_calls_a_zombie_or_dead_process_gone(tmp_path, monkeypatch, state):
+    _fake_proc(tmp_path, monkeypatch, _stat(state))
+    assert sabotage.process_token(77) is None
+
+
+def test_process_token_calls_an_unreadable_proc_entry_gone(tmp_path, monkeypatch):
+    _fake_proc(tmp_path, monkeypatch, _stat('S'))
+    (tmp_path / 'proc' / '77' / 'stat').unlink()  # the directory is there, the file raced away
+    assert sabotage.process_token(77) is None
+
+
+@pytest.mark.parametrize('kill, token', [(None, 'alive'), (PermissionError(), 'alive'), (ProcessLookupError(), None)])
+def test_process_token_without_proc_probes_the_pid(tmp_path, monkeypatch, kill, token):
+    """no /proc (macOS): signal 0 says whether the PID is there; a refused probe means it is"""
+    _fake_proc(tmp_path, monkeypatch)
+
+    def probe(pid, sig):
+        assert (pid, sig) == (77, 0)
+        if kill:
+            raise kill
+    monkeypatch.setattr(sabotage.os, 'kill', probe)
+    assert sabotage.process_token(77) == token
+
+
+def test_process_token_of_no_pid_is_none(tmp_path, monkeypatch):
+    """pid 0 and below are never probed: os.kill(0, 0) would name the caller's own group"""
+    _fake_proc(tmp_path, monkeypatch)
+    monkeypatch.setattr(sabotage.os, 'kill', lambda pid, sig: None)
+    assert sabotage.process_token(0) is None and sabotage.process_token(-5) is None
