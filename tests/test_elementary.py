@@ -329,15 +329,142 @@ def test_constants_hold_the_value(constant, value, p):
 def test_constant_series_hold_the_value(n, p, alternating):
     """
     the raw series behind pi, ln 2 and ln 10, before any outward shift: its stated error bound is all
-    that separates the enclosure from a single point. (the taylor loops' bounds are mostly covered by
-    the slack of the interval rounding around them, so no sampled value shows them missing; they are
-    argued in their docstrings, not pinned here)
+    that separates the enclosure from a single point. (the taylor loops' bounds are pinned below, in
+    `test_taylor_bound_*`)
     """
     with localcontext() as ctx:
         ctx.prec = PREC + 30
         v = _atan(1 / Decimal(n)) if alternating else ((1 + 1 / Decimal(n)) / (1 - 1 / Decimal(n))).ln() / 2
         lo, hi = elementary._series_atan_inv(n, p, alternating)
         assert Decimal(lo) / 2 ** p <= v <= Decimal(hi) / 2 ** p
+
+
+# THE TAYLOR LOOPS' ERROR BOUNDS (IV-12). each loop stops at a term of at most one unit and widens its total by
+# `_widen(total, 2 * m + 2)` for the terms it left out. the interval rounding around the loop is wider than that tail, so no
+# sampled value shows a bound missing (the argument above `test_constant_series_hold_the_value`); so the bound is read where
+# it is made: `_widen` is wrapped to record its call, the omitted tail is summed independently in decimal (the terms the loop
+# added are counted by the calls of `_div_int`), and the recorded e must reach that tail
+
+def _dec(f: Fraction) -> Decimal:
+    return Decimal(f.numerator) / Decimal(f.denominator)
+
+
+def _watch(call):
+    """run `call()` with `_widen`, `_div_int` and `_mul` wrapped: (the last widen's e, terms divided, the `_mul` calls)"""
+    widened, divs, muls = [], [], []
+    real_widen, real_div, real_mul = elementary._widen, elementary._div_int, elementary._mul
+
+    def widen(a, e):
+        widened.append(e)
+        return real_widen(a, e)
+
+    def div_int(a, n):
+        divs.append(n)
+        return real_div(a, n)
+
+    def mul(a, b, p):
+        muls.append((a, b, p))
+        return real_mul(a, b, p)
+
+    elementary._widen, elementary._div_int, elementary._mul = widen, div_int, mul
+    try:
+        call()
+    finally:
+        elementary._widen, elementary._div_int, elementary._mul = real_widen, real_div, real_mul
+    return widened[-1], len(divs), muls
+
+
+def _pin_bound(e: int, counted: int, q: int, term) -> None:
+    """e (units of 2**-q) reaches |sum of term(k) for k > counted|, which is not zero"""
+    with localcontext() as ctx:
+        ctx.prec = 150
+        tail = Decimal(0)
+        k = counted + 1
+        while k < counted + 400:
+            t = term(k)
+            tail += t
+            if abs(t) < Decimal(10) ** -120:
+                break
+            k += 1
+        tail = abs(tail) * Decimal(2) ** q
+        assert tail > 0
+        assert e >= tail, (e, tail)
+
+
+def _fixed_mid(a, q: int) -> Decimal:
+    return _dec(Fraction(a[0] + a[1], 2 * 2 ** q))
+
+
+@pytest.mark.parametrize('p', [8, 20, 61, 130])
+@pytest.mark.parametrize('x', [Fraction(3, 10), Fraction(-1, 7), Fraction(1, 3), Fraction(-5, 16), Fraction(1, 1000)])
+def test_taylor_bound_exp(x, p):
+    e, counted, muls = _watch(lambda: elementary._exp_fix(elementary._fix(x, p), p))
+    q = muls[0][2]
+    with localcontext() as ctx:
+        ctx.prec = 150
+        r = _fixed_mid(muls[0][1], q)
+        _pin_bound(e, counted, q, lambda k: r ** k / math.factorial(k))
+
+
+@pytest.mark.parametrize('p', [8, 20, 61, 130])
+@pytest.mark.parametrize('x', [Fraction(17, 15), Fraction(5, 4), Fraction(5, 7), Fraction(4, 3), Fraction(2, 3), Fraction(9, 7)])
+def test_taylor_bound_log(x, p):
+    e, counted, muls = _watch(lambda: elementary._log_rational(x, p))
+    q = muls[0][2]
+    with localcontext() as ctx:
+        ctx.prec = 150
+        t = _fixed_mid(muls[0][0], q)
+        _pin_bound(e, counted, q, lambda k: t ** (2 * k + 1) / (2 * k + 1))
+
+
+@pytest.mark.parametrize('p', [8, 20, 61, 130])
+@pytest.mark.parametrize('x', [Fraction(1), Fraction(1, 2), Fraction(3, 4), Fraction(1, 3), Fraction(7, 8), Fraction(1, 100)])
+def test_taylor_bound_atan(x, p):
+    e, counted, muls = _watch(lambda: elementary._atan_rational(x, p))
+    q = muls[3][2]  # three halvings' squares, then the series' own
+    with localcontext() as ctx:
+        ctx.prec = 150
+        t = _fixed_mid(muls[3][0], q)
+        _pin_bound(e, counted, q, lambda k: (-1) ** k * t ** (2 * k + 1) / (2 * k + 1))
+
+
+@pytest.mark.parametrize('q', [8, 20, 61, 130])
+@pytest.mark.parametrize('odd', [1, 0])
+@pytest.mark.parametrize('r', [Fraction(3, 4), Fraction(-1, 3), Fraction(1, 5), Fraction(-7, 10), Fraction(1, 100)])
+def test_taylor_bound_sin_cos(r, odd, q):
+    rq = elementary._fix(r, q)
+    r2 = elementary._mul(rq, rq, q)
+    first = rq if odd else elementary._one(q)
+    e, counted, _ = _watch(lambda: elementary._series_sin_cos(first, r2, q, odd))
+    with localcontext() as ctx:
+        ctx.prec = 150
+        v = _fixed_mid(rq, q)
+        _pin_bound(e, counted, q, lambda k: (-1) ** k * v ** (2 * k + odd) / math.factorial(2 * k + odd))
+
+
+# THE EXTRA WORKING BITS NEAR 0 (IV-13): `_tiny_bits` is what makes a value near 0 (expm1, log1p) or near 1 (log with a
+# base) come out with p bits RELATIVE to itself. without it every function still returns a sound enclosure, only an
+# absolutely narrow one, and `_ziv` doubles p until the relative width is enough: slower, never wrong, so no value
+# test sees it go. read here as the relative width of one enclosure at one precision
+
+@pytest.mark.parametrize('k', [10, 200, 1000])
+@pytest.mark.parametrize('name, sign', [('expm1', 1), ('expm1', -1), ('log1p', 1), ('log1p', -1)])
+def test_tiny_bits_give_relative_width_near_zero(name, sign, k):
+    p = 64
+    lo, hi = elementary._enclose(name, sign * Fraction(1, 2 ** k), p)
+    assert lo <= hi and lo * hi > 0  # the value's sign is decided
+    assert (hi - lo) / abs(lo) <= Fraction(1, 2 ** (p + 2))  # measured 2**-71 and better; 2**-63 without the 8 extra bits
+
+
+@pytest.mark.parametrize('k', [10, 200, 1000])
+def test_tiny_bits_give_relative_width_of_a_log_with_a_base(k):
+    p = 64
+    lo, hi = elementary._enclose('log', 1 + Fraction(1, 2 ** k), p, base=Fraction(3))
+    assert lo > 0
+    assert (hi - lo) / lo <= Fraction(1, 2 ** (p - 3))  # measured 2**-62 and better; about 2**-54 without the 8 extra bits
+    lo, hi = elementary._enclose('log', Fraction(3), p, base=1 + Fraction(1, 2 ** k))
+    assert lo > 0
+    assert (hi - lo) / lo <= Fraction(1, 2 ** (p - 3))  # measured 2**-62 and better; about 2**-54 without the 8 extra bits
 
 
 # EXTREME POINTS: each checked against the oracle, or a documented value
