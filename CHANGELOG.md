@@ -38,6 +38,15 @@ may return the tight double where 2.0.0 gave up.
   `Timedelta` read exactly.
 * **relations**: pointwise `< <= > >=` returning a `TruthSet`, Allen relations, `before after adjoins overlaps`.
 * **`MultiInterval.parse(str)`**, and a `repr` that evaluates back to the same set.
+* **more operators**: `%`, `divmod` and `round(ndigits)` on a set, and `cancel_plus` beside `cancel_minus`.
+* **`multiinterval.ieee1788`**: 1788's own binary64 intervals and answers, a thin layer over the library (not a runtime
+  mode of `MultiInterval`).
+* **backends and numpy**: `pip install multiinterval[fast]` adds an optional gmpy2 backend (`MULTIINTERVAL_BACKEND`,
+  `backend.name()`), which computes the same doubles faster; numpy scalars, ufuncs and arrays work with sets, though
+  numpy is never imported by the library.
+* **warnings**: every lossy or surprising step warns with a subclass of `IntervalWarning` (`DomainClippedWarning`,
+  `IndeterminateResultWarning`, `HullWarning`, `EmptySetPropagationWarning`, `PowerLimitWarning` and
+  `PrecisionLimitWarning`).
 
 ### changed from v1
 
@@ -100,9 +109,10 @@ may return the tight double where 2.0.0 gave up.
   `[1e1048577]` was exact and is now the enclosure. a zero mantissa is `0` at once, a `_com` the enclosure made
   unbounded is `_dac`, and an exponent of any length is read, leading zeros too (it no longer hits python's 4300-digit
   limit: `[1e000...05]` was refused and is `[100000]`). the order of two ends is still decided exactly (equal far ends
-  of two kinds, `[0x<5**e>p<e>, 1e<e>]`, are a point, as before); only a decimal end against a hex one, one not built,
-  within about 2**-8000 of each other and with a power of ten longer than `EXACT_RESULT_LIMIT` bits plus the hex
-  mantissa's length, is refused with `UndefinedOperationError` (too close to order). a decimal mantissa, `p` or `q`,
+  of two kinds, `[0x<5**e>p<e>, 1e<e>]`, are a point, as before, and near ties are ordered by integers up to `5 ** |e|`
+  of `EXACT_RESULT_LIMIT` bits plus the hex mantissa's length); only a decimal end against a hex one, one not built,
+  within about 2**-8000 of each other and past that size, is refused with `UndefinedOperationError` (too close to
+  order). a decimal mantissa, `p` or `q`,
   or the radius of the uncertain form, of more than 4300 digits is still refused (now documented); a hex mantissa of
   any length is still read.
 * `Root` and `RootBox` are frozen dataclasses, not named tuples: `interval, unique = root` still unpacks, but indexing,

@@ -4,11 +4,13 @@ id: D-117
 title: 'IV-46 ruling: OQ-1 a decimal literal too long to build is coerced to its float enclosure with PowerLimitWarning; OQ-4 IV-46 blocks 2.0.0, via an rc2'
 actor: owner asked
 ruled_by: claude-fable-5-2
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 refs: [IV-46, IV-8, D-116]
 decided: 2026-12-08
 session: 2026-12-08b
 body_sha: sha256:003df2b22efce14dab2fabc55585417220514acd63bb36562c949b2c0c700f99
+accepted_by: claude-code/claude-opus-5-5
+covered_by: D-120
 ---
 
 Owner, 2026-12-08 (D-116, verbatim): OQ-1 "Hmmm I'm not sure, between outright refusal and coercion with a warning"; OQ-4 "Let's ask fable I'm not sure what the tradeoff is, but tbh I'm in no rush for 2.0 since I still have no users"

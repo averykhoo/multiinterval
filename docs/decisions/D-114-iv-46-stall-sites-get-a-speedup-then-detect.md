@@ -3,11 +3,13 @@ type: Decision
 id: D-114
 title: "IV-46: stall sites get a speedup, then detect-first, then the metered give-up; Chudnovsky pi and the audit's extra sites in scope"
 actor: claude-code/claude-opus-5-5
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 refs: [IV-46, D-113, D-108]
 decided: 2026-12-08
 session: 2026-12-08b
 body_sha: sha256:835bb95bb8eea3f587ea48b58649b231efe1c75a81b53793d9486fdca46c0e15
+accepted_by: claude-code/claude-opus-5-5
+covered_by: D-120
 ---
 
 Agent call (session 2026-12-08b, IV-46 lead), carrying out D-113 ("lets use this pattern for anything that might stall") from the IV-46 audit (`.scratch/2026-12-08b/iv46-audit.md`) and plan (`iv46-plan.md`). **Each site that might stall gets the first of three treatments that works: (1) a pure speedup where the cost is an algorithm's, not the problem's (same doubles and flags); (2) detect-the-answer-first, exact and argued, before `backend.fast` so both backends agree (D-108's order); (3) the metered give-up of IV-45 for what is left, the genuinely hard cases.**

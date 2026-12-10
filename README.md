@@ -96,7 +96,7 @@ Interval(float('-inf'), float('inf'))
 ## what it does
 
 * **values**: int and Fraction are exact and never rounded, but for a power too long to build (past
-  2**22 bits, about 1.26M digits: pown, pow, `exp2`, `exp10`, and a decimal or hex literal's end of that magnitude (`[1e100000000]` is `(MAX, inf)`); a fixed limit, not a setting), which becomes a float like an
+  2**22 bits: pown, pow, `exp2`, `exp10`, and a literal's end whose magnitude is `10**k` with `|k| > 1048576`, `2**k` with `|k| > 2097152` for a hex end, k the real magnitude, the mantissa's zeros counted (`[1e100000000]` is `(MAX, inf)`); a fixed limit, not a setting), which becomes a float like an
   irrational value, with a `PowerLimitWarning` (ignored by default; make it an error to forbid it). a power of exact
   operands, or any other value of an exact argument (`sin`, `log`, `atan2`, ...), too close to a double (or to a midpoint) to round within a work
   budget (for a power: too long to build, or irrational) (about 2**36 units, 17 s on one laptop; a count of work, never a
@@ -176,8 +176,8 @@ Interval(float('-inf'), float('inf'))
 * **1788 constructors** (M13g): `text_to_interval()` reads 1788's interval literals (`[1, 2]`,
   `[1,]`, `[entire]`, `3.56?1e2`, hex and `p/q` numbers), a syntax separate from
   `MultiInterval.parse`; `nums_to_interval()` takes two bounds. both give the exact set (but for a literal's power too long to build, whose end is its open float enclosure, with a
-  `PowerLimitWarning`; only a decimal end within 2**-8000 of a hex one, both too long to build for the exact
-  compare, is refused as "too close to order") with an
+  `PowerLimitWarning`; two such ends in two bases are ordered exactly, equal ones a point, up to a size, and only a decimal
+  end within 2**-8000 of a hex one, past that size, is refused as "too close to order") with an
   infinite end open, as 1788 reads one, and raise `UndefinedOperationError` (a `ValueError`) on
   invalid input, where 1788 signals `UndefinedOperation`
 * **decorated intervals** (M13g): `DecoratedInterval(x)` is a set with 1788's best decoration for it
@@ -383,7 +383,7 @@ adapter compares closed hulls in binary64 (`docs/archive/v2/v2-plan.md` "ieee 17
 | numbers of the empty set | NaN | `ValueError`; `mig`/`mag` of the set, not the hull; `ieee1788`'s are NaN | "1788's numeric ops on a multi-interval"; the layer: "the 1788 layer (M16b)" (b) (the owner's answer, 2026-10-03) |
 | reductions | NaN for nan, `inf + -inf`, `0 * inf` | `ValueError`; `ieee1788`'s are 1788's: NaN, but `inf` for an infinity operand of sumAbs and sumSquare, and `-0.0` for an exact zero rounded down | "2026-09-26 revision: owner answers to the open questions"; the layer: "the 1788 layer (M16b)" (b) |
 | zero | signed | one zero (but the layer's reductions give 1788's signed zero) | "2026-09-22 revision: signed zero dropped" |
-| warnings | none | `EmptySetPropagationWarning`, `DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning` | "empties and warnings" |
+| warnings | none | `EmptySetPropagationWarning`, `DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning`, `PowerLimitWarning`, `PrecisionLimitWarning` | "empties and warnings" |
 
 not departures but additions with no 1788 counterpart: `%`, `//`, `divmod`, `round(ndigits)`, the
 Allen relations and matrices, `TruthSet` comparisons.
