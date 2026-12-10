@@ -422,3 +422,4 @@
 {"at": "2026-12-10T17:43:25+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-31", "path": "docs/decisions/D-31-a-result-s-number-type-says-where-its-value.md", "fields": [], "mechanical": false}
 {"at": "2026-12-10T17:43:26+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-40", "path": "docs/decisions/D-40-v2-consolidated-decisions-2026-08-16.md", "fields": [], "mechanical": false}
 {"at": "2026-12-10T17:43:27+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-42", "path": "docs/decisions/D-42-degenerate-indeterminate-boxes-return.md", "fields": [], "mechanical": false}
+{"at": "2026-12-10T17:43:28+08:00", "session": "2026-12-10b", "actor": "claude-code/claude-sonnet-5-5", "op": "amend", "id": "D-33", "path": "docs/decisions/D-33-m14b-open-s-build-defaults-beside-d32-awaiting.md", "fields": [], "mechanical": false}

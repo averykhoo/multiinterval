@@ -27,3 +27,7 @@ default, asked as Q27 (a).
   (`acos([-1.0000000000000002, -1.0])` open around pi, as D32 says)
 * **a point of two types is not a representation**: `normalize` makes it exact (D32's tie, within one piece) and
   `kernel.is_valid` refuses it, so `from_cuts` raises on `(Cut(2.0, BELOW), Cut(2, ABOVE))`, which it took before
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Status: the text says "confirmed 2026-10-08 by the owner, as built (Q27 (a), D35)". The confirmation is recorded in D-35 (actor owner). Actor stays unrecorded (the build defaults were the session's); whether to accept is the owner's.
