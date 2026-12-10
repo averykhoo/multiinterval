@@ -30,3 +30,7 @@ recovery path.
 **separately.** `f(A ∪ B) == f(A) ∪ f(B)` is false for reciprocal under the direction-from-the-piece
 rule with *any* value of `1/[0]`: `A = [-1, 0)`, `B = [0]` gives `1/(A ∪ B)` = `[-inf, -1]` but
 `1/A ∪ 1/B` = `(-inf, -1]` (with D1's flag propagation). that law is only `⊇` for reciprocal/div.
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Status: the record says "amended same day: D1 and D2 were decided after this entry"; the settled answers are in D-43 (D1-D6). Stays BUILT.
