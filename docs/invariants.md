@@ -47,3 +47,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** takes 2547 s, local only by owner rule
 - **control:** individual: tools/coremath.py status lists stale files; owner decides the run
 - **from:** IV-44, session 2026-12-10b
+
+## RISK-7: ci_watch.sh's copy of fuzz.yml's paths-ignore is not tested for agreement with fuzz.yml
+
+- **affects:** sessions watching a push
+- **why not eliminated:** a cheap agreement test was left out of scope
+- **control:** reduce: exit 3 names a wanted run that never appeared, and the watcher brief cross-checks gh run list
+- **from:** IV-27, session 2026-12-10b
