@@ -26,3 +26,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** the guard is unreachable on any real argument, so no input can exercise it
 - **control:** individual: individual: the Mahler argument in elementary._residual's comment and docs/evidence/IV-46-wave3b-periodic-residual-2026-12-09.md
 - **from:** IV-46, session 2026-12-08b
+
+## RISK-4: scalar evaluator call path changed for log with a base
+
+- **affects:** library users calling log with a base near 1
+- **why not eliminated:** the precision bits are needed to answer near-1 arguments
+- **control:** reduce: new scale-model and bracket tests, gate, gmpy2 gate before push, CORE-MATH full check offered to the owner
+- **from:** IV-50, session 2026-12-10b
