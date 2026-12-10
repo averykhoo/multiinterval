@@ -150,3 +150,7 @@ split by domain, layered so imports only point downward (no cycles):
 * retire `interval.py` (the alternative debug implementation) — the sampling oracle does that job better, and a second implementation is a maintenance tax
 * keep `__getitem__` slicing (`x[0:5]` as restriction); `in` = scalar membership + documented subset alias; subset stays a named method since `<=` is the tri-state comparator
 * `__bool__` = non-empty, explicitly (set precedent) — distinct from tri-state comparisons, which raise on ambiguity
+
+## Amendments
+
+- **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Status: the record says "partly superseded 2026-09-22"; signed zero, zero modes, config.py, mixins and the measure name are dropped (see D-41, D-37), and a 2026-09-23 subsection by D-42/D-43. Partial, so it stays BUILT; each subsection carries its own marker.
