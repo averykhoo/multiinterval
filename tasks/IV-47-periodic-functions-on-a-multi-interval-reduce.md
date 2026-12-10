@@ -4,12 +4,14 @@ id: IV-47
 title: 'Periodic functions on a multi-interval: reduce pieces mod 2pi and merge before evaluating (owner idea, measure first)'
 brief: owner 2026-12-08; measure the saving before building; not an IV-46 blocker
 pri: LATER
-state: open
+state: closed
 deps: []
 source: session 2026-12-08b
 created: 2026-12-08
-moved: 2026-12-08b
+moved: 2026-12-10b
 updated: 2026-12-10b
+status: deprecated
+closed: 2026-12-10b
 ---
 
 Periodic functions on a multi-interval: reduce every piece mod 2pi, merge, then evaluate (owner idea, measure first)
@@ -40,3 +42,5 @@ useful part.
 - 2026-12-08b (claude-code/claude-opus-5-5): Owner, 2026-12-08, verbatim: "Oh so it's because we're taking modulo an irrational? Hmm is there any efficient way to take a big number mod an irrational?" Coordinator answer: yes, an information bound: x mod 2pi to absolute accuracy eps needs pi to about log2|x| + log2(1/eps) bits, for any method. Payne-Hanek (libm) makes it cheap when x = m * 2^e has a SHORT mantissa m: only the bits of 1/pi in a window at position e matter, so the cost is about len(m) plus having those bits; libms precompute them for e <= 1024. For a huge e the window still has to be computed (no known digit-extraction formula for binary digits of 1/pi; BBP gives hex digits of pi itself), but once cached it serves every end with a short mantissa. Gains here: ends like 3 * 2**5000000 (today: pi to 5e6 bits each time it is not cached); none for 10**100000 (its odd part 5**100000 is 232k bits long).
 - 2026-12-08b (claude-code/claude-opus-5-5): Owner, 2026-12-08, verbatim: "Fingers crossed anything with a large number as an endpoint is also large, larger than 2pi, in who h case we can exit early, but I guess that means we need to sort the intervals within each multiinterval and work on adding them to the mod output based on effort (I guess this is closeness to zero) and likelihood to minimize future effort (size). Any ideas how to do that?" Coordinator sketch: (1) the exit is on the OUTPUT, not the circle: sin/cos are done at [-1, 1] once the pieces processed so far hit both a maximum and a minimum, often long before the reduced pieces cover 2pi; (2) order pieces by a cheap key: any piece of width >= 2pi first (answer at once, no reduction), then ascending cost, where cost is the ends' bit lengths (numerator and denominator, read without arithmetic), ties broken by width descending; (3) process in that order, stop when the output is the full range, so the costly ends (huge magnitude) are the ones most often never reduced; (4) a big end is NOT always a wide piece ([10**100000, 10**100000 + 1] is narrow and costly); for those nothing is skipped. The same order serves tan/cot (exit at the whole line once a pole is inside).
 - 2026-12-10b (claude-code/claude-sonnet-5-5): Measured 2026-12-10 (script .scratch/backlog-2026-12-10/iv47/measure.py, single process, best of 3): sin/cos/tan on 100-200 narrow pieces cost 13-64 ms in all (0.1-0.3 ms a piece); floor_over_pi, the reduction merging cannot skip, is only 5-9 percent of that, so the other ~92 percent (end evaluation, rounding, normalize) is all merging could save. That saving exists only when many pieces share a phase mod 2pi (dense same-phase: up to ~90 percent in principle); for pieces that never overlap mod 2pi (spread, fractions, huge 1e200 ends) it is 0 and the merge bookkeeping is pure added cost. A merge needs reduced positions compared at pi precision, i.e. a low-precision floor_over_pi entry in elementary.py (CORE-MATH closure) and rounding-correct coverage logic, for a gain of a few ms on a contrived input. Not built: not worth the risk or the evaluator change; the owner's own worry (every piece maps elsewhere, all wasted) is the common case.
+- 2026-12-10b (claude-code/claude-opus-5-5): closed: IV-47: measured, not built (owner: measure first). Merging pieces mod 2pi saves time only when many pieces share a phase; floor_over_pi is 5-9 percent of the cost; pieces that never overlap mod 2pi (the common case, as the owner feared) gain nothing and pay the bookkeeping; a merge needs a new low-precision entry in the scalar evaluator. Script .scratch/backlog-2026-12-10/iv47/measure.py; numbers in the task log. Reopen if a real workload has many same-phase pieces.
+  residual risk: none
