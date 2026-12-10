@@ -4,6 +4,14 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-10b · kind: open
+
+- **opened:** 2026-12-10T08:35:59+08:00 by claude-code/claude-opus-5-5
+- **continues:** 2026-12-10a
+- **start head:** 2f8a5856d3ee403ab2b4e391426d863c3ba5fbd2
+
+---
+
 ## 2026-12-10a · kind: close
 
 - **rows:** IV-8 (commented: fable review of D-114..D-119); IV-50 (filed at NEXT)
