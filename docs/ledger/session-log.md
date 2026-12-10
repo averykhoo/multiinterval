@@ -4,10 +4,34 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-10b · kind: open
+## 2026-12-10b · kind: close
 
-- **opened:** 2026-12-10T08:35:59+08:00 by claude-code/claude-opus-5-5
 - **continues:** 2026-12-10a
+- **rows:** IV-8 (closed: 2.0.0 released); IV-50, IV-14, IV-42, IV-17, IV-48, IV-47 (closed); IV-27,
+  IV-43, IV-10, IV-15, IV-37, IV-11, IV-23, IV-18 (partial, left open); IV-52 (filed)
+- **receipts:**
+  - guards: gate:itf 27878 passed, gate:rest 8344 passed 1 skipped (on HEAD's code); lint: G-W5 only
+  - read: orient, HANDOFF.md, the IV task files
+  - asked: none raised in chat
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-09a
+- **summary** (the owner digest):
+  - 2.0.0 released and installed-trial verified (D-121); fable's D-114..D-119 review accepted and
+    docs updated before it.
+  - Backlog after 2.0 built in 10 verified waves, all local commits: IV-50, IV-48, IV-47, IV-17,
+    IV-42, IV-14 closed; others partial with owner halves noted in their tasks.
+  - IV-47: sorted early exit for sin/cos/tan/cot and scalar %/divmod (47f27c8); sin 739->2 ms, x%10
+    124->3 ms on a wide piece beside huge ends; covered PrecisionLimitWarnings dropped, even under
+    an error filter (agent call, flagged).
+  - Nothing pushed since 24117c2: 2.0.1 release and push are the owner's (gate:gmpy2 and fuzz x10
+    needed first: elementary.py changed).
+  - NOW is empty (G-W5): owner picks the next item.
+- **Still owed:**
+  - owner: CORE-MATH full check? (elementary touched by IV-50, IV-48, IV-19)
+  - owner: 2.0.1 release and push of the local commits
+  - owner: pick NOW (G-W5); review D-122 PROVISIONAL
+  - owner: IV-7, IV-38, IV-21 (conda env), IV-26 (CI matrix push), owner halves of
+    IV-11/15/18/19/23/37/10, IV-41 empty-list sign, IV-16 M(2)**2**60 derivative, IV-52
 - **start head:** 2f8a5856d3ee403ab2b4e391426d863c3ba5fbd2
 
 ---
