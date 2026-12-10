@@ -61,3 +61,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** found by the round-3 verifier, rare and the exception still propagates
 - **control:** individual: none yet; noted in the close
 - **from:** IV-47, session 2026-12-10b
+
+## RISK-9: exp derivative loosened by under 1e-10 would pass the tightness test
+
+- **affects:** maintainers of autodiff
+- **why not eliminated:** the test tolerance is 1e-10 by design
+- **control:** reduce: tests/test_autodiff.py::test_op_derivative_is_tight_at_a_point
+- **from:** IV-17, session 2026-12-10b
