@@ -41,7 +41,9 @@ artifact the way a stranger would. Its brief says:
 - **Clean up:** remove the environment, confirm it is gone, delete the temp directory, and leave
   nothing running.
 
-The repo's own suite against the installed package (`tools/installed_trial.sh`) takes its tests from the tag `v<version>` via `git archive` (override with `MI_TRIAL_REF`), never from the working tree.
+The repo's own suite against the installed package (`tools/installed_trial.sh`) takes its tests
+from the tag `v<version>` via `git archive` (override with `MI_TRIAL_REF`), never from the working
+tree.
 
 ## After the trial
 
