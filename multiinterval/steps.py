@@ -36,6 +36,7 @@ from fractions import Fraction
 from numbers import Integral
 from typing import Any
 from typing import Callable
+from typing import List
 from typing import Optional
 from typing import Tuple
 
@@ -120,7 +121,11 @@ def step(name: str, a: Cuts, ndigits: Optional[int] = None, outward: bool = Fals
     # count counts distinct grid values: every f here is non-decreasing and the pieces are in order, so
     # a piece's values start at or after the last one listed, and a value two pieces share (`ceil` of
     # `[0, 1/2]` and `[7/10, 2]`, or trunc's 0 on each side of its split) is counted once (M14-breadth)
-    out, count, hulled, listed = [], 0, False, None
+    out: List[Any] = []
+    count, hulled = 0, False
+    listed: Any = None
+    first: Any
+    last: Any
     for rule, (lo, lo_closed, hi, hi_closed) in tagged:
         # an integer is exact on a float piece too, as python's `math.floor` (D32); a finer grid's value (0.12)
         # is no double, so a float piece rounds it, as python's `round(x, 2)`

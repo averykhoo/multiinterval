@@ -117,7 +117,7 @@ def sum_abs(xs: Iterable, *, rounding: str = 'nearest') -> float:
     >>> sum_abs([1, -2.5, Fraction(-1, 2)])
     4.0
     """
-    return _rounded((abs(x) for x in _operands(xs)), rounding)
+    return _rounded((abs(x) for x in _operands(xs)), rounding)  # type: ignore[misc]  # abs() of a union joins to object in the stubs
 
 
 def sum_sqr(xs: Iterable, *, rounding: str = 'nearest') -> float:

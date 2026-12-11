@@ -61,6 +61,7 @@ def _mid(lo: Any, hi: Any, rounded: bool) -> Value:
         return round_value(lo, NEAREST) if rounded else lo  # `[0, 0.0]` holds one float end
     if is_infinite(lo) and is_infinite(hi):
         return 0.0 if rounded else 0
+    m: Value
     if is_infinite(lo) or is_infinite(hi):
         m = -MAX if lo == -INF else MAX
     else:
@@ -114,7 +115,7 @@ def wid(cuts: Cuts) -> Value:
 def mag(cuts: Cuts) -> Value:
     """the magnitude, `sup {abs(x) : x in A}`"""
     lo, hi = _hull(cuts, 'magnitude')
-    m = max(abs(lo), abs(hi))
+    m = max(abs(lo), abs(hi))  # type: ignore[call-overload]  # abs() of a union joins to object in the stubs
     return round_value(m, UP) if has_finite_float(cuts) else m
 
 
@@ -122,5 +123,5 @@ def mig(cuts: Cuts) -> Value:
     """the mignitude, `inf {abs(x) : x in A}`: of the set, so a gap around zero counts"""
     if not cuts:
         raise ValueError('the empty set has no mignitude')
-    m = min(0 if lo <= 0 <= hi else min(abs(lo), abs(hi)) for lo, _, hi, _ in pieces(cuts))
+    m = min(0 if lo <= 0 <= hi else min(abs(lo), abs(hi)) for lo, _, hi, _ in pieces(cuts))  # type: ignore[call-overload]  # as in mag
     return round_value(m, DOWN) if has_finite_float(cuts) else m

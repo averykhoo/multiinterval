@@ -51,6 +51,7 @@ from typing import Optional
 from typing import Tuple
 
 from multiinterval import kernel
+from multiinterval.applicator import Box
 from multiinterval.applicator import OpDescriptor
 from multiinterval.applicator import Piece
 from multiinterval.applicator import Unbuilt
@@ -157,7 +158,7 @@ def _pos(x: Value) -> Value:
 
 
 def _abs(x: Value) -> Value:
-    return abs(x)
+    return abs(x)  # type: ignore[return-value]  # abs() of int | Fraction | float joins to object in the stubs
 
 
 def _holds(p: Piece, v: Value) -> bool:
@@ -173,13 +174,13 @@ def _reaches(p: Piece, v: Value, upward: bool) -> bool:
     return lo < v or (lo == v and lo_closed)
 
 
-def _min_attained(v: Value, box: Tuple[Piece, Piece]) -> bool:
+def _min_attained(v: Value, box: Box) -> bool:
     """min(x, y) == v: one of them is v and the other is at least v"""
     a, b = box
     return (_holds(a, v) and _reaches(b, v, True)) or (_holds(b, v) and _reaches(a, v, True))
 
 
-def _max_attained(v: Value, box: Tuple[Piece, Piece]) -> bool:
+def _max_attained(v: Value, box: Box) -> bool:
     a, b = box
     return (_holds(a, v) and _reaches(b, v, False)) or (_holds(b, v) and _reaches(a, v, False))
 

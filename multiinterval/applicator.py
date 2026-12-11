@@ -32,8 +32,10 @@ import warnings
 from contextlib import contextmanager
 from contextvars import ContextVar
 from itertools import product
+from types import FrameType
 from typing import Any
 from typing import Callable
+from typing import Iterable
 from typing import Iterator
 from typing import List
 from typing import NamedTuple
@@ -173,12 +175,14 @@ def evaluate_box(desc: OpDescriptor, box: Box) -> Optional[Piece]:
     (inf, True, inf, True)
     """
     ends = [_ends(p) for p in box]
+    corners: Iterable[Any]
     if desc.monotone is None:
         corners = product(*ends)
     else:
         corners = (tuple(e[0] if d > 0 else e[-1] for e, d in zip(ends, desc.monotone)),
                    tuple(e[-1] if d > 0 else e[0] for e, d in zip(ends, desc.monotone)))
-    lows, highs = [], []
+    lows: List[Any] = []
+    highs: List[Any] = []
     for corner in corners:
         args = tuple(value for value, _, _ in corner)
         dirs = tuple(d for _, _, d in corner)
@@ -325,7 +329,8 @@ def warn(category: Type[Warning], message: str) -> None:
     if collecting is not None:
         collecting.append((category, message))
         return
-    frame, level = sys._getframe(0), 1
+    frame: Optional[FrameType] = sys._getframe(0)
+    level = 1
     while frame is not None and os.path.normcase(frame.f_code.co_filename).startswith(_PACKAGE_DIR):
         frame, level = frame.f_back, level + 1
     warnings.warn(message, category, stacklevel=level)

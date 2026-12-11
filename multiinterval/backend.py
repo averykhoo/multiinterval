@@ -54,7 +54,7 @@ def _release(version: str) -> Optional[Tuple[Tuple[int, int, int], bool]]:
     match = _RELEASE.fullmatch(version.strip().lower())
     if match is None:
         return None
-    release = tuple(int(x) for x in match.group(1, 2)) + (int(match.group(3) or 0),)
+    release = (int(match.group(1)), int(match.group(2)), int(match.group(3) or 0))
     rest = match.group(4)
     if _FINAL.fullmatch(rest):
         return release, True

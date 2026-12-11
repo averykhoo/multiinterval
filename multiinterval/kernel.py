@@ -14,6 +14,7 @@ from typing import Any
 from typing import Callable
 from typing import Iterable
 from typing import Iterator
+from typing import List
 from typing import NamedTuple
 from typing import Tuple
 from typing import Union
@@ -72,7 +73,7 @@ def normalize(pairs: Iterable[Pair]) -> Cuts:
     """
     # the hot path of every operation: a cut's value is read as `cut[0]`, and a type is compared before a value
     # (a tie costs about 1.2x the plain sweep's time, measured 2026-10-08)
-    out = []
+    out: List[Cut] = []
     for start, end in sorted(pairs):
         if start >= end:
             continue
@@ -118,7 +119,7 @@ def _exact_points(out: list) -> Cuts:
     return tuple(out)
 
 
-def pairs(cuts: Cuts) -> Iterator[Pair]:
+def pairs(cuts: Iterable[Cut]) -> Iterator[Pair]:
     """the `(start, end)` cut pairs of a cut tuple"""
     it = iter(cuts)
     return zip(it, it)
@@ -155,7 +156,7 @@ class Builder:
     __slots__ = ('_pairs',)
 
     def __init__(self) -> None:
-        self._pairs = []
+        self._pairs: List[Pair] = []
 
     def add_piece(self, lo: Any, hi: Any, lo_closed: bool = True, hi_closed: bool = True) -> 'Builder':
         self._pairs.append(checked_piece(lo, hi, lo_closed, hi_closed))
@@ -195,7 +196,7 @@ def sweep(cut_tuples: Iterable[Cuts], keep: Callable[[int], bool], first_wins: b
             events.append((end, -1, mine))
     events.sort()
 
-    out = []
+    out: List[Cut] = []
     depth = 0
     inside = keep(0)
     if inside:
@@ -326,7 +327,7 @@ class Size(NamedTuple):
 
 def size(cuts: Cuts) -> Size:
     rays = 0
-    length = 0
+    length: Value = 0
     half_points = 0
     for lo, lo_closed, hi, hi_closed in pieces(cuts):
         half_points += (1 if lo_closed else -1) + (1 if hi_closed else -1)

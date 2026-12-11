@@ -64,14 +64,14 @@ def normalize_value(value: Any) -> Value:
         if isinstance(value, Rational):  # gmpy2's mpq: exact by type, as a Fraction
             exact = Fraction(int(value.numerator), int(value.denominator))
             return int(exact) if exact.denominator == 1 else exact
-        exact = _exact_value(value)  # exact where float() would round
-        if exact is not None:
+        inexact = _exact_value(value)  # exact where float() would round
+        if inexact is not None:
             try:
-                rounded = float(exact)  # correctly rounded
+                rounded = float(inexact)  # correctly rounded
             except OverflowError:  # past the doubles
                 rounded = None
-            if rounded != exact:  # float() would have moved it: keep it exact
-                return int(exact) if exact.denominator == 1 else exact
+            if rounded != inexact:  # float() would have moved it: keep it exact
+                return int(inexact) if inexact.denominator == 1 else inexact
             value = rounded  # a double: the float, as ever
     value = float(value)
     if math.isnan(value):

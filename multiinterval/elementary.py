@@ -28,8 +28,12 @@ from fractions import Fraction
 from functools import lru_cache
 from typing import Any
 from typing import Callable
+from typing import ContextManager
 from typing import Iterator
+from typing import List
 from typing import Optional
+from typing import cast
+from typing import overload
 from typing import Tuple
 
 from multiinterval.rounding import DOWN
@@ -109,7 +113,7 @@ class _Work:
 
     def __init__(self) -> None:
         self.spent = self.now = self.q = self.terms = 0
-        self.last = None
+        self.last: Any = None  # `(lo, hi)` once an iteration has run
         self.ln2 = False
 
     def begin(self, q: int) -> None:
@@ -146,8 +150,14 @@ def _units(q: int) -> int:
     return q * math.isqrt(q)
 
 
+@overload
+def _metered(work: _Work) -> ContextManager[_Work]: ...
+@overload
+def _metered(work: None) -> ContextManager[None]: ...
+@overload
+def _metered(work: Optional[_Work]) -> ContextManager[Optional[_Work]]: ...
 @contextlib.contextmanager
-def _metered(work: Optional[_Work]) -> Iterator[Optional[_Work]]:
+def _metered(work: Optional[_Work]) -> Iterator[Any]:
     """`work` (a `_Work`, or None for none) as the active meter inside the block, the one outside restored after"""
     token = _METER.set(work)
     try:
@@ -262,7 +272,7 @@ def _cached(charge: Callable[[int], int]) -> Callable[..., Any]:
             with _metered(None):
                 return _shift(at(top), p - top)
         constant.__doc__ = compute.__doc__
-        constant.cache_clear = at.cache_clear
+        constant.cache_clear = at.cache_clear  # type: ignore[attr-defined]  # a function attribute, as lru_cache sets
         return constant
     return wrap
 
@@ -984,9 +994,9 @@ def rounded(name: str, x: Any, direction: int, base: Any = None, op: Optional[st
     if is_infinite(x):  # atan(±inf) = ±pi/2, acot(-inf) = pi: pi is no hard case, so no meter
         with _metered(None):
             if name == 'acot':
-                return _ziv(lambda p: _fractions(_pi(p), p), direction)
+                return cast(float, _ziv(lambda p: _fractions(_pi(p), p), direction))  # no cap, no meter: never None
             sign = 1 if x > 0 else -1
-            return sign * _ziv(lambda p: _fractions(_shift(_pi(p), -1), p), direction * sign)
+            return sign * cast(float, _ziv(lambda p: _fractions(_shift(_pi(p), -1), p), direction * sign))
     x = Fraction(x)
     outside = _beyond(name, x, base)
     if outside is not None:
@@ -1252,7 +1262,7 @@ class _Resolved(Exception):
 
 def _periodic_enclose(name: str, x: Fraction, direction: int) -> Callable[[int], Any]:
     """`_enclose` for one of `_PERIODIC`, which looks at the residual once, as p reaches `_RESIDUAL_AT`"""
-    looked = []
+    looked: List[int] = []
 
     def enclose(p: int) -> Tuple[Fraction, Fraction]:
         if p >= _RESIDUAL_AT and not looked:
@@ -1352,7 +1362,7 @@ def exact_power_bits(x: Any, n: int) -> int:
     return abs(n) * max(x.numerator.bit_length(), x.denominator.bit_length())
 
 
-def exact_pow(x: Any, y: Any, limit: int = EXACT_POWER_LIMIT, too_long: Optional[Callable[..., Any]] = None) -> Any:
+def exact_pow(x: Any, y: Any, limit: int = EXACT_POWER_LIMIT, too_long: Any = None) -> Any:
     """
     `x ** y` where it is rational, None where it is not (then `rounded_pow` is needed), for exact
     finite x > 0, or x = 0 with y > 0. with y = a/b in lowest terms it is rational iff x is a b-th
