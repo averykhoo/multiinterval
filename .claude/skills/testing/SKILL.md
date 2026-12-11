@@ -242,6 +242,23 @@ per seed at the default n (2026-10-07). exit 0 is no lead. not in CI or prepush;
 the layer or what it calls. what it found, the sabotage that shows it can go red, and the lead family decided by hand (a non-empty
 `mulRevTen`): `references/python-1788-libraries-2026-10-07.md`.
 
+## lint: tools/lint.sh (IV-60, S-1)
+
+`bash tools/lint.sh` (needs `pip install -e ".[lint]"`; `LINT_PYTHON` names the interpreter): ruff check, mypy, pyrefly against
+`tools/pyrefly-baseline.json`, zizmor `--offline`; ci.yml's `lint` job runs it. seconds, not in the gate ledger. the choices and what
+each tool found are in the decision records of IV-60 (grep `docs/decisions/` for `pyrefly`).
+
+* ruff: `[tool.ruff]` selects F, E9, B, PLE, PLW, PLR0124/0133, SIM101/201/202, PIE, C4, PERF, RUF012/RUF059; no UP, no S, no
+  format. `x != x` and `x == x` are deliberate nan tests in the library: `# noqa: PLR0124  reason`. tests have a per-file ignore list
+  in pyproject.toml
+* pyrefly: 25 baselined findings, annotation-level, none a runtime bug (mypy is clean). a NEW finding fails; fix it, or if it is a
+  false positive, regenerate with `python -m pyrefly check --baseline tools/pyrefly-baseline.json --update-baseline` and say why in the commit
+* manual, before a release: `pyright --verifytypes multiinterval --ignoreexternal` on the installed package (a plain `pip install .`
+  in a scratch env, that env's python and Scripts first on PATH): 81.6% complete, 151 findings (2026-12-12): mostly unannotated
+  public constants and `tuple[Unknown, ...]` returns
+* sabotage: plant an unused `import os` (ruff), an untyped `def` (mypy), `return "a" + 1` in a `-> int` function (pyrefly) in
+  `multiinterval/errors.py`, or an unpinned `uses: actions/checkout@v5` (zizmor); `tools/lint.sh` must exit 1 each time
+
 ## other tools
 
 * `$PY tools/itf1788_census.py`: the itf1788 counts quoted in the docs (vectors, ops, divergence keys

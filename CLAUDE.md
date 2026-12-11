@@ -24,6 +24,19 @@ background). commit when `tools/gate.py status --require commit` exits 0. python
 `C:/Users/user/anaconda3/envs/intervals/python.exe`. then the record engine's lint (seconds), so the whole
 gate is `python -m pytest -q && context-engine lint`.
 
+## lint: `tools/lint.sh` (IV-60, S-1)
+
+`bash tools/lint.sh` after `pip install -e ".[lint]"` (the pinned tools; `LINT_PYTHON=<python>` to name the
+interpreter): `ruff check` (bug-finding rules only, `[tool.ruff]`), `mypy`, `pyrefly check` against
+`tools/pyrefly-baseline.json`, `zizmor` on the workflows; ci.yml's `lint` job runs the same script. it takes
+seconds and is not in `tools/gate.py`'s ledger (a verdict there would only stale on every edit, and the gate's
+phases are pytest runs): run it before a commit that touched code, tests, tools or a workflow, and keep it green; a
+ruff finding is fixed or gets a `# noqa: RULE reason`, never a blanket ignore. before tagging a release, also
+`pyright --verifytypes multiinterval --ignoreexternal` against the installed package (a non-editable `pip install
+.`, with that env's Scripts on PATH; pyright finds the package through the interpreter on PATH): type completeness
+81.6%, 151 findings on 2026-12-12 (`testing` skill § lint); a drop is a regression to look at, it does not fail
+anything.
+
 ## push (owner, 2026-09-29: fuzzing runs fully autonomously or not at all)
 
 nobody reads CI email. a push is only done by a session that stays to see its runs finish:
