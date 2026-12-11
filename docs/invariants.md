@@ -117,3 +117,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** shared laptop at 100% CPU
 - **control:** collective: run prepush detached with nothing else of this session's running; the owner can pause the indexer
 - **from:** IV-53, session 2026-12-11a
+
+## RISK-17: a skipped local tools/lint.sh run is caught only after push, and the lint extra's == pins go stale with no bot to bump them
+
+- **affects:** the next session that pushes code
+- **why not eliminated:** a lint verdict in tools/gate.py's ledger would stale on every edit; dependabot is scoped to github-actions by choice
+- **control:** collective: ci.yml's lint job runs tools/lint.sh on every push; CLAUDE.md § lint asks for it before a commit
+- **from:** IV-60, session 2026-12-12a
