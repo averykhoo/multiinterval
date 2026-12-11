@@ -25,3 +25,5 @@ Adopt a lint and static-check toolchain (S-1): trial pyrefly (and ty) beside myp
 - pyproject.toml `[tool.mypy]`, `.github/workflows/ci.yml`, `tools/gate.py` (BACKEND_FILES, phases), CLAUDE.md § gate and § push
 
 ## Log
+
+- 2026-12-12a (claude-code/claude-sonnet-5-5): lint toolchain built and gated locally (gate:itf 27878 passed, gate:rest 8348 passed; first rest run red only from 0xC0000142 spawn failures under load). D-127 PROVISIONAL. Not pushed; CI lint job unseen. No real bug found.
