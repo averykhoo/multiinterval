@@ -96,3 +96,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** those functions never give a rational non-double result from doubles
 - **control:** individual: add a sqrt or exp2 example to the non-slow float test
 - **from:** IV-10, session 2026-12-11a
+
+## RISK-14: no real installed env has run the new script end to end; only a fake site-packages harness
+
+- **affects:** the 2.1.0 release
+- **why not eliminated:** creating a conda env is the release step's, not this task's
+- **control:** individual: the next release's installed trial (IV-54) runs it for real
+- **from:** IV-52, session 2026-12-11a
