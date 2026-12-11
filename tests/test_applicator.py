@@ -29,7 +29,6 @@ from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import kernel
 from multiinterval import ops
-from multiinterval.applicator import OpDescriptor
 from multiinterval.applicator import apply_binary
 from multiinterval.applicator import apply_unary
 from multiinterval.applicator import evaluate_box

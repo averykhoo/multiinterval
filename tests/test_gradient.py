@@ -20,7 +20,6 @@ the helpers `_check`, `_arb`, `_coefficient`, `_lift_arb` and `boxes` are `tests
 from fractions import Fraction
 
 import pytest
-from flint import arb
 from flint import arb_series
 from hypothesis import example
 from hypothesis import given

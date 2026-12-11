@@ -1,0 +1,8 @@
+# github-actions only (IV-60, S-1): the workflows pin every action by commit SHA, so a bump is a reviewed PR. the package has
+# no runtime dependencies and its test/lint extras are pinned or floored on purpose, so pip is not watched
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

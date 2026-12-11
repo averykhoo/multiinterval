@@ -14,7 +14,6 @@ import pytest
 
 from multiinterval import PowerLimitWarning
 from multiinterval import PrecisionLimitWarning
-from multiinterval import ieee1788
 from multiinterval import text_to_interval
 from multiinterval.elementary import EXACT_RESULT_LIMIT
 from multiinterval.errors import UndefinedOperationError

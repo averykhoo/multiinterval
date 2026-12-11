@@ -1,0 +1,179 @@
+{
+  "errors": [
+    {
+      "column": 5,
+      "path": "multiinterval/elementary.py",
+      "name": "inconsistent-overload",
+      "concise_description": "Overload return type `ContextManager[_Work]` is not assignable to implementation return type `_GeneratorContextManager[Any]`",
+      "severity": "error"
+    },
+    {
+      "column": 5,
+      "path": "multiinterval/elementary.py",
+      "name": "inconsistent-overload",
+      "concise_description": "Overload return type `ContextManager[None]` is not assignable to implementation return type `_GeneratorContextManager[Any]`",
+      "severity": "error"
+    },
+    {
+      "column": 5,
+      "path": "multiinterval/elementary.py",
+      "name": "inconsistent-overload",
+      "concise_description": "Overload return type `ContextManager[_Work | None]` is not assignable to implementation return type `_GeneratorContextManager[Any]`",
+      "severity": "error"
+    },
+    {
+      "column": 34,
+      "path": "multiinterval/functions.py",
+      "name": "unbound-name",
+      "concise_description": "`per_piece` may be uninitialized",
+      "severity": "error"
+    },
+    {
+      "column": 59,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 79,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 99,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 117,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 43,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 63,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 43,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 61,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 65,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 61,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 46,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 42,
+      "path": "multiinterval/functions.py",
+      "name": "bad-argument-count",
+      "concise_description": "Expected 3 positional arguments, got 4 in function `_Function.end`",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "multiinterval/multi_interval.py",
+      "name": "bad-override-param-name",
+      "concise_description": "Class member `OutwardMultiInterval.__rpow__` overrides parent class `MultiInterval` in an inconsistent manner",
+      "severity": "error"
+    },
+    {
+      "column": 5,
+      "path": "multiinterval/reverse.py",
+      "name": "bad-assignment",
+      "concise_description": "`list[Any]` is not assignable to `tuple[Any, ...]`",
+      "severity": "error"
+    },
+    {
+      "column": 24,
+      "path": "multiinterval/steps.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `float | int | Unknown` is not assignable to parameter `start` with type `SupportsIndex` in function `range.__new__`",
+      "severity": "error"
+    },
+    {
+      "column": 31,
+      "path": "multiinterval/steps.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `float | int | Unknown` is not assignable to parameter `stop` with type `SupportsIndex` in function `range.__new__`",
+      "severity": "error"
+    },
+    {
+      "column": 87,
+      "path": "multiinterval/time_interval.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `str` is not assignable to parameter `closed` with type `Literal['both', 'left', 'neither', 'right']` in function `pandas._libs.interval.Interval.__init__`",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "multiinterval/time_interval.py",
+      "name": "bad-override-mutable-attribute",
+      "concise_description": "Class member `DateTimeInterval._pandas_scalar` overrides parent class `_TimeInterval` in an inconsistent manner",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "multiinterval/time_interval.py",
+      "name": "bad-override-mutable-attribute",
+      "concise_description": "Class member `DateTimeInterval._pandas_ns` overrides parent class `_TimeInterval` in an inconsistent manner",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "multiinterval/time_interval.py",
+      "name": "bad-override-mutable-attribute",
+      "concise_description": "Class member `TimeDeltaInterval._pandas_scalar` overrides parent class `_TimeInterval` in an inconsistent manner",
+      "severity": "error"
+    },
+    {
+      "column": 9,
+      "path": "multiinterval/time_interval.py",
+      "name": "bad-override-mutable-attribute",
+      "concise_description": "Class member `TimeDeltaInterval._pandas_ns` overrides parent class `_TimeInterval` in an inconsistent manner",
+      "severity": "error"
+    }
+  ]
+}

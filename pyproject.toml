@@ -49,6 +49,12 @@ test = ["pytest", "hypothesis", "python-flint>=0.9", "gmpy2>=2.3,<3",
         # 3.2 brought `--dist worksteal`
         "pytest-xdist>=3.2"]
 
+# dev-only tools for tools/lint.sh and the `lint` job of ci.yml (IV-60, S-1): pinned, so a new release of one cannot turn the
+# job red by itself; bump them on purpose. never a runtime dependency. numpy and pandas are here so the type checkers see
+# the optional integrations typed (gmpy2 is replaced by Any in [tool.pyrefly]; mypy ignores it). pyright is only for the
+# manual `pyright --verifytypes` check (docs/runbooks/release.md); lint.sh does not run it
+lint = ["ruff==0.17.7", "mypy==2.4.1", "pyrefly==1.5.3", "zizmor==1.33.1", "pyright==1.1.414", "numpy", "pandas"]
+
 [tool.setuptools]
 packages = ["multiinterval"]
 
@@ -56,8 +62,8 @@ packages = ["multiinterval"]
 [tool.setuptools.package-data]
 multiinterval = ["py.typed"]
 
-# `mypy` is not a dependency or part of the gate: it is run by hand from a throwaway install (IV-37). the optional
-# backends ship no stubs, and pandas is imported only inside `to_pandas()`
+# `mypy` is not a dependency or part of the gate: tools/lint.sh runs it (the `lint` extra pins it; IV-37, IV-60). the
+# optional backends ship no stubs, and pandas is imported only inside `to_pandas()`
 [tool.mypy]
 python_version = "3.12"
 files = ["multiinterval"]
@@ -77,3 +83,41 @@ pythonpath = ["."]
 # the library's own warnings are errors inside the suite; a test that provokes one on purpose
 # opts out with a filterwarnings mark or pins it with pytest.warns
 filterwarnings = ["error::multiinterval.errors.IntervalWarning"]
+
+# pyrefly (IV-60, S-1): run by tools/lint.sh beside mypy, against a recorded baseline of 25 findings (tools/pyrefly-baseline.json:
+# annotation-level disagreements with mypy, none a runtime bug; see D-* in docs/decisions/), so a NEW finding fails.
+# gmpy2 ships no stubs: Any, as mypy's ignore_missing_imports does
+[tool.pyrefly]
+project-includes = ["multiinterval"]
+python-version = "3.12"
+replace-imports-with-any = ["gmpy2", "gmpy2.*"]
+
+# ruff (IV-60, S-1): bug-finding rules only, `ruff check`, never `ruff format`, never style (no E501, UP, SIM beyond the
+# negated comparisons, no S). the code is typing.Optional/Tuple style on purpose and uses unicode math in docstrings
+[tool.ruff]
+target-version = "py312"
+extend-exclude = ["references", ".scratch"]
+
+[tool.ruff.lint]
+select = [
+    "F", "E9",                      # pyflakes, syntax
+    "B",                            # bugbear
+    "PLE", "PLW",                   # pylint errors, warnings
+    "PLR0124", "PLR0133",           # a name compared with itself, a constant compared with a constant
+    "SIM101", "SIM201", "SIM202",   # negated comparisons (wrong for nan: each is a noqa with its reason)
+    "PIE", "C4", "PERF",
+    "RUF012", "RUF059",
+]
+ignore = [
+    "B905",     # zip(strict=) would change behaviour on unequal inputs
+    "PLW2901",  # loop variable reassigned: style, and the rounding loops do it on purpose
+    "PERF401",  # extend vs append: style
+]
+
+[tool.ruff.lint.per-file-ignores]
+# tests of the operators write `not a == b`, `x != x` and `nan in a` on purpose (SIM201/202, PLR0124, PLW0177, B015, PLW1641);
+# loop closures are called at once (B023); raises-blocks are one bare expression (B018); a test asserts the returncode of
+# the subprocess it runs (PLW1510); warnings in tests need no stacklevel (B028); throwaway collections and loops
+"tests/**" = ["B023", "B018", "B007", "B015", "B028", "PLR0124", "PLW0177", "PLW1510", "PLW0108", "PLW1641", "SIM101", "SIM201",
+             "SIM202", "C408", "C420", "RUF012", "RUF059", "PERF102"]
+"tools/**" = ["PLW1510", "RUF059", "B007", "PERF102"]

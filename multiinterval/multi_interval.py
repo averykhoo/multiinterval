@@ -12,7 +12,7 @@ mixing the two, by an operator or by a method taking another set, gives an `Outw
 """
 import functools
 import math
-from fractions import Fraction
+from fractions import Fraction  # noqa: F401  the doctests below run in this namespace and use it
 from numbers import Integral
 from numbers import Real
 from typing import Any
@@ -245,7 +245,7 @@ class MultiInterval:
         if isinstance(item, MultiInterval):
             return kernel.is_subset(item._cuts, self._cuts)
         if isinstance(item, Real) and not isinstance(item, bool) and not is_numpy_time(item):
-            if item != item:  # nan is not a point of the extended reals
+            if item != item:  # noqa: PLR0124  a deliberate nan test: nan is not a point of the extended reals
                 return False
             return kernel.contains_point(self._cuts, item)  # type: ignore[arg-type]  # a foreign real is accepted by value (D-71)
         raise TypeError(f'expected a MultiInterval or a real number, got {type(item).__name__}')

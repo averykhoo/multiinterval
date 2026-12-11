@@ -64,7 +64,7 @@ def is_wide(lo: Any, hi: Any, wide_over: Any) -> bool:
 def bits(x: Any) -> int:
     """the length of an end, read without arithmetic: an int's bits, a Fraction's numerator and denominator, a float's exponent and mantissa"""
     if isinstance(x, float):
-        return 53 + max(math.frexp(x)[1], 0) if x == x and not is_infinite(x) else 0
+        return 53 + max(math.frexp(x)[1], 0) if x == x and not is_infinite(x) else 0  # noqa: PLR0124  a deliberate nan test
     if isinstance(x, int):
         return x.bit_length()
     return x.numerator.bit_length() + x.denominator.bit_length()

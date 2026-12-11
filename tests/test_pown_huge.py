@@ -43,7 +43,6 @@ from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
-from multiinterval import DecoratedInterval
 from multiinterval import IndeterminateResultWarning
 from multiinterval import IntervalWarning
 from multiinterval import MultiInterval

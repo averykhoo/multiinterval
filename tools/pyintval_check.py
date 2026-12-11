@@ -520,7 +520,7 @@ def is_lead(name, cls):
 def call(f, args):
     try:
         return f(*args), None
-    except Exception as e:  # noqa: BLE001: either side raising is a class of its own
+    except Exception as e:  # either side raising is a class of its own
         return None, f'{type(e).__name__}: {e}'
 
 

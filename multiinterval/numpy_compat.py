@@ -85,7 +85,7 @@ _table = None  # {ufunc object: numpy's name}, built on the first call (numpy is
 
 
 def _ufunc_names() -> dict:
-    global _table
+    global _table  # noqa: PLW0603  a lazily built cache
     if _table is None:
         import numpy as np
         names = (*_OPERATORS, *_UNARY, *_METHODS, *_SYMMETRIC, *_OTHERS)

@@ -654,7 +654,7 @@ def _regions(region: Any, boxes: Any) -> list:
         return [region] * len(boxes)
     i = next(k for k in range(len(region)) if boxes[0][k] != boxes[1][k])
     regions = []
-    for n, box in enumerate(boxes):
+    for n, _box in enumerate(boxes):
         r = region[i]
         if n > 0:
             below = boxes[n - 1][i]
