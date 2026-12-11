@@ -39,3 +39,5 @@ v2-implementation-plan.md):
 ## Amendments
 
 - **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner asked (2026-09-27) for the rest of H3", and the build's choices are "each the session's default, open for the owner". The owner's part is the request only; actor not ruled here, left for the owner. Not accepted.
+
+- **2026-12-11a (claude-code/claude-sonnet):** IV-23 (agent call, provisional, following fable's recommendation of 2026-12-11, .scratch/owner-brief-2026-12-11/fable-recs.md item 11; the owner has not reviewed it; no decision accepted). Every choice listed here was the session's default, not the owner's call; the owner's part was the request. The owner later answered in D-78 (2026-10-03, Q15): (a), (b), (d), (e) kept as built; changed: (c) ==/!= against an ndarray is elementwise, (f) fmin/fmax are minimum/maximum, (g) numpy joins [test], (h) a mixed method call returns the class the operators do. D-23's row carries the same.
