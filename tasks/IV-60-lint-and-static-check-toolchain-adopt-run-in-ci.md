@@ -1,0 +1,27 @@
+---
+type: Task
+id: IV-60
+title: 'Lint and static-check toolchain: adopt, run in CI (S-1)'
+brief: dev-only tools; no behaviour change from a lint fix; NaN self-compares are deliberate
+pri: NOW
+state: open
+deps: []
+goals: [G-6]
+source: session 2026-12-12a
+created: 2026-12-12
+moved: 2026-12-12a
+updated: 2026-12-12a
+---
+
+Adopt a lint and static-check toolchain (S-1): trial pyrefly (and ty) beside mypy, `pyright --verifytypes`, ruff check with bug-finding rule sets, zizmor on `.github/workflows/`; adopt what is useful (agent call, PROVISIONAL, owner delegated "you or fable"), fix or justify its findings, run it in CI, push and see it run.
+
+## Traps
+- `multi_interval.py:248` `item != item` is a deliberate NaN test (ruff PLR0124 flags it): ignore with a reason, never "fix".
+- tools are dev-only: no new runtime dependency; the trial env is a throwaway conda env, removed after.
+- a CI change is the task here (owner asked for it in CI).
+- rounding code: no behaviour change from a lint fix; the gate must stay green and fuzz covers the push.
+
+## Read first
+- pyproject.toml `[tool.mypy]`, `.github/workflows/ci.yml`, `tools/gate.py` (BACKEND_FILES, phases), CLAUDE.md § gate and § push
+
+## Log
