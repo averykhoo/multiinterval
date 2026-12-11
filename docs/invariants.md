@@ -89,3 +89,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** hypothesis draws rarely hit a libm-misrounded corner
 - **control:** individual: the pinned rows in test_float_identity_rounding_pow_is_correctly_rounded
 - **from:** IV-56, session 2026-12-11a
+
+## RISK-13: the rational-result branch of a float operand (functions.py closed and (...)) is not distinguished by the slow float tests: an equivalent mutant on sin/cos/tan/cot/sec/csc/pow/hypot
+
+- **affects:** maintainers editing _Function.end
+- **why not eliminated:** those functions never give a rational non-double result from doubles
+- **control:** individual: add a sqrt or exp2 example to the non-slow float test
+- **from:** IV-10, session 2026-12-11a
