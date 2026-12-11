@@ -134,6 +134,8 @@ Interval(float('-inf'), float('inf'))
   for both: `MI(3) ** 70000` and `MI(3) ** MI(70000)` are the same 110948-bit int; past it pown and pow
   give the tightest float enclosure, open, in both classes (`MI(2) ** 2 ** 60` and `MI(2) ** MI(2 ** 60)`
   are `(MAX, inf)`; the float `MI(2.0) ** 2 ** 60` is `[inf]`, rounded to nearest)
+  the nearest class overflows like any nearest result: the derivative of `Dual.variable(MI(2)) ** 2 ** 60` is `[inf]`
+  (2**60 times `(MAX, inf)`), where the outward class keeps `(MAX, inf)`; use the outward class for a certified derivative
 * **cancellation**: `A.cancel_minus(B)` is the Minkowski difference, the largest `X` with
   `B + X ⊆ A`, for any two sets (`∅` when nothing fits); `A.cancel_plus(B)` is
   `A.cancel_minus(-B)`. 1788's `cancelMinus`/`cancelPlus` where 1788 has an answer, a real set
