@@ -8,6 +8,8 @@ decided: 2026-12-11
 session: 2026-12-11a
 decision_status: PROVISIONAL
 body_sha: sha256:d01a679252a3142bdeb3c3957c6f813979b69ef84379fe7fe270c9be071d7d0b
+tasks: [IV-47]
+code: [multiinterval/periodic.py]
 ---
 
 Agent call, PROVISIONAL, following fable's recommendation of 2026-12-11 (`.scratch/owner-brief-2026-12-11/fable-recs.md`, item 2). The owner has not reviewed it. Not the owner's words: the owner asked for the skip ("skip the warning when the end is inside the result", IV-47 task log, 2026-12-10b); the extension to every piece-by-piece op followed the owner's "just fold it in" (2026-12-11).
