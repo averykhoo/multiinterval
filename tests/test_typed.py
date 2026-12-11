@@ -5,6 +5,7 @@ parameter and its return annotated (`self` and `cls` of a method excepted). mypy
 run by hand from a throwaway install, so this is the guard against a def added without its hints
 """
 import ast
+import importlib.resources
 import pathlib
 import tomllib
 
@@ -12,7 +13,8 @@ import pytest
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 PACKAGE = ROOT / 'multiinterval'
-MODULES = sorted(PACKAGE.glob('*.py'))
+# in an installed trial (tools/installed_trial.sh) there is no source tree: the per-module parametrization is then empty and skips
+MODULES = sorted(PACKAGE.glob('*.py')) if PACKAGE.is_dir() else []
 
 
 def _unannotated(path: pathlib.Path) -> list:
@@ -33,7 +35,8 @@ def _unannotated(path: pathlib.Path) -> list:
 
 
 def test_py_typed_is_shipped():
-    assert (PACKAGE / 'py.typed').is_file(), 'multiinterval/py.typed is missing'
+    # the INSTALLED package (or the source tree, when run from it) must carry the marker
+    assert (importlib.resources.files('multiinterval') / 'py.typed').is_file(), 'multiinterval/py.typed is missing'
     config = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))
     assert config['tool']['setuptools']['package-data']['multiinterval'] == ['py.typed']
 
