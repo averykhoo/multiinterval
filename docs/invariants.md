@@ -124,3 +124,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** a lint verdict in tools/gate.py's ledger would stale on every edit; dependabot is scoped to github-actions by choice
 - **control:** collective: ci.yml's lint job runs tools/lint.sh on every push; CLAUDE.md § lint asks for it before a commit
 - **from:** IV-60, session 2026-12-12a
+
+## RISK-18: the evaluator closure got annotations without the CORE-MATH full check
+
+- **affects:** users of 2.1.0 if an annotation changed evaluation
+- **why not eliminated:** the full check takes about 40 min by hand and is the owner's to call
+- **control:** reduce: IV-54 runs it before 2.1.0 is tagged; the gate's vendored CORE-MATH sample and fuzz were green
+- **from:** IV-37, session 2026-12-12a
