@@ -8,6 +8,7 @@ decided: 2026-12-10
 session: 2026-12-10b
 decision_status: PROVISIONAL
 body_sha: sha256:8ec71553b5e6248c6b5ba973623a7f9a0e5e5e485c526983baed879268ef4ec6
+narrowed_by: [D-124]
 ---
 
 Okay for 2.0.0 once everything is settled, I'll leave it to you or fable
