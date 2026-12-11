@@ -210,10 +210,26 @@ def _check_exponent(n):
         raise TypeError(f'pow takes an int exponent, got {n!r}')
 
 
+def _float_power(x: float, n: int) -> float:
+    """
+    the finite float x to the int n != 0, rounded once to nearest from the exact power, as the library's nearest
+    class promises (README "power": pown to nearest is correctly rounded, no libm). python's `x ** n` is libm's
+    `pow`, not promised correctly rounded: `15.240327737333516 ** 3` is 3539.8341873704394, an ulp above the
+    nearest double 3539.834187370439 (gate:rest, 2026-12-11, IV-56). `float(Fraction)` is int true division,
+    correctly rounded; it raises OverflowError past MAX as `x ** n` does, and an underflow gives a zero too.
+    past |n| = 64 the exact power gets long (up to 64 x 1075 bits), so python's value is kept there
+    """
+    if abs(n) > 64:
+        return x ** n
+    return float(Fraction(x) ** n)
+
+
 def _power(x, n: int):
-    """x ** n for n >= 1, +-inf by parity"""
+    """x ** n for n >= 1, +-inf by parity; a finite float's value rounded once to nearest"""
     if _inf(x):
         return INF if n % 2 == 0 else x
+    if _finite_float(x):
+        return normalize_value(_float_power(x, n))
     return normalize_value(x ** n)
 
 
@@ -226,10 +242,10 @@ def _pow(x, n, a) -> list:
     if a is None:
         raise ValueError('a negative exponent needs the base set for the pole direction')
     if _finite_float(x) and x != 0:
-        # python's float value is x ** n, one rounding; `1 / x ** -n` rounds twice and can miss the nearest
+        # one rounding of the exact x ** n; `1 / x ** -n` rounds twice and can miss the nearest
         # double (0.6 ** -2), as the library did until M14-breadth (2026-10-02)
         try:
-            return [normalize_value(x ** n)]
+            return [normalize_value(_float_power(x, n))]
         except OverflowError:  # x ** -n underflows: the pole's side decides, below
             pass
     return _div(1, _power(x, -n), power_image(a, -n))

@@ -228,7 +228,9 @@ def test_sound_float_identity_rounding(op, data, rng):
     """
     the default ops round nothing, so python's float value of a pair should be between the float
     corners. a float corner that underflows or overflows must not collapse a piece to nothing (the
-    pins in test_identity_rounding_collapse)
+    pins in test_identity_rounding_collapse). pow is the exception: its float corners are correctly
+    rounded to nearest (README "power"), so the oracle's float value of a power is the exact power rounded
+    once, not python's libm `x ** n` (test_float_identity_rounding_pow_is_correctly_rounded)
     """
     a = data.draw(cut_tuples(max_pieces=3), label='a')
     b = data.draw(second(op, cut_tuples(max_pieces=3)), label='b')
@@ -270,6 +272,29 @@ def test_float_identity_rounding_past_an_exact_end(op, a, b, pair):
     x, y = pair
     assert not contains_point(closed(apply(op, a, b)), values_of(op, x, y, a, b)[0])  # the old oracle's claim
     check_float_identity_rounding(op, a, b, [pair])
+
+
+@pytest.mark.parametrize('x, nearest, side', [
+    # gate:rest, 2026-12-11 (IV-56): the exact cube is 2.27362e-13 above this double and 2.27386e-13 below the next
+    (15.240327737333516, 3539.834187370439, -1),
+    # the nearest double is above the exact cube: an end rounded down (an outward break of the nearest class) is red
+    (14.30206016712772, 2925.4710328165675, 1),
+])
+def test_float_identity_rounding_pow_is_correctly_rounded(x, nearest, side):
+    """
+    `(-inf, x] ** 3`: the nearest class's closed end is the exact cube correctly rounded (README "power"), and
+    the oracle's float value is that double too. python's `x ** 3` is libm's `pow`: for 15.240327737333516 it gave
+    the double above, 3539.8341873704394 (windows, gate:rest 2026-12-11, IV-56), outside the result and not the
+    nearest; the oracle now rounds the exact power once
+    """
+    a = (Cut(-INF, Side.ABOVE), Cut(x, Side.ABOVE))
+    other = math.nextafter(nearest, side * -INF)  # the double on the exact cube's other side
+    exact = Fraction(x) ** 3
+    lo, hi = sorted((Fraction(nearest), Fraction(other)))
+    assert lo < exact < hi and abs(Fraction(nearest) - exact) < abs(Fraction(other) - exact)
+    assert values_of('pow', x, None, a, 3) == [nearest]
+    assert list(pieces(ops.power(a, 3))) == [(-INF, False, nearest, True)]
+    check_float_identity_rounding('pow', a, 3, [(x, None)])
 
 
 def _exact(x):
