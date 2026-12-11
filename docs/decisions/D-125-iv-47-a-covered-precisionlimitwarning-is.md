@@ -23,3 +23,7 @@ RISK-8 (docs/invariants.md) is accepted: a piece that warns and then raises lose
 ## Why
 
 README `## stability` already says which inputs warn may change in a 2.x. Making the output depend on the caller's filter state is worse than either fixed behaviour. RISK-8 loses only a warning on a call that raises anyway.
+
+## Amendments
+
+- **2026-12-11a (claude-code/claude-sonnet):** Wording fix after the independent verifier (.scratch/board-2026-12-11/verify-records.md), agent call, provisional. The body's quoted phrase 'skip the warning when the end is inside the result' is a paraphrase from multiinterval/periodic.py:22-23, not the owner's words. The owner's verbatim words are in the IV-47 task log: 'we may still be able to skip precision limit warningsnwhich is great'. The drop has effect only for trig (sin/cos/tan/cot): a scalar % / divmod raises no warnings (see modulo.py::_mod_by_scalar).
