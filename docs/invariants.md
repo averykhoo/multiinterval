@@ -75,3 +75,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** developer tooling, nobody here runs macOS, a kill follows only an interrupted sabotage run
 - **control:** individual: none; revisit if IV-26 puts macOS in CI
 - **from:** IV-18, session 2026-12-11a
+
+## RISK-11: an unchanged-src push trusts that origin/master's CI was green, unverified by the ledger
+
+- **affects:** the pusher
+- **why not eliminated:** a network and credential dependency in status adds a failure mode for a gap the push procedure covers
+- **control:** collective: every push is watched to the end and step 4 re-checks at session start
+- **from:** IV-11, session 2026-12-11a
