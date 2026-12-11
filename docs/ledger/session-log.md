@@ -4,11 +4,43 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-12a · kind: open
+## 2026-12-12a · kind: close
 
-- **opened:** 2026-12-12T00:34:22+08:00 by claude-code/claude-opus-5-5
-- **start head:** b4e649596a78a0bd07bdeaf0a7990947ecc25c85
 - **tasks:** IV-60, IV-37
+- **rows:** IV-60 (closed: lint toolchain in CI, RISK-17); IV-37 (closed: reverse overloads,
+  verifytypes 98.8%, RISK-18); IV-61 (filed: load-sensitive 0.5 s bound); IV-59 (comment: Dependabot
+  runs hang ci_watch.sh); S-1 (owner words); D-127 (accepted, covered by S-1, 2 parts flagged)
+- **receipts:**
+  - guards: commit: the gate is green on this code (itf by fuzz-x10:itf, gate:itf; rest by
+    fuzz-x10:rest); gate:itf 27878 passed; context-engine lint: clean
+  - read: orient, CLAUDE.md, the contract, procedures § Clean close, IV-37, IV-59, IV-60
+  - asked: none raised
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-09a
+- **summary** (the owner digest):
+  - Lint adopted (D-127): ruff (bug-finding rules), pyrefly with a baseline beside mypy, zizmor;
+    tools/lint.sh runs locally and as ci.yml's lint job; ty rejected (noisier); pyright
+    --verifytypes is a manual release check.
+  - Pushed 135de76..308b638 (lint) and 308b638..24998fc (IV-37) on your go; prepush green on each
+    (the first try lost one 0.5 s timing bound under load, IV-61); CI ci + lint + fuzz green on
+    both.
+  - IV-37 tested the new checks for real: reverse functions overloaded (decorated in ->
+    DecoratedInterval), verifytypes 81.6% -> 98.8%, pyrefly baseline 25 -> 9, an assert_type probe
+    makes lint catch a wrong stub; no real bug found by any tool.
+  - Flagged on D-127: lint is not in tools/gate.py's ledger (CI catches a skipped run); actions
+    pinned by SHA with dependabot.yml for github-actions: it already opened PRs #1-#4 (major bumps),
+    each merge yours.
+  - ci_watch.sh never exits when Dependabot runs exist (logged on IV-59); watchers read verdicts
+    from gh directly.
+  - Unpushed: records and prose commits after 24998fc (D-127 amendment, closes, CLAUDE.md/testing
+    skill figures); docs only, push when convenient.
+  - NOW is empty (G-W5): pick one; IV-54 (2.1.0 release) is the natural one.
+- **Still owed:**
+  - owner: CORE-MATH full check after the IV-37 evaluator annotations (now, or with IV-54)
+  - owner: Dependabot PRs #1-#4 (action major bumps): merge or close
+  - owner: pick NOW (G-W5); review the IV-37 overloads (agent call) and RISK-17, RISK-18
+  - owner: push the docs-only commits after 24998fc
+- **start head:** b4e649596a78a0bd07bdeaf0a7990947ecc25c85
 
 ---
 
