@@ -157,6 +157,7 @@ def _box(x: Piece, y: Piece) -> List[Piece]:
     """the image of one box: x on one side of 0 (or [0]), y on one side of 0 and not holding it"""
     if y[2] <= 0:  # 0 itself was dropped, so this piece is negative
         return [_negated(p) for p in _box(_negated(x), _negated(y))]
+    out: List[Piece]
     if y[0] == INF:  # y is [inf]
         out = [x] if x[0] >= 0 else [(INF, True, INF, True)]
         if x[0] < 0 and x[2] == 0 and x[3]:
@@ -189,7 +190,8 @@ def _interval_mod_scalar(x0: Any, x1: Any, m: Any) -> List[Span]:
     if m == INF:
         if x0 >= 0:
             return [(x0, x1)]
-        return [(INF, INF)] + ([(0, 0)] if x1 == 0 else [])
+        head: List[Span] = [(INF, INF)]
+        return head + ([(0, 0)] if x1 == 0 else [])
     n = math.floor(x1 / m) - math.floor(x0 / m)
     r0, r1 = _fmod(x0, m), _fmod(x1, m)
     if n == 0:

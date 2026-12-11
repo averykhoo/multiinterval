@@ -228,7 +228,7 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Tu
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
     b), or `x` itself for the periodic ops, which list their branches from it (`x_given`)"""
     if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
-        return _decorated(name, c, x, preimage, given, x_given)
+        return _decorated(name, c, x, preimage, given, x_given)  # type: ignore[return-value]  # a decorated operand gives a DecoratedInterval; the public signatures say MultiInterval
     (*given, c, x), cls = _operands(name, *given, c, x)
     if not c or not x or not all(given):
         warn(EmptySetPropagationWarning, f'{name}: an operand is empty, so the result is empty')
@@ -811,6 +811,7 @@ def _log_corner(u: Any, r: Any, sv: int, st: int, want: int, attained: bool, as_
     a power
     """
     direction = (want if outward else NEAREST) if as_float else want
+    value: Value
     if u == 1:
         value = 0
     elif r == 1:  # ln r -> 0 from st's side

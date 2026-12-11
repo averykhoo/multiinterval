@@ -355,8 +355,8 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
     box = _input_box(xs)
     n = len(box)
     if n == 1:
-        roots = newton(lambda t: _outputs(F(t), 1)[0], box[0], tol=tol, max_steps=max_steps)
-        return tuple(RootBox((r.interval,), r.unique) for r in roots)
+        found = newton(lambda t: _outputs(F(t), 1)[0], box[0], tol=tol, max_steps=max_steps)
+        return tuple(RootBox((r.interval,), r.unique) for r in found)
     # the stack: (box, unique, steps taken past tol, the coordinate to split next, the box's region)
     work = [(b, False, 0, 0, b) for b in reversed(list(itertools.product(*(c.pieces for c in box))))]
     roots = []
@@ -615,8 +615,8 @@ def _simplest_point(box: Any) -> Optional[tuple]:
     for c in box:
         if not c.is_finite:
             return None
-        v = _simplest_between(Fraction(c.inf), Fraction(c.sup))
-        v = int(v) if v.denominator == 1 else v
+        q = _simplest_between(Fraction(c.inf), Fraction(c.sup))
+        v = int(q) if q.denominator == 1 else q
         if v not in c:
             return None
         point.append(OutwardMultiInterval(v))
@@ -678,10 +678,10 @@ def _inflate(box: Any, region: Any) -> Any:
         lo, hi = Fraction(c.inf), Fraction(c.sup)
         d = 2 * max(hi - lo, max(abs(lo), abs(hi)) / 10 ** 12, Fraction(1, 10 ** 30))
         try:
-            lo, hi = _rounded(lo - d, up=True), _rounded(hi + d, up=False)
+            lo_f, hi_f = _rounded(lo - d, up=True), _rounded(hi + d, up=False)
         except OverflowError:
             return None
-        hull.append(OutwardMultiInterval(max(lo, r.inf), min(hi, r.sup)))
+        hull.append(OutwardMultiInterval(max(lo_f, r.inf), min(hi_f, r.sup)))
     return tuple(hull)
 
 

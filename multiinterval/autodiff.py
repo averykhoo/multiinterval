@@ -203,7 +203,7 @@ class Dual:
         if isinstance(exponent, Real):
             value = self._value ** exponent
             if _is_integral(exponent):
-                n = int(exponent)
+                n = int(exponent)  # type: ignore[call-overload]  # a foreign real, integral by `_is_integral`
                 if n == 0:
                     return Dual(value, _constant(self._value, 0))
                 return self._chain(value, n * self._value ** (n - 1))

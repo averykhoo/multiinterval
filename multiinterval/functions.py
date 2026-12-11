@@ -164,11 +164,11 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
     if inside != a:
         warn(DomainClippedWarning, f'{name}: points outside its domain {fmt.format_cuts(where)} were dropped')
     fn = _Function(name, outward, base)
-    out = []
-    pieces = list(kernel.pieces(inside))
+    out: List[Piece] = []
+    pieces: Sequence[Piece] = list(kernel.pieces(inside))
     held = None
     if periodic.EARLY_EXIT and (name in PERIODIC or name == 'cot') and len(pieces) > 1:
-        out, held, per_piece = _periodic_early_exit(fn, pieces)
+        out, held, per_piece = _periodic_early_exit(fn, list(pieces))
         pieces = ()
     for p in pieces:
         if name in PERIODIC:
@@ -223,6 +223,7 @@ class _Function:
         self.base = base
         self.float_operands = float_operands
         self.poles_hit = False  # a piece that is the point 0 of a pole with a side each way
+        self.where: Optional[str]
         self.too_long = False  # exp2/exp10 of an exact int past elementary.EXACT_RESULT_LIMIT
         if name == 'rootn':
             self.where = 'never' if base > 0 else 'always' if base % 2 == 0 else 'pole'
@@ -263,7 +264,7 @@ class _Function:
         hi, hi_closed = self.end(x, True, UP)
         return _settled(lo, lo_closed, hi, hi_closed)
 
-    def between(self, low_end: Any, high_end: Any) -> Piece:
+    def between(self, low_end: Tuple[Any, bool], high_end: Tuple[Any, bool]) -> Piece:
         """the piece from f at one `(x, closed)` end to f at another"""
         lo, lo_closed = self.end(*low_end, DOWN)
         hi, hi_closed = self.end(*high_end, UP)
@@ -427,7 +428,7 @@ class _Function:
                 return []
             return [self.point(lo)]
         one = 1  # as in `periodic`: an extremum is used only where it is inside the piece, so exact (D32)
-        whole =[(-INF, True, INF, True)] if self.name == 'cot' else [(-INF, True, -one, True), (one, True, INF, True)]
+        whole: List[Piece] = [(-INF, True, INF, True)] if self.name == 'cot' else [(-INF, True, -one, True), (one, True, INF, True)]
         if is_infinite(lo) or is_infinite(hi):
             return whole
         first, last = _inside_k(lo, hi, pole_offset)
@@ -465,13 +466,17 @@ class _Function:
         extremum, the pole 0), else None, and then `left_x`/`right_x` is the piece's `(end, closed)`
         """
         if left is not None and right is not None:
-            (a, a_closed), (b, b_closed) = sorted((left, right), key=lambda v: v[0])
-            return _settled(a, a_closed, b, b_closed)
+            (v0, c0), (v1, c1) = sorted((left, right), key=lambda v: v[0])
+            return _settled(v0, c0, v1, c1)
         if left is None and right is None:
             # order the two ends by their rounded values, as `lower_end` (rounding is monotone): by the DOWN values,
             # then by the UP values, then, flags alike on both, either order gives the same piece; compare last
             # `compare` is metered where the doubles are equal or neighbours, and when it runs out the outer doubles
             # are given, closed, as in `lower_end`
+            a: Tuple[Any, bool]
+            b: Tuple[Any, bool]
+            up_a: Optional[Tuple[Value, bool]]
+            up_b: Optional[Tuple[Value, bool]]
             a, b = left_x, right_x
             if self._rounds_directed(a[0]) != self._rounds_directed(b[0]):  # one end to nearest: see `lower_end`
                 down_a, down_b, up_a, up_b = self.end(*a, DOWN), self.end(*b, DOWN), self.end(*a, UP), self.end(*b, UP)
@@ -498,6 +503,7 @@ class _Function:
             if a_low:
                 return _settled(*down_a, *(up_b or self.end(*b, UP)))
             return _settled(*down_b, *(up_a or self.end(*a, UP)))
+        x_end: Tuple[Any, bool]
         known, x_end = (left, right_x) if right is None else (right, left_x)
         v, v_closed = known
         # +inf, and -1 (the top of a negative branch), sit above the rest of their segment
@@ -782,7 +788,9 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     inside = kernel.restrict(a, _NON_NEGATIVE)
     clipped = inside != a
     as_float = has_finite_float(a) or has_finite_float(b)
-    out, indeterminate, too_long = [], [], []
+    out: List[Piece] = []
+    indeterminate: List[Any] = []
+    too_long: List[Any] = []
     for box in product(kernel.pieces(inside), kernel.pieces(b)):
         found, undefined = [], False
         for sx, px in _tagged_parts(box[0], ((0, _ZERO_BASE), (-1, _BELOW_ONE), (None, _ONE), (1, _ABOVE_ONE))):
@@ -809,7 +817,7 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
 
 
-def _tagged_parts(p: Piece, parts: Any) -> List[Tuple[object, Piece]]:
+def _tagged_parts(p: Piece, parts: Any) -> List[Tuple[Any, Piece]]:
     """the piece cut into its parts, each with the part's tag"""
     return [(tag, q) for tag, part in parts for q in kernel.pieces(kernel.restrict(_cuts(p), part))]
 
@@ -836,7 +844,7 @@ def _power_box(px: Piece, py: Piece, sx: Any, sy: int, as_float: bool, outward: 
     return _settled(lo, lo_closed, hi, hi_closed)
 
 
-def _point(v: int, as_float: bool) -> Piece:
+def _point(v: Value, as_float: bool) -> Piece:
     v = float(v) if as_float else v
     return v, True, v, True
 
