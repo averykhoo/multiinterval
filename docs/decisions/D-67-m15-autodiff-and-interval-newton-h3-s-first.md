@@ -31,3 +31,5 @@ v2-implementation-plan.md):
 ## Amendments
 
 - **2026-12-10b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-10 (provisional, agent's reading; the owner has not reviewed it). Actor: the text says "the owner asked for H3 first", and that the build's choices are "each the session's default, open for the owner". The owner's part is the request only; the choices are the session's and were never ruled on in this record (D-78 later confirmed D19 whole). Actor not ruled here; left for the owner (ASK on whether D-67/69/71 count as owner-actor). Not accepted.
+
+- **2026-12-11a (claude-code/claude-sonnet):** IV-23 (agent call, provisional, following fable's recommendation of 2026-12-11, .scratch/owner-brief-2026-12-11/fable-recs.md item 11; the owner has not reviewed it; no decision accepted). Every choice listed here was the session's default, not the owner's call; the owner's part was the request for H3. The owner later answered where: D-78 (2026-10-03, 'i'll accept everything fable said', Q11): D19 (this build's M15 choices) kept as built, owner-confirmed, whole.

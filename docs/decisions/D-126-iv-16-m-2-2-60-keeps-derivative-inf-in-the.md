@@ -8,6 +8,9 @@ decided: 2026-12-11
 session: 2026-12-11a
 decision_status: PROVISIONAL
 body_sha: sha256:0adaaf39eeb582d85a9c4bc143d529d258ce8949ac3c3cb94812ca65400f6a49
+tasks: [IV-16]
+refs: [D-28]
+code: [multiinterval/autodiff.py]
 ---
 
 Agent call, PROVISIONAL, following fable's recommendation of 2026-12-11 (`.scratch/owner-brief-2026-12-11/fable-recs.md`, item 3). The owner has not reviewed it. Relates to IV-16, RISK-5 and D-28 (ASK-1).
