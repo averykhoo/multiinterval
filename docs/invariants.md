@@ -37,8 +37,8 @@ code changes. Ids are `RISK-n`, never reused.
 ## RISK-5: M(2)**2**60 derivative [inf] beside value (MAX, inf) may surprise a user
 
 - **affects:** callers of pow with huge integral exponents
-- **why not eliminated:** D-28/ASK-1 reading says nearest gives [inf]; owner has not ruled
-- **control:** reduce: none, left for owner ruling
+- **why not eliminated:** D-28/ASK-1 reading says nearest gives [inf], ordinary nearest overflow; accepted as provisional agent call D-126 (owner has not reviewed it)
+- **control:** reduce: none; the outward class gives (MAX, inf) for a certified derivative
 - **from:** IV-16, session 2026-12-10b
 
 ## RISK-6: full coremath check not re-run after evaluator changes (IV-50, IV-48, IV-19)
@@ -58,7 +58,7 @@ code changes. Ids are `RISK-n`, never reused.
 ## RISK-8: a piece that warns and then raises loses its warning on the early-exit path, where the reference issues it first
 
 - **affects:** callers of sin/cos/tan/cot/% on several pieces
-- **why not eliminated:** found by the round-3 verifier, rare and the exception still propagates
+- **why not eliminated:** found by the round-3 verifier, rare and the exception still propagates; accepted as provisional agent call D-125 (owner has not reviewed it)
 - **control:** individual: none yet; noted in the close
 - **from:** IV-47, session 2026-12-10b
 
@@ -68,3 +68,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** the test tolerance is 1e-10 by design
 - **control:** reduce: tests/test_autodiff.py::test_op_derivative_is_tight_at_a_point
 - **from:** IV-17, session 2026-12-10b
+
+## RISK-10: macOS stop trusts the PID alone, so a reused PID could be killed
+
+- **affects:** a developer on macOS running tools/sabotage.py
+- **why not eliminated:** developer tooling, nobody here runs macOS, a kill follows only an interrupted sabotage run
+- **control:** individual: none; revisit if IV-26 puts macOS in CI
+- **from:** IV-18, session 2026-12-11a
