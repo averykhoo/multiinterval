@@ -4,10 +4,44 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-11a · kind: open
+## 2026-12-11a · kind: close
 
-- **opened:** 2026-12-11T12:28:35+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-12-10b
+- **rows:** IV-53 (closed: pushed 135de76, CI green); IV-54 (filed, NEXT: 2.1.0 release, not
+  published); IV-55 (filed: user docs, LATER); IV-56, IV-57, IV-58 (closed: oracle bugs, not
+  library); IV-10, IV-52, IV-18, IV-19, IV-11 (closed); IV-37 (mypy 98->0, owner halves open);
+  IV-47, IV-16 (decisions D-125, D-126); IV-23 (amendments); IV-59 (filed)
+- **receipts:**
+  - guards: fuzz-x10:itf 27878 passed, fuzz-x10:rest 8348 passed 1 skipped, gate:gmpy2 36226 passed
+    1 skipped, docs green on 135de76; lint: G-W5 only (NOW empty, owner's pick)
+  - read: orient at compaction; .scratch/owner-brief-2026-12-11/context.md and fable-recs.md; task
+    show IV-10/37/52/56/57/58 via agents
+  - asked: none raised as ASK records; in chat: version (answered: 2.1.0, D-124), push (answered:
+    yes, D-124), Everything indexer / other sessions load (open)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-09a
+- **summary** (the owner digest):
+  - Pushed 24117c2..135de76 to master on your go (D-124); prepush green on that commit, CI ci + fuzz
+    both green. Not published: 2.1.0 is IV-54 (NEXT).
+  - Worktrees cleaned up (yours plus every agent worktree of today); master is the only branch.
+  - Board: IV-37 mypy 98->0 (no runtime change, verified); IV-52 installed trial takes tests from
+    the tag; IV-10 float tests now compare ends (6/6 sabotages red); IV-18/19/11 closed; D-125,
+    D-126 written; IV-23 amendments; CHANGELOG/README lines.
+  - Prepush found 3 red tests, all oracle bugs, library right each time: IV-56 pow (libm oracle),
+    IV-57 hypot overflow decoration, IV-58 add with an all-exact pair; each fixed, pinned,
+    sabotage-proven, independently verified.
+  - Prepush is unreliable under load (0xC0000142 process-start failures, a 4 s timing bound; CPU at
+    100%, Everything indexer ~61k CPU-s); pausing the indexer for prepush would help (RISK-16).
+  - All agent calls are PROVISIONAL for your review: D-125, D-126, the IV-23 amendments, IV-56/57/58
+    verdicts, IV-52/IV-10 designs, the IV-18/19/11 closes (fable-recs 2026-12-11).
+  - NOW is empty (G-W5): pick one; the natural one is IV-54, the 2.1.0 release.
+- **Still owed:**
+  - owner: publish 2.1.0 when ready (IV-54: CORE-MATH full check first, then tag and installed
+    trial)
+  - owner: pick NOW (G-W5); review PROVISIONAL D-122, D-125, D-126 and today's agent calls
+  - owner: IV-37 halves (mypy in CI? reverse() return types; CORE-MATH), IV-15 continuum form, IV-21
+    conda env, IV-26 CI matrix push, IV-7, IV-38, IV-55 docs when wanted
+  - owner, optional: CLAUDE.md § publish line on the installed trial's git-archive ref
 - **start head:** 02250b23d72bb1d653522676858e3bfe4a9aed88
 
 ---
