@@ -110,6 +110,7 @@ from typing import Callable
 from typing import FrozenSet
 from typing import Iterator
 from typing import Optional
+from typing import TYPE_CHECKING
 from typing import Self
 from typing import Tuple
 from typing import TypeVar
@@ -244,6 +245,7 @@ def _datetime_seconds(d: _dt.datetime) -> Value:
 
 def _day_bounds(d: _dt.date, tz: Optional[_dt.tzinfo]) -> Tuple[Value, Value]:
     """the seconds of `d 00:00` and of `d+1 00:00`, naive or in the zone tz"""
+    start: Value
     if tz is None:
         start = (d.toordinal() - _EPOCH.toordinal()) * _DAY
         return start, start + _DAY
@@ -295,11 +297,11 @@ def _nat_refused(method: F) -> F:
     """an arithmetic operator: `NaT` on either side is a ValueError, as in the constructors (pandas' `NaT`
     is a `datetime` but no `timedelta`, so without this the error type depended on the operator)"""
     @functools.wraps(method)
-    def operator(self, other: Any) -> Any:
+    def operator(self: Any, other: Any) -> Any:
         if _is_nat(other):
             raise ValueError('NaT is not a point of time or a duration')
         return method(self, other)
-    return operator
+    return operator  # type: ignore[return-value]  # functools.wraps keeps the signature F names
 
 
 def _whole_microseconds(v: Value, accessor: str) -> int:
@@ -353,6 +355,10 @@ class _TimeInterval:
     _pandas_ns: Callable[[Any, int], Any]
     # numpy hands an operator back to python (`np.float64(2) * td` is `td.__rmul__`), never an object array
     __array_ufunc__ = None
+
+    if TYPE_CHECKING:
+        def __init__(self, *args: Any, **kwargs: Any) -> None:  # each subclass has its own signature
+            ...
 
     # subclass hooks
     def _coerce(self, other: Any) -> Any:
@@ -897,7 +903,7 @@ class DateTimeInterval(_TimeInterval):
 
     def _from_us(self, us: int) -> _dt.datetime:
         if self._aware:
-            return _aware_datetime(us, self._tz)
+            return _aware_datetime(us, self._tz)  # type: ignore[arg-type]  # `_aware` holds the zone
         return _EPOCH + _dt.timedelta(microseconds=us)
 
     def _str_value(self, value: _dt.datetime, rest: str = '') -> str:

@@ -17,6 +17,7 @@ from numbers import Integral
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import Self
 from typing import FrozenSet
 from typing import Iterable
 from typing import Iterator
@@ -62,7 +63,7 @@ def _subclass_decides(method: F) -> F:
     name = method.__name__
 
     @functools.wraps(method)
-    def deciding(self, *args: Any, **kwargs: Any) -> Any:
+    def deciding(self: Any, *args: Any, **kwargs: Any) -> Any:
         cls = type(self)
         for other in (*args, *kwargs.values()):
             if isinstance(other, cls) and type(other) is not cls:
@@ -114,7 +115,7 @@ class MultiInterval:
         object.__setattr__(self, '_cuts', cuts)
 
     @classmethod
-    def _wrap(cls, cuts: Cuts) -> 'MultiInterval':
+    def _wrap(cls, cuts: Cuts) -> Self:
         """internal: wrap a cut tuple the kernel produced (checked only under __debug__)"""
         if __debug__:
             assert kernel.is_valid(cuts), cuts
@@ -246,7 +247,7 @@ class MultiInterval:
         if isinstance(item, Real) and not isinstance(item, bool) and not is_numpy_time(item):
             if item != item:  # nan is not a point of the extended reals
                 return False
-            return kernel.contains_point(self._cuts, item)
+            return kernel.contains_point(self._cuts, item)  # type: ignore[arg-type]  # a foreign real is accepted by value (D-71)
         raise TypeError(f'expected a MultiInterval or a real number, got {type(item).__name__}')
 
     def __getitem__(self, item: slice) -> 'MultiInterval':
@@ -328,7 +329,7 @@ class MultiInterval:
         if not isinstance(exponent, Real):
             return NotImplemented
         if _is_integral(exponent):
-            return self._wrap(ops.power(self._cuts, int(exponent), outward=self._outward))
+            return self._wrap(ops.power(self._cuts, int(exponent), outward=self._outward))  # type: ignore[call-overload]  # a foreign real, integral by `_is_integral`
         return self._wrap(functions.pow_(self._cuts, self._coerce_or_raise(exponent)._cuts, outward=self._outward))
 
     def __rpow__(self, base: Any) -> 'MultiInterval':
@@ -1043,7 +1044,7 @@ def _is_integral(v: Real) -> bool:
     if isinstance(v, Integral):
         return not is_numpy_time(v)
     try:
-        return v == int(v)
+        return v == int(v)  # type: ignore[call-overload]  # a foreign real is accepted by value (D-71)
     except (OverflowError, ValueError):
         return False
 
@@ -1086,7 +1087,7 @@ class OutwardMultiInterval(MultiInterval):
             raise ValueError('expand() needs a finite, non-negative distance')
         if not self or distance == 0:
             return self
-        return self + MultiInterval(-distance, distance)
+        return self + MultiInterval(-distance, distance)  # type: ignore[return-value]  # an OutwardMultiInterval operand gives one
 
     def rounded(self) -> 'OutwardMultiInterval':
         """
@@ -1128,7 +1129,7 @@ class OutwardMultiInterval(MultiInterval):
         return MultiInterval.__rpow__(self, other)
 
     def __ror__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__ror__(self, other)
+        return MultiInterval.__ror__(self, other)  # type: ignore[call-arg,return-value]  # `__ror__ = __or__`, which mypy reads as type.__ror__
 
     def __rand__(self, other: Any) -> 'MultiInterval':
         return MultiInterval.__rand__(self, other)

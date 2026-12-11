@@ -426,7 +426,7 @@ def interval_part(x: Any) -> Interval:
 
 def decoration_part(x: Any) -> Decoration:
     """1788's `decorationPart`"""
-    return _decorated_one('decoration_part', x)._decoration
+    return _decorated_one('decoration_part', x)._decoration  # type: ignore[return-value]  # a decorated interval holds one
 
 
 # FORWARD OPS: the library's, lifted
@@ -594,7 +594,7 @@ def inf(x: Any) -> float:
     s = _part('inf', x)
     if not s:
         return _INF
-    return -0.0 if s.inf == 0 else s.inf
+    return -0.0 if s.inf == 0 else s.inf  # type: ignore[return-value]  # an ieee1788 interval's ends are floats
 
 
 def sup(x: Any) -> float:
@@ -602,7 +602,7 @@ def sup(x: Any) -> float:
     s = _part('sup', x)
     if not s:
         return -_INF
-    return 0.0 if s.sup == 0 else s.sup
+    return 0.0 if s.sup == 0 else s.sup  # type: ignore[return-value]  # an ieee1788 interval's ends are floats
 
 
 def _number(name: str, library: Callable[..., Any]) -> Callable[[Any], float]:
@@ -726,18 +726,18 @@ def _signed_zero(rounding: str, sequences: Any, library: Callable[..., Any]) -> 
 
 def _reduction(name: str, library: Callable[..., Any]) -> Callable[..., float]:
     def reduction(*sequences: Any, rounding: str = 'nearest') -> float:
-        sequences = [list(s) for s in sequences]
+        lists = [list(s) for s in sequences]
         _reductions._direction(rounding)  # a bad rounding is the caller's error, never NaN
-        if len({len(s) for s in sequences}) > 1:
-            return library(*sequences, rounding=rounding)  # dot of different lengths: the ValueError
+        if len({len(s) for s in lists}) > 1:
+            return library(*lists, rounding=rounding)  # dot of different lengths: the ValueError
         try:
-            result = library(*sequences, rounding=rounding)
+            result = library(*lists, rounding=rounding)
         except ValueError:  # a nan operand, inf + -inf, 0 * inf: 1788's NaN
-            if name in _INFINITY_FIRST and any(isinstance(x, float) and math.isinf(x) for x in sequences[0]):
+            if name in _INFINITY_FIRST and any(isinstance(x, float) and math.isinf(x) for x in lists[0]):
                 return math.inf  # 12.12.12: sumAbs and sumSquare of an infinity are +inf, whatever else is NaN
             return math.nan
         if result == 0:
-            return _signed_zero(rounding, sequences, library)
+            return _signed_zero(rounding, lists, library)
         return result
     reduction.__name__ = reduction.__qualname__ = name
     reduction.__doc__ = (f"ieee 1788's `{name}`: `multiinterval.{library.__name__}`, but `nan` for a nan operand, "

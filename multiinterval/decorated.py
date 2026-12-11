@@ -717,7 +717,7 @@ def _misses_poles(x: 'DecoratedInterval', offset: Fraction) -> bool:
 
 
 def _function(name: str) -> Callable[['DecoratedInterval'], 'DecoratedInterval']:
-    def method(self) -> 'DecoratedInterval':
+    def method(self: Any) -> 'DecoratedInterval':
         result = getattr(self.interval, name)()
         if name in _POLES:
             defined = _inside(self, _REALS) and _misses_poles(self, _POLES[name])

@@ -61,6 +61,8 @@ multiinterval = ["py.typed"]
 [tool.mypy]
 python_version = "3.12"
 files = ["multiinterval"]
+disallow_untyped_defs = true
+warn_unused_ignores = true
 
 [[tool.mypy.overrides]]
 module = ["gmpy2", "pandas", "numpy"]

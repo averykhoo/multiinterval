@@ -127,7 +127,8 @@ class _End:
 
     def __init__(self, value: Any, sign: int = 0, base: Optional[int] = None, mant: Optional[Fraction] = None,
                  e: int = 0, k: int = 0) -> None:
-        self.value, self.sign, self.base, self.mant, self.e, self.k = value, sign, base, mant, e, k
+        self.value, self.sign, self.base, self.e, self.k = value, sign, base, e, k
+        self.mant: Any = mant  # a Fraction wherever `base` is not None
 
     @property
     def far(self) -> bool:
@@ -221,7 +222,7 @@ def _number_end(text: str) -> _End:
         sign, whole, fraction, exponent = m.groups()
         digits, base, unit = whole + fraction, 2, 4  # int(digits, 16) has no digit limit: no length is refused
     else:
-        sign, whole, fraction, exponent = _DECIMAL_PARTS.fullmatch(text).groups()
+        sign, whole, fraction, exponent = _DECIMAL_PARTS.fullmatch(text).groups()  # type: ignore[union-attr]  # `text` passed the grammar already
         digits, base, unit = whole + fraction, 10, 1
     if not digits.strip('0'):  # before int(): a long run of zeros and a long exponent are still zero
         return _End(0)
@@ -345,7 +346,7 @@ def number(text: str) -> Value:
         sign, whole, fraction, exponent = m.groups()
         value = Fraction(int(whole + fraction or '0', 16)) * Fraction(2) ** (int(exponent) - 4 * len(fraction))
         return normalize_value(-value if sign == '-' else value)
-    return normalize_value(_decimal(*_DECIMAL_PARTS.fullmatch(text).groups()))
+    return normalize_value(_decimal(*_DECIMAL_PARTS.fullmatch(text).groups()))  # type: ignore[union-attr]  # `text` passed the grammar already
 
 
 def parse_literal(text: str) -> Literal:
