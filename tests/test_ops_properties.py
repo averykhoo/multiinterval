@@ -242,7 +242,12 @@ def check_float_identity_rounding(op, a, b, pairs):
     the property of test_sound_float_identity_rounding on the given pairs. python rounds a pair's value, so it can
     step past an end the op computed exactly: `x - y` of `x` = 2.5e-138 in `(0, 5.1e-138)` and `y` = 1/5 is -0.2 in
     python (`float(1/5)`, then the float difference), below the exact open end -1/5 of `(0, 5.1e-138) - (-inf, 1/5]`
-    (fuzz x10, 2026-10-03). a value outside the result is allowed only where the pair's exact value is inside
+    (fuzz x10, 2026-10-03). a value outside the result is allowed only where the pair's exact value is inside.
+    the other way round, the library rounds a float end to nearest, so it can step past the exact value of a pair
+    with no float: `x` = -2**-1076, an exact point of `[-5e-324, 0)` (no double lies inside it, so `sample` keeps it
+    exact), and `y` = -2 give -2 - 2**-1076, below the end -2.0 of `[-5e-324, 0) + [-2, -1)`, the exact corner
+    -2 - 5e-324 rounded to nearest (gate:gmpy2, 2026-12-11, IV-58; both backends alike). rounding is monotone, so
+    such a value is allowed where its own nearest double is inside
     """
     result = closed(apply(op, a, b))
     for x, y in pairs:
@@ -255,6 +260,7 @@ def check_float_identity_rounding(op, a, b, pairs):
             continue
         for v in values:
             assert (contains_point(result, v)
+                    or contains_point(result, _nearest(v))
                     or all(contains_point(result, w) for w in values_of(op, _exact(x), _exact(y), a, b))), \
                 (x, y, v, show(result))
 
@@ -271,6 +277,28 @@ def test_float_identity_rounding_past_an_exact_end(op, a, b, pair):
     """
     x, y = pair
     assert not contains_point(closed(apply(op, a, b)), values_of(op, x, y, a, b)[0])  # the old oracle's claim
+    check_float_identity_rounding(op, a, b, [pair])
+
+
+@pytest.mark.parametrize('op, a, b, pair, end', [
+    # gate:gmpy2, 2026-12-11 (IV-58): the end -2.0 is -2 - 5e-324 rounded to nearest, above the pair's exact sum
+    ('add', (Cut(-5e-324, Side.BELOW), Cut(0, Side.BELOW)), (Cut(-2, Side.BELOW), Cut(-1, Side.BELOW)),
+     (-Fraction(1, 2 ** 1076), -2), -2.0),
+    # the mirror: the end 2.0 is 2 + 5e-324 rounded to nearest, below the pair's exact difference
+    ('sub', (Cut(0, Side.ABOVE), Cut(5e-324, Side.ABOVE)), (Cut(-2, Side.BELOW), Cut(-1, Side.BELOW)),
+     (Fraction(1, 2 ** 1076), -2), 2.0),
+])
+def test_float_identity_rounding_past_a_pair_with_no_float(op, a, b, pair, end):
+    """
+    a piece between 0 and the smallest subnormal holds no double, so `sample` keeps its point exact and the pair has
+    no float; the nearest class rounds the end computed from the float corner, here inward past the pair's exact
+    value, which the nearest end still holds once rounded (the end is the pair's value to nearest)
+    """
+    result = closed(apply(op, a, b))
+    x, y = pair
+    (v,) = values_of(op, x, y, a, b)
+    assert isinstance(v, Fraction) and not contains_point(result, v)  # the old check's claim
+    assert end in endpoint_values(result) and _nearest(v) == end
     check_float_identity_rounding(op, a, b, [pair])
 
 
@@ -299,6 +327,14 @@ def test_float_identity_rounding_pow_is_correctly_rounded(x, nearest, side):
 
 def _exact(x):
     return Fraction(x) if isinstance(x, float) and math.isfinite(x) else x
+
+
+def _nearest(v):
+    """v rounded once to the nearest double, as the nearest class rounds an end; past the doubles it is +-inf"""
+    try:
+        return float(v)
+    except OverflowError:
+        return INF if v > 0 else -INF
 
 
 def _round(fn, direction):
