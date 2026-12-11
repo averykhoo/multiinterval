@@ -82,3 +82,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** a network and credential dependency in status adds a failure mode for a gap the push procedure covers
 - **control:** collective: every push is watched to the end and step 4 re-checks at session start
 - **from:** IV-11, session 2026-12-11a
+
+## RISK-12: the random float-identity property alone misses a one-ulp nearest break in 60 examples; only the two pinned rows catch it for pow
+
+- **affects:** maintainers changing ops.power rounding
+- **why not eliminated:** hypothesis draws rarely hit a libm-misrounded corner
+- **control:** individual: the pinned rows in test_float_identity_rounding_pow_is_correctly_rounded
+- **from:** IV-56, session 2026-12-11a
