@@ -38,6 +38,7 @@ from hypothesis import settings
 from hypothesis import strategies as st
 
 from multiinterval import DecoratedInterval
+from multiinterval import kernel
 from multiinterval import Decoration
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
@@ -56,6 +57,7 @@ from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import HullWarning
 from multiinterval.errors import IntervalWarning
 from multiinterval.rounding import exact_cuts
+from multiinterval.rounding import float_cuts
 from tests.strategies import cut_tuples
 from tests.test_decorated import bounded
 
@@ -551,15 +553,63 @@ small_float_sets = cut_tuples(values=st.sampled_from([0.5, -2.0, 1.0, 3.0, 0.1, 
                               max_pieces=2).map(M.from_cuts)
 
 
+def _same_ends_as_the_exact_path(fn, operands, ours, exact, cls):
+    """the float path against the exact path, which on a float's exact value gives its value, or for an
+    irrational one the open enclosure (down, up) of two adjacent doubles, on the decorated result and on the
+    bare set (a decoration's wrapper re-rounds an end, so only the bare set shows a closedness gone wrong).
+    outward the set is the exact path's set with every end rounded outward (low down, high up, a moved end
+    open): an exact equality, which fails a wrong direction, a wrong closedness and a lost or invented pole.
+    to nearest an end is the nearest double of the true value, one of the enclosure's two: every piece of
+    ours is in one of the exact set's pieces rounded to nearest and every one of those holds one of ours (the
+    enclosures may join two pieces that ours, knowing the point, keeps apart); and a point operand each
+    side gives one value, so one double, where the exact path's enclosure is two (a float path that
+    did not round to nearest would give the enclosure)"""
+    outward = cls is OutwardMultiInterval
+    bare = [x.interval for x in operands]
+    bare_exact = [M.from_cuts(exact_cuts(x.cuts)) for x in bare]
+    pairs = [(ours.interval, exact.interval), (_run(fn, *bare), _run(fn, *bare_exact))]
+    point_operands = all(len(x.cuts) == 2 and x.cuts[0].value == x.cuts[1].value for x in bare)
+    for got_set, exact_set in pairs:
+        expected = float_cuts(exact_set.cuts, outward)
+        if outward:
+            assert got_set.cuts == expected, (got_set, exact_set)
+            continue
+        got, want = list(kernel.pieces(got_set.cuts)), list(kernel.pieces(expected))
+        inside = [[w for w in want if w[0] <= lo <= hi <= w[2]] for lo, _, hi, _ in got]
+        assert all(inside), (got_set, exact_set)  # a piece of ours is in a piece of the exact set: no pole lost
+        assert all(any(w in found for found in inside) for w in want), (got_set, exact_set)
+        if point_operands and len(got) == 1:
+            assert got[0][0] == got[0][2], (got_set, exact_set)
+
+
+def _irrational_ends_are_open(name, x, ours):
+    """outward, a trig function of a nonzero rational (a float is one) is irrational (Niven, Lindemann), so
+    no end of the result but 0 and the extremes 1 and -1 is attained, and a rounded end is open. this
+    reads the closedness off the number theory, not off the exact path, which an edit to `_Function.end`
+    changes the same way; the bare set shows it, the decorated one is re-rounded"""
+    for result in (ours.interval, _run(UNARY[name], x.interval)):
+        for lo, lo_closed, hi, hi_closed in kernel.pieces(result.cuts):
+            for end, closed in ((lo, lo_closed), (hi, hi_closed)):
+                assert not closed or math.isinf(end) or end in (0, 1, -1), (name, x, result)
+
+
 @quiet
 @settings(max_examples=10, deadline=None)
 @given(st.sampled_from(sorted(SLOW & set(BINARY))), decorated(small_float_sets), decorated(small_float_sets),
        st.sampled_from([M, OutwardMultiInterval]))
+# irrational results of point operands: one double to nearest, a one-ulp piece outward
+@example('pow', set_dec(M(0.1), COM), set_dec(M(0.5), COM), M)
+@example('pow', set_dec(M(0.1), COM), set_dec(M(0.5), COM), OutwardMultiInterval)
+@example('hypot', set_dec(M(0.1), COM), set_dec(M(0.2), COM), M)
+@example('hypot', set_dec(M(0.1), COM), set_dec(M(0.2), COM), OutwardMultiInterval)
+@example('pow', set_dec(M(2.5), COM), set_dec(M(0.1), COM), M)
+@example('pow', set_dec(M(2.5), COM), set_dec(M(0.1), COM), OutwardMultiInterval)
 def test_float_operands_of_the_slow_binary_ops(name, a, b, cls):
     a, b = _as_class(a, cls), _as_class(b, cls)
     ours = _run(BINARY[name], a, b)
     exact = _run(BINARY[name], _as_exact(a), _as_exact(b))
     assert type(ours.interval) is cls and bool(ours.interval) == bool(exact.interval)
+    _same_ends_as_the_exact_path(BINARY[name], (a, b), ours, exact, cls)
     assert ours.decoration is min(exact.decoration, newdec(ours.interval))
 
 
@@ -568,23 +618,63 @@ def test_float_operands_of_the_slow_binary_ops(name, a, b, cls):
 @given(decorated(big_sets), decorated(big_sets), st.sampled_from([M, OutwardMultiInterval]))
 @example(set_dec(M(MAX), COM), set_dec(M(MAX), COM), M)  # sqrt(2) * max rounds to inf: dac, not com
 @example(set_dec(M(MAX), COM), set_dec(M(MAX), COM), OutwardMultiInterval)
+# sqrt(MAX**2 + 4) is above max by far less than half an ulp: nearest gives max (bounded, com), the exact
+# operands' enclosure ends at inf (the only double above it), dac. both are the documented answers
+@example(set_dec(M.parse('(-1.7976931348623157e+308, 1.7976931348623157e+308)'), COM), set_dec(M.parse('(-2.0, 1.0)'), COM), M)
+@example(set_dec(M(MAX), COM), set_dec(M.parse('(-2.0, 1.0)'), COM), M)
+@example(set_dec(M(MAX), COM), set_dec(M.parse('(-2.0, 1.0)'), COM), OutwardMultiInterval)
 def test_float_operands_of_hypot_at_the_extremes(a, b, cls):
     a, b = _as_class(a, cls), _as_class(b, cls)
     ours = _run(BINARY['hypot'], a, b)
     exact = _run(BINARY['hypot'], _as_exact(a), _as_exact(b))
     assert type(ours.interval) is cls and bool(ours.interval) == bool(exact.interval)
-    assert ours.decoration is min(exact.decoration, newdec(ours.interval))
+    _same_ends_as_the_exact_path(BINARY['hypot'], (a, b), ours, exact, cls)
+    reach = sum(max((abs(Fraction(c.value)) for c in x.interval.cuts if not math.isinf(c.value)), default=0) ** 2 for x in (a, b))
+    below_threshold = reach < (Fraction(MAX) + 2 ** 970) ** 2  # the least square that rounds to nearest at inf
+    if cls is M and bounded(ours.interval) and not bounded(exact.interval) and below_threshold:
+        # the exact path's enclosure overflowed to inf where the value rounds to nearest below it: its
+        # decoration caps nothing, the operands' and newDec's do (hypot is continuous and defined). a value
+        # past the threshold must overflow to inf in both, so it keeps the plain rule
+        assert ours.decoration is min(a.decoration, b.decoration, newdec(ours.interval))
+    else:
+        assert ours.decoration is min(exact.decoration, newdec(ours.interval))
 
 
 @quiet
 @settings(max_examples=10, deadline=None)
 @given(st.sampled_from(sorted(SLOW & set(UNARY))), decorated(small_float_sets),
        st.sampled_from([M, OutwardMultiInterval]))
+# straddle the float nearest pi/2 (tan, sec) or pi (cot, csc), and values needing a direction (sin, cos of 0.1)
+@example('tan', set_dec(M(1.5, 1.6), COM), M)
+@example('tan', set_dec(M(1.5, 1.6), COM), OutwardMultiInterval)
+@example('cot', set_dec(M(1.5, 1.6), COM), M)
+@example('cot', set_dec(M(1.5, 1.6), COM), OutwardMultiInterval)
+@example('sec', set_dec(M(1.5, 1.6), COM), M)
+@example('sec', set_dec(M(1.5, 1.6), COM), OutwardMultiInterval)
+@example('csc', set_dec(M(1.5, 1.6), COM), M)
+@example('csc', set_dec(M(1.5, 1.6), COM), OutwardMultiInterval)
+@example('tan', set_dec(M(3.1, 3.2), COM), OutwardMultiInterval)
+@example('cot', set_dec(M(3.1, 3.2), COM), OutwardMultiInterval)
+@example('sec', set_dec(M(3.1, 3.2), COM), OutwardMultiInterval)
+@example('csc', set_dec(M(3.1, 3.2), COM), OutwardMultiInterval)
+@example('sin', set_dec(M(0.1), COM), M)
+@example('sin', set_dec(M(0.1, 0.5), COM), M)
+@example('sin', set_dec(M(0.1), COM), OutwardMultiInterval)
+@example('sin', set_dec(M(0.1, 0.5), COM), OutwardMultiInterval)
+@example('cos', set_dec(M(0.1), COM), M)
+@example('cos', set_dec(M(0.1, 0.5), COM), M)
+@example('cos', set_dec(M(0.1), COM), OutwardMultiInterval)
+@example('cos', set_dec(M(0.1, 0.5), COM), OutwardMultiInterval)
+@example('sin', set_dec(M(-0.75, 0.1), COM), OutwardMultiInterval)
+@example('cos', set_dec(M(-0.75, 0.1), COM), OutwardMultiInterval)
 def test_float_operand_of_a_slow_function(name, x, cls):
     x = _as_class(x, cls)
     ours = _run(UNARY[name], x)
     exact = _run(UNARY[name], _as_exact(x))
     assert type(ours.interval) is cls
+    _same_ends_as_the_exact_path(UNARY[name], (x,), ours, exact, cls)
+    if cls is OutwardMultiInterval and name in ('sin', 'cos', 'tan', 'cot', 'sec', 'csc'):
+        _irrational_ends_are_open(name, x, ours)
     assert ours.decoration is min(exact.decoration, newdec(ours.interval))
 
 
