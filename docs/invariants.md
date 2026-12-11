@@ -103,3 +103,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** creating a conda env is the release step's, not this task's
 - **control:** individual: the next release's installed trial (IV-54) runs it for real
 - **from:** IV-52, session 2026-12-11a
+
+## RISK-15: the identity check now forgives an exact end rounded inward by up to half an ulp
+
+- **affects:** maintainers changing exact ends of ops
+- **why not eliminated:** an all-exact pair's nearest double may coincide with an inward-rounded end
+- **control:** collective: test_sound_exact catches it (2/2 in the verifier's sabotage)
+- **from:** IV-58, session 2026-12-11a
