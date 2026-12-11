@@ -66,7 +66,7 @@ multiinterval = ["py.typed"]
 # optional backends ship no stubs, and pandas is imported only inside `to_pandas()`
 [tool.mypy]
 python_version = "3.12"
-files = ["multiinterval"]
+files = ["multiinterval", "tests/typing_probe_reverse.py"]
 disallow_untyped_defs = true
 warn_unused_ignores = true
 
@@ -88,7 +88,7 @@ filterwarnings = ["error::multiinterval.errors.IntervalWarning"]
 # annotation-level disagreements with mypy, none a runtime bug; see D-* in docs/decisions/), so a NEW finding fails.
 # gmpy2 ships no stubs: Any, as mypy's ignore_missing_imports does
 [tool.pyrefly]
-project-includes = ["multiinterval"]
+project-includes = ["multiinterval", "tests/typing_probe_reverse.py"]
 python-version = "3.12"
 replace-imports-with-any = ["gmpy2", "gmpy2.*"]
 

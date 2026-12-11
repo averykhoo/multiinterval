@@ -5,7 +5,7 @@
 #   python -m pip install -e ".[lint]"     # the pinned tools (pyproject.toml's `lint` extra), once
 #   tools/lint.sh                          # LINT_PYTHON=<python> to name the interpreter; default `python`
 #
-# ruff check (bug-finding rules, [tool.ruff]), mypy ([tool.mypy]), pyrefly against tools/pyrefly-baseline.json (a NEW
+# ruff check (bug-finding rules, [tool.ruff]), mypy ([tool.mypy]; the library plus tests/typing_probe_reverse.py, assert_type on the reverse overloads), pyrefly against tools/pyrefly-baseline.json (a NEW
 # finding fails; after fixing one, regenerate: `python -m pyrefly check --baseline tools/pyrefly-baseline.json
 # --update-baseline`), zizmor on the workflows. every check runs and the exit status is the worst one, so one red
 # check does not hide the next. `pyright --verifytypes` is a manual release check (docs/runbooks/release.md)
