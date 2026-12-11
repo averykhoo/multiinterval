@@ -5,6 +5,7 @@
 - `sin`, `cos`, `tan` and `cot` of a set of several pieces, and `x % m` and the remainder of `divmod(x, m)` for an exact scalar `m`, evaluate the cheapest pieces first and stop once the result is the whole range (a piece wider than the period gives it at once): same result and warnings, far faster when a wide piece sits beside pieces with huge ends (IV-47: `sin` 739 ms to 2 ms, `x % 10` 124 ms to 3 ms, measured 2026-12-11). A `PrecisionLimitWarning` whose end the other pieces cover is dropped, even under an "error" filter for it, since it cannot change the result.
 - `pow` settles a power of exact operands that stalls at a double tight and silent when the double it straddles is an exact rational power (for y = a/c, d**c is a perfect |a|-th power), comparing x with that root exactly (`(2 + Fraction(1, 2 ** 2000000)) ** 600`, IV-48), instead of giving up with a `PrecisionLimitWarning`; an irrational root still gives up. `log` to a base near 1 no longer stalls (IV-50, f55717c).
 - `ieee1788` reductions: a negative value that underflows to zero (`dot([1e-300], [-1e-300])`) is `-0.0` rounded to nearest or up, as 754 keeps the sign of an underflow; an exact zero is unchanged (1788 12.12.12: `-0.0` rounded down, `+0.0` otherwise).
+- the package is typed: it ships a `py.typed` marker and every function and method carries type annotations, so a type checker reads the signatures (operands that the library takes by value are annotated `Any`; results are precise)
 
 ## 2.0.0 (2026-12-10; release candidates 2.0.0rc1, 2.0.0rc2)
 
