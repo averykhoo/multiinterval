@@ -89,7 +89,10 @@ from typing import Any
 from typing import Callable
 from typing import NamedTuple
 from typing import Optional
+from typing import Sequence
 from typing import Tuple
+from typing import Union
+from typing import overload
 
 from multiinterval import elementary
 from multiinterval import functions
@@ -224,11 +227,11 @@ def _operands(name: str, *operands: Any) -> Tuple[Any, Any]:
     return out, cls
 
 
-def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Tuple[Any, ...] = (), x_given: bool = False) -> MultiInterval:
+def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any] = (), x_given: bool = False) -> Union[MultiInterval, DecoratedInterval]:
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
     b), or `x` itself for the periodic ops, which list their branches from it (`x_given`)"""
     if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
-        return _decorated(name, c, x, preimage, given, x_given)  # type: ignore[return-value]  # a decorated operand gives a DecoratedInterval; the public signatures say MultiInterval
+        return _decorated(name, c, x, preimage, given, x_given)
     (*given, c, x), cls = _operands(name, *given, c, x)
     if not c or not x or not all(given):
         warn(EmptySetPropagationWarning, f'{name}: an operand is empty, so the result is empty')
@@ -280,7 +283,7 @@ def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded
     return kernel.union(result, *points)
 
 
-def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Tuple[Any, ...], x_given: bool) -> DecoratedInterval:
+def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any], x_given: bool) -> DecoratedInterval:
     """the decorated reverse op (M13's merge of M13e and M13g): the op on the operands' intervals,
     decorated trv as 1788 decorates a reverse op's result (`decorated.py::_trivial`). an operand is a
     DecoratedInterval or a real number (a point); a bare MultiInterval is refused, as the wrapper's
@@ -291,10 +294,20 @@ def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: 
         if isinstance(a, MultiInterval) and a is not _REALS:
             raise TypeError(f'{name}: expected a DecoratedInterval or a real number, got {type(a).__name__}')
         return a  # a number, or the default x; anything else is refused by `_operands`
-    return _trivial(_reverse(name, interval(c), interval(x), preimage, tuple(map(interval, given)), x_given))
+    return _trivial(_reverse(name, interval(c), interval(x), preimage, tuple(map(interval, given)), x_given))  # type: ignore[arg-type]  # undecorated operands: a MultiInterval
 
 
-def sqr_rev(c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def sqr_rev(c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def sqr_rev(c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def sqr_rev(c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def sqr_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : t ** 2 in c}` (ieee 1788's sqrRev; with `x`, sqrRevBin)
 
@@ -310,7 +323,17 @@ def sqr_rev(c: Any, x: Any = _REALS) -> MultiInterval:
 _SQRT = named('sqrt', _NON_NEGATIVE)
 
 
-def abs_rev(c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def abs_rev(c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def abs_rev(c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def abs_rev(c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def abs_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : abs(t) in c}` (ieee 1788's absRev; with `x`, absRevBin)
 
@@ -321,7 +344,17 @@ def abs_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     return _reverse('abs_rev', c, x, lambda cuts, outward: _even(cuts, _IDENTITY, outward))
 
 
-def pown_rev(c: Any, n: int, x: Any = _REALS) -> MultiInterval:
+@overload
+def pown_rev(c: DecoratedInterval, n: int, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def pown_rev(c: Any, n: int, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def pown_rev(c: Any, n: int, x: Any = ...) -> MultiInterval: ...
+
+
+def pown_rev(c: Any, n: int, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : t ** n in c}` for an int n (ieee 1788's pownRev; with `x`, pownRevBin). `t ** 0` is 1
     everywhere, ±inf included; for n < 0, 0 has no value (`1/[0]` is empty) and `(±inf) ** n` is 0
@@ -347,7 +380,17 @@ def pown_rev(c: Any, n: int, x: Any = _REALS) -> MultiInterval:
     return _reverse('pown_rev', c, x, lambda cuts, outward: parity(cuts, branch, outward))
 
 
-def cosh_rev(c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def cosh_rev(c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def cosh_rev(c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def cosh_rev(c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def cosh_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : cosh(t) in c}` (ieee 1788's coshRev; with `x`, coshRevBin)
 
@@ -363,7 +406,20 @@ _ACOSH = named('acosh', _one(1, INF))
 
 # MULTIPLICATION (M13e: ieee 1788's mulRev, mulRevTen and mulRevToPair)
 
-def mul_rev(b: Any, c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def mul_rev(b: DecoratedInterval, c: Any, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def mul_rev(b: Any, c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def mul_rev(b: Any, c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def mul_rev(b: Any, c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def mul_rev(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : t * y in c for some y in b}`, `*` being the library's (ieee 1788's mulRev; with `x`,
     mulRevTen; mulRevToPair's two intervals are the pieces of this one set)
@@ -575,7 +631,17 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     return k + (low + 2) * step  # every branch up to low + 1 misses
 
 
-def sin_rev(c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def sin_rev(c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def sin_rev(c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def sin_rev(c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def sin_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : sin(t) in c}` (ieee 1788's sinRev; with `x`, sinRevBin), sin having no value at ±inf
 
@@ -598,7 +664,17 @@ def sin_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     return _reverse('sin_rev', c, x, _periodic(_SIN), given=(x,), x_given=True)
 
 
-def cos_rev(c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def cos_rev(c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def cos_rev(c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def cos_rev(c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def cos_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : cos(t) in c}` (ieee 1788's cosRev; with `x`, cosRevBin): as `sin_rev`, the ends
     `2k pi ± acos v`
@@ -610,7 +686,17 @@ def cos_rev(c: Any, x: Any = _REALS) -> MultiInterval:
     return _reverse('cos_rev', c, x, _periodic(_COS), given=(x,), x_given=True)
 
 
-def tan_rev(c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def tan_rev(c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def tan_rev(c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def tan_rev(c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def tan_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : tan(t) in c}` (ieee 1788's tanRev; with `x`, tanRevBin): as `sin_rev`, the ends
     `k pi + atan v`. the poles `pi/2 + k pi` have no value, so they are in no preimage (as 0 is in none
@@ -651,7 +737,20 @@ _BELOW_ONE_FROM_0 = _one(0, 1, True, False)  # [0, 1): the x with `x ** inf` = 0
 _ABOVE_ONE_TO_INF = _one(1, INF, False, True)  # (1, inf]: the x with `x ** inf` = inf and `x ** -inf` = 0
 
 
-def pow_rev1(b: Any, c: Any, x: Any = _REALS) -> MultiInterval:
+@overload
+def pow_rev1(b: DecoratedInterval, c: Any, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def pow_rev1(b: Any, c: DecoratedInterval, x: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def pow_rev1(b: Any, c: Any, x: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def pow_rev1(b: Any, c: Any, x: Any = ...) -> MultiInterval: ...
+
+
+def pow_rev1(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : t ** y in c for some y in b}`, `**` being the library's pow (`functions.pow_`, D11:
     ieee 1788's pow, with ±inf as points where it has a limit); ieee 1788's powRev1
@@ -726,7 +825,20 @@ def _meets(cuts: Cuts, part: Cuts) -> bool:
     return bool(kernel.intersection(cuts, part))
 
 
-def pow_rev2(a: Any, c: Any, y: Any = _REALS) -> MultiInterval:
+@overload
+def pow_rev2(a: DecoratedInterval, c: Any, y: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def pow_rev2(a: Any, c: DecoratedInterval, y: Any = ...) -> DecoratedInterval: ...
+
+@overload
+def pow_rev2(a: Any, c: Any, y: DecoratedInterval) -> DecoratedInterval: ...
+
+@overload
+def pow_rev2(a: Any, c: Any, y: Any = ...) -> MultiInterval: ...
+
+
+def pow_rev2(a: Any, c: Any, y: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{s in y : t ** s in c for some t in a}`, `**` being the library's pow (`functions.pow_`, D11);
     ieee 1788's powRev2
