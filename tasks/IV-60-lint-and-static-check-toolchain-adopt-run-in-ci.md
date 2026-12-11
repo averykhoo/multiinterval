@@ -27,3 +27,4 @@ Adopt a lint and static-check toolchain (S-1): trial pyrefly (and ty) beside myp
 ## Log
 
 - 2026-12-12a (claude-code/claude-sonnet-5-5): lint toolchain built and gated locally (gate:itf 27878 passed, gate:rest 8348 passed; first rest run red only from 0xC0000142 spawn failures under load). D-127 PROVISIONAL. Not pushed; CI lint job unseen. No real bug found.
+- 2026-12-12a (claude-code/claude-opus-5-5): pushed 308b638 (prepush green on the second run; the first lost one 0.5 s timing bound under load, IV-61). CI ci green incl. the lint job's first run; dependabot opened PRs #3, #4 (action bumps) for the owner.
