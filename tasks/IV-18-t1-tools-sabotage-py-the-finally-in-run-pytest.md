@@ -9,7 +9,7 @@ deps: []
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-11-02a
-updated: 2026-12-10b
+updated: 2026-12-11a
 aliases: [T1]
 ---
 
@@ -22,3 +22,4 @@ Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, 
 ## Log
 
 - 2026-12-10b (claude-code/claude-sonnet-5-5): Committed bf2f6e6: 14 tests (Run.pytest finally, kill_tree posix/windows, process_token). Left: item (3), macOS fallback for process_token (ps -o lstart= -p PID), unbuilt; needs a build tested by monkeypatching subprocess.run. Notes in .scratch/backlog-2026-12-10/build-IV-18.md.
+- 2026-12-11a (claude-code/claude-sonnet): agent call, PROVISIONAL, follows fable's recommendation of 2026-12-11 (fable-recs.md item 10; owner has not reviewed): no macOS fallback for process_token; developer tooling, nobody here runs macOS; revisit if IV-26 puts macOS in CI and a test needs it. Nothing else open.
