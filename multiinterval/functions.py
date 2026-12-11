@@ -43,6 +43,7 @@ from itertools import product
 from numbers import Integral
 from numbers import Real
 from typing import Any
+from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Sequence
@@ -111,7 +112,7 @@ MONOTONE = {
 }
 PERIODIC = ('sin', 'cos', 'tan')
 # periodic with a pole in each period: name -> (the poles' offset, the extrema's, as multiples of pi)
-RECIPROCAL_TRIG = {'cot': (Fraction(0), None), 'csc': (Fraction(0), Fraction(1, 2)), 'sec': (Fraction(1, 2), Fraction(0))}
+RECIPROCAL_TRIG: Dict[str, Tuple[Fraction, Optional[Fraction]]] = {'cot': (Fraction(0), None), 'csc': (Fraction(0), Fraction(1, 2)), 'sec': (Fraction(1, 2), Fraction(0))}
 # falling on each side of a pole at 0 with a side each way: -inf just below 0, +inf just above
 POLE_AT_ZERO = ('coth', 'csch')
 NAMES = tuple(MONOTONE) + PERIODIC + tuple(RECIPROCAL_TRIG) + POLE_AT_ZERO
@@ -473,11 +474,10 @@ class _Function:
             # then by the UP values, then, flags alike on both, either order gives the same piece; compare last
             # `compare` is metered where the doubles are equal or neighbours, and when it runs out the outer doubles
             # are given, closed, as in `lower_end`
-            a: Tuple[Any, bool]
-            b: Tuple[Any, bool]
             up_a: Optional[Tuple[Value, bool]]
             up_b: Optional[Tuple[Value, bool]]
-            a, b = left_x, right_x
+            a: Tuple[Any, bool] = left_x
+            b: Tuple[Any, bool] = right_x
             if self._rounds_directed(a[0]) != self._rounds_directed(b[0]):  # one end to nearest: see `lower_end`
                 down_a, down_b, up_a, up_b = self.end(*a, DOWN), self.end(*b, DOWN), self.end(*a, UP), self.end(*b, UP)
                 near = _neighbours(down_a[0], down_b[0]) and _neighbours(up_a[0], up_b[0])
@@ -503,8 +503,8 @@ class _Function:
             if a_low:
                 return _settled(*down_a, *(up_b or self.end(*b, UP)))
             return _settled(*down_b, *(up_a or self.end(*a, UP)))
-        x_end: Tuple[Any, bool]
-        known, x_end = (left, right_x) if right is None else (right, left_x)
+        known = left if right is None else right
+        x_end: Tuple[Any, bool] = right_x if right is None else left_x
         v, v_closed = known
         # +inf, and -1 (the top of a negative branch), sit above the rest of their segment
         if v == INF or v == -1:

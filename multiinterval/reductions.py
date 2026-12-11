@@ -76,7 +76,7 @@ def _exact(x: Any) -> Exact:
     return x if is_infinite(x) else Fraction(x)
 
 
-def _operands(xs: Iterable) -> List[Exact]:
+def _operands(xs: Iterable[Any]) -> List[Exact]:
     return [_exact(x) for x in xs]
 
 
@@ -100,7 +100,7 @@ def _product(a: Exact, b: Exact) -> Exact:
     return a * b
 
 
-def sum_(xs: Iterable, *, rounding: str = 'nearest') -> float:
+def sum_(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
     """
     the sum of the numbers, exact, rounded once to a float, always a float (1788's `sum`)
 
@@ -110,7 +110,7 @@ def sum_(xs: Iterable, *, rounding: str = 'nearest') -> float:
     return _rounded(_operands(xs), rounding)
 
 
-def sum_abs(xs: Iterable, *, rounding: str = 'nearest') -> float:
+def sum_abs(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
     """
     the sum of the numbers' absolute values, exact, rounded once to a float, always a float (1788's `sumAbs`)
 
@@ -120,7 +120,7 @@ def sum_abs(xs: Iterable, *, rounding: str = 'nearest') -> float:
     return _rounded((abs(x) for x in _operands(xs)), rounding)  # type: ignore[misc]  # abs() of a union joins to object in the stubs
 
 
-def sum_sqr(xs: Iterable, *, rounding: str = 'nearest') -> float:
+def sum_sqr(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
     """
     the sum of the numbers' squares, exact, rounded once to a float, always a float (1788's `sumSquare`)
 
@@ -130,7 +130,7 @@ def sum_sqr(xs: Iterable, *, rounding: str = 'nearest') -> float:
     return _rounded((x * x for x in _operands(xs)), rounding)
 
 
-def dot(xs: Iterable, ys: Iterable, *, rounding: str = 'nearest') -> float:
+def dot(xs: Iterable[Any], ys: Iterable[Any], *, rounding: str = 'nearest') -> float:
     """
     the dot product of two sequences of numbers of the same length, exact, rounded once to a float, always a float
     (1788's `dot`)

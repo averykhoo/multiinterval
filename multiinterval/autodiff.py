@@ -56,7 +56,7 @@ class Dual:
     __slots__ = ('_value', '_derivative')
     _value: Any
     _derivative: Any
-    __array_ufunc__ = numpy_compat.array_ufunc  # numpy interop, as for MultiInterval (M16d)
+    __array_ufunc__: Callable[..., Any] = numpy_compat.array_ufunc  # numpy interop, as for MultiInterval (M16d)
 
     def __init__(self, value: Any, derivative: Any) -> None:
         if not isinstance(value, _PART) or not isinstance(derivative, _PART):
@@ -358,7 +358,7 @@ def derivative(f: Callable[..., Any], x: Any) -> Any:
 
 # SEVERAL VARIABLES (M16): a gradient or a jacobian is n passes, pass j with x_j the variable
 
-def _box(xs: Any) -> tuple:
+def _box(xs: Any) -> Tuple[Any, ...]:
     """xs as n sets of one kind: a number is a point of the first set's kind (a `MultiInterval` if
     every entry is a number); a bare set beside a decorated one is refused here, up front, since `f`
     need not combine the two (a `lambda x, y: x` would never meet the bare `y`)"""
@@ -404,7 +404,7 @@ def _sequence(ys: Any) -> Any:
     return ys
 
 
-def gradient(f: Callable[..., Any], xs: Any) -> tuple:
+def gradient(f: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     """
     `(∂f/∂x_1, ..., ∂f/∂x_n)` over the box `xs` (a list or a tuple of n sets or numbers, every set
     bare or every set decorated): n passes of `f`, pass j calling `f(c_1, ..., Dual.variable(x_j),
@@ -426,7 +426,7 @@ def gradient(f: Callable[..., Any], xs: Any) -> tuple:
     return tuple(column[0] for column in _passes(f, xs, lambda y: (y,)))
 
 
-def jacobian(F: Callable[..., Any], xs: Any) -> tuple:
+def jacobian(F: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     """
     the jacobian of `F` over the box `xs`, as rows: `jacobian(F, xs)[i][j]` is `∂F_i/∂x_j` (see
     `gradient`; the same n passes, each giving one column of every row). `F` takes n positional

@@ -35,8 +35,8 @@ FLOOR = (2, 3, 0)  # gmpy2's; its context API, `ieee()` and `mpfr(x, precision, 
 CEILING = 3  # `auto` takes only gmpy2 2.x from 2.3: the series verified (2.3.1, 2026-09-28)
 MPFR_FLOOR = (4, 2)
 
-NAME = 'python'
-fast = None  # the module `multiinterval._gmpy2` when NAME == 'gmpy2', else None
+NAME: str = 'python'
+fast: Any = None  # the module `multiinterval._gmpy2` when NAME == 'gmpy2', else None
 
 
 def name() -> str:

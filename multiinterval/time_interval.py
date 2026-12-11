@@ -566,7 +566,7 @@ class _TimeInterval:
         """the number of pieces"""
         return len(self._mi)
 
-    def __iter__(self) -> Iterator:
+    def __iter__(self) -> Iterator[Any]:
         """the pieces, each an interval of this class"""
         for piece in self._mi:
             yield self._with(piece)

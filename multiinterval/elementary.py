@@ -28,7 +28,6 @@ from fractions import Fraction
 from functools import lru_cache
 from typing import Any
 from typing import Callable
-from typing import ContextManager
 from typing import Iterator
 from typing import List
 from typing import Optional
@@ -151,11 +150,11 @@ def _units(q: int) -> int:
 
 
 @overload
-def _metered(work: _Work) -> ContextManager[_Work]: ...
+def _metered(work: _Work) -> 'contextlib._GeneratorContextManager[_Work]': ...
 @overload
-def _metered(work: None) -> ContextManager[None]: ...
+def _metered(work: None) -> 'contextlib._GeneratorContextManager[None]': ...
 @overload
-def _metered(work: Optional[_Work]) -> ContextManager[Optional[_Work]]: ...
+def _metered(work: Optional[_Work]) -> 'contextlib._GeneratorContextManager[Optional[_Work]]': ...
 @contextlib.contextmanager
 def _metered(work: Optional[_Work]) -> Iterator[Any]:
     """`work` (a `_Work`, or None for none) as the active meter inside the block, the one outside restored after"""

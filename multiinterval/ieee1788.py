@@ -75,6 +75,7 @@ from numbers import Integral
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Tuple
@@ -431,35 +432,42 @@ def decoration_part(x: Any) -> Decoration:
 
 # FORWARD OPS: the library's, lifted
 
-pos = _lift('pos', lambda a: +a)
-neg = _lift('neg', lambda a: -a)
-add = _lift('add', lambda a, b: a + b)
-sub = _lift('sub', lambda a, b: a - b)
-mul = _lift('mul', lambda a, b: a * b)
-div = _lift('div', lambda a, b: a / b)
-recip = _lift('recip', lambda a: a.reciprocal())
-sqr = _lift('sqr', lambda a: a ** 2)
-sqrt = _lift('sqrt', _method('sqrt'))
-fma = _lift('fma', lambda a, b, c: a.fma(b, c))
-abs_ = _lift('abs_', abs)
-min_ = _lift('min_', lambda a, b: a.minimum(b))
-max_ = _lift('max_', lambda a, b: a.maximum(b))
-pow_ = _lift('pow_', lambda a, b: a ** b, "ieee 1788's `pow`: an interval exponent, so never pown (D11)")
-hypot = _lift('hypot', lambda a, b: a.hypot(b))
-atan2 = _lift('atan2', lambda y, x: y.atan2(x))
-logp1 = _lift('logp1', _method('log1p'))
+pos: Callable[..., 'Interval'] = _lift('pos', lambda a: +a)
+neg: Callable[..., 'Interval'] = _lift('neg', lambda a: -a)
+add: Callable[..., 'Interval'] = _lift('add', lambda a, b: a + b)
+sub: Callable[..., 'Interval'] = _lift('sub', lambda a, b: a - b)
+mul: Callable[..., 'Interval'] = _lift('mul', lambda a, b: a * b)
+div: Callable[..., 'Interval'] = _lift('div', lambda a, b: a / b)
+recip: Callable[..., 'Interval'] = _lift('recip', lambda a: a.reciprocal())
+sqr: Callable[..., 'Interval'] = _lift('sqr', lambda a: a ** 2)
+sqrt: Callable[..., 'Interval'] = _lift('sqrt', _method('sqrt'))
+fma: Callable[..., 'Interval'] = _lift('fma', lambda a, b, c: a.fma(b, c))
+abs_: Callable[..., 'Interval'] = _lift('abs_', abs)
+min_: Callable[..., 'Interval'] = _lift('min_', lambda a, b: a.minimum(b))
+max_: Callable[..., 'Interval'] = _lift('max_', lambda a, b: a.maximum(b))
+pow_: Callable[..., 'Interval'] = _lift('pow_', lambda a, b: a ** b, "ieee 1788's `pow`: an interval exponent, so never pown (D11)")
+hypot: Callable[..., 'Interval'] = _lift('hypot', lambda a, b: a.hypot(b))
+atan2: Callable[..., 'Interval'] = _lift('atan2', lambda y, x: y.atan2(x))
+logp1: Callable[..., 'Interval'] = _lift('logp1', _method('log1p'))
+exp: Callable[..., 'Interval']; exp2: Callable[..., 'Interval']; exp10: Callable[..., 'Interval']; expm1: Callable[..., 'Interval']
 exp, exp2, exp10, expm1 = (_lift(n, _method(n)) for n in ('exp', 'exp2', 'exp10', 'expm1'))
+log: Callable[..., 'Interval']; log2: Callable[..., 'Interval']; log10: Callable[..., 'Interval']
 log, log2, log10 = (_lift(n, _method(n)) for n in ('log', 'log2', 'log10'))
+sin: Callable[..., 'Interval']; cos: Callable[..., 'Interval']; tan: Callable[..., 'Interval']; asin: Callable[..., 'Interval']; acos: Callable[..., 'Interval']; atan: Callable[..., 'Interval']
 sin, cos, tan, asin, acos, atan = (_lift(n, _method(n)) for n in ('sin', 'cos', 'tan', 'asin', 'acos', 'atan'))
+sinh: Callable[..., 'Interval']; cosh: Callable[..., 'Interval']; tanh: Callable[..., 'Interval']; asinh: Callable[..., 'Interval']; acosh: Callable[..., 'Interval']; atanh: Callable[..., 'Interval']
 sinh, cosh, tanh, asinh, acosh, atanh = (_lift(n, _method(n))
                                          for n in ('sinh', 'cosh', 'tanh', 'asinh', 'acosh', 'atanh'))
+cbrt: Callable[..., 'Interval']; cot: Callable[..., 'Interval']; sec: Callable[..., 'Interval']; csc: Callable[..., 'Interval']; acot: Callable[..., 'Interval']
 cbrt, cot, sec, csc, acot = (_lift(n, _method(n)) for n in ('cbrt', 'cot', 'sec', 'csc', 'acot'))
+coth: Callable[..., 'Interval']; csch: Callable[..., 'Interval']; sech: Callable[..., 'Interval']; acoth: Callable[..., 'Interval']
 coth, csch, sech, acoth = (_lift(n, _method(n)) for n in ('coth', 'csch', 'sech', 'acoth'))
+sign: Callable[..., 'Interval']; ceil: Callable[..., 'Interval']; floor: Callable[..., 'Interval']; trunc: Callable[..., 'Interval']
 sign, ceil, floor, trunc = (_lift(n, _method(n)) for n in ('sign', 'ceil', 'floor', 'trunc'))
-round_ties_to_even = _lift('round_ties_to_even', round)
-round_ties_to_away = _lift('round_ties_to_away', _method('round_ties_away'))
-intersection = _lift('intersection', lambda a, b: a & b)
-convex_hull = _lift('convex_hull', lambda a, b: (a | b).hull)
+round_ties_to_even: Callable[..., 'Interval'] = _lift('round_ties_to_even', round)
+round_ties_to_away: Callable[..., 'Interval'] = _lift('round_ties_to_away', _method('round_ties_away'))
+intersection: Callable[..., 'Interval'] = _lift('intersection', lambda a, b: a & b)
+convex_hull: Callable[..., 'Interval'] = _lift('convex_hull', lambda a, b: (a | b).hull)
 
 
 def pown(x: Any, n: Any) -> Interval:
@@ -616,7 +624,9 @@ def _number(name: str, library: Callable[..., Any]) -> Callable[[Any], float]:
     return number
 
 
+mid: Callable[[Any], float]; rad: Callable[[Any], float]; wid: Callable[[Any], float]
 mid, rad, wid = _number('mid', lambda s: s.mid()), _number('rad', lambda s: s.rad()), _number('wid', lambda s: s.wid())
+mag: Callable[[Any], float]; mig: Callable[[Any], float]
 mag, mig = _number('mag', lambda s: s.mag()), _number('mig', lambda s: s.mig())
 
 
@@ -640,18 +650,18 @@ def _boolean(name: str, library: Callable[..., Any]) -> Callable[..., bool]:
     return boolean
 
 
-is_empty = _boolean('is_empty', lambda a: a.is_empty)
-is_entire = _boolean('is_entire', lambda a: a == _LINE)
-is_singleton = _boolean('is_singleton', lambda a: a.is_degenerate and a.is_contiguous)
-is_common_interval = _boolean('is_common_interval', lambda a: bool(a) and a.is_finite)
-equal = _boolean('equal', lambda a, b: a == b)
-subset = _boolean('subset', lambda a, b: a.issubset(b))
-disjoint = _boolean('disjoint', lambda a, b: a.isdisjoint(b))
-less = _boolean('less', lambda a, b: a.weakly_less(b))
-strict_less = _boolean('strict_less', lambda a, b: a.strictly_less(b))
-precedes = _boolean('precedes', lambda a, b: (a <= b).certainly)
-strict_precedes = _boolean('strict_precedes', lambda a, b: (a < b).certainly)
-interior = _boolean('interior', lambda a, b: a.within(b.interior))
+is_empty: Callable[..., bool] = _boolean('is_empty', lambda a: a.is_empty)
+is_entire: Callable[..., bool] = _boolean('is_entire', lambda a: a == _LINE)
+is_singleton: Callable[..., bool] = _boolean('is_singleton', lambda a: a.is_degenerate and a.is_contiguous)
+is_common_interval: Callable[..., bool] = _boolean('is_common_interval', lambda a: bool(a) and a.is_finite)
+equal: Callable[..., bool] = _boolean('equal', lambda a, b: a == b)
+subset: Callable[..., bool] = _boolean('subset', lambda a, b: a.issubset(b))
+disjoint: Callable[..., bool] = _boolean('disjoint', lambda a, b: a.isdisjoint(b))
+less: Callable[..., bool] = _boolean('less', lambda a, b: a.weakly_less(b))
+strict_less: Callable[..., bool] = _boolean('strict_less', lambda a, b: a.strictly_less(b))
+precedes: Callable[..., bool] = _boolean('precedes', lambda a, b: (a <= b).certainly)
+strict_precedes: Callable[..., bool] = _boolean('strict_precedes', lambda a, b: (a < b).certainly)
+interior: Callable[..., bool] = _boolean('interior', lambda a, b: a.within(b.interior))
 
 
 def is_member(m: Any, x: Any) -> bool:
@@ -748,13 +758,13 @@ def _reduction(name: str, library: Callable[..., Any]) -> Callable[..., float]:
     return reduction
 
 
-sum_ = _reduction('sum_', _reductions.sum_)
-sum_abs = _reduction('sum_abs', _reductions.sum_abs)
-sum_square = _reduction('sum_square', _reductions.sum_sqr)
-dot = _reduction('dot', _reductions.dot)
+sum_: Callable[..., float] = _reduction('sum_', _reductions.sum_)
+sum_abs: Callable[..., float] = _reduction('sum_abs', _reductions.sum_abs)
+sum_square: Callable[..., float] = _reduction('sum_square', _reductions.sum_sqr)
+dot: Callable[..., float] = _reduction('dot', _reductions.dot)
 
 # 1788's own names (1788-2015's spelling; the decorated constructors under itf1788's `d-`)
-NAMES = {
+NAMES: Dict[str, Callable[..., Any]] = {
     'numsToInterval': nums_to_interval, 'textToInterval': text_to_interval,
     'd-numsToInterval': nums_to_decorated_interval, 'd-textToInterval': text_to_decorated_interval,
     'empty': empty, 'entire': entire,

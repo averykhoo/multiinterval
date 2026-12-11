@@ -84,7 +84,7 @@ pythonpath = ["."]
 # opts out with a filterwarnings mark or pins it with pytest.warns
 filterwarnings = ["error::multiinterval.errors.IntervalWarning"]
 
-# pyrefly (IV-60, S-1): run by tools/lint.sh beside mypy, against a recorded baseline of 25 findings (tools/pyrefly-baseline.json:
+# pyrefly (IV-60, S-1): run by tools/lint.sh beside mypy, against a recorded baseline of 9 findings (tools/pyrefly-baseline.json:
 # annotation-level disagreements with mypy, none a runtime bug; see D-* in docs/decisions/), so a NEW finding fails.
 # gmpy2 ships no stubs: Any, as mypy's ignore_missing_imports does
 [tool.pyrefly]

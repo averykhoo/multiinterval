@@ -212,7 +212,7 @@ class DecoratedInterval:
     # a DecoratedInterval or a real number (a point, as newDec makes it); a bare MultiInterval is
     # refused, as 1788 does not mix bare and decorated intervals
 
-    __array_ufunc__ = numpy_compat.array_ufunc  # numpy interop, as for MultiInterval (M16d)
+    __array_ufunc__: Callable[..., Any] = numpy_compat.array_ufunc  # numpy interop, as for MultiInterval (M16d)
 
     def _coerce(self, other: Any) -> 'DecoratedInterval':
         """a DecoratedInterval as it is, a real number as newDec's point of this set's class, else

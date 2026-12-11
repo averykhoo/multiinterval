@@ -36,6 +36,7 @@ from fractions import Fraction
 from numbers import Integral
 from typing import Any
 from typing import Callable
+from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Tuple
@@ -81,7 +82,7 @@ def _round_rule(tie: Callable[[Fraction], int]) -> Rule:
             lambda v, closed: tie(v) if closed or not _is_tie(v) else math.floor(v))
 
 
-RULES = {
+RULES: Dict[str, Tuple[Callable[[Any, bool], Any], Callable[[Any, bool], Any]]] = {
     'floor': (lambda v, closed: math.floor(v),
               lambda v, closed: math.floor(v) if closed else math.ceil(v) - 1),
     'ceil': (lambda v, closed: math.ceil(v) if closed else math.floor(v) + 1,

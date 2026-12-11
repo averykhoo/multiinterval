@@ -89,8 +89,8 @@ class MultiInterval:
     _outward = False
     # numpy interop (M16d): ufuncs are python's operators or the methods of the same set, and an
     # array holds a MultiInterval as one element, never as the sequence of its pieces
-    __array_ufunc__ = numpy_compat.array_ufunc
-    __array__ = numpy_compat.array
+    __array_ufunc__: Callable[..., Any] = numpy_compat.array_ufunc
+    __array__: Callable[..., Any] = numpy_compat.array
 
     # CONSTRUCTION
 
@@ -124,7 +124,7 @@ class MultiInterval:
         return out
 
     @classmethod
-    def from_cuts(cls, cuts: Iterable) -> 'MultiInterval':
+    def from_cuts(cls, cuts: Iterable[Any]) -> 'MultiInterval':
         """wrap a normalized cut tuple; raises ValueError if it is not one"""
         cuts = tuple(cuts)
         if not kernel.is_valid(cuts):
@@ -139,7 +139,7 @@ class MultiInterval:
         return cls._wrap(cuts)
 
     @classmethod
-    def from_pieces(cls, pieces: Iterable[tuple]) -> 'MultiInterval':
+    def from_pieces(cls, pieces: Iterable[Tuple[Any, ...]]) -> 'MultiInterval':
         """the union of `(lo, hi)` or `(lo, hi, lo_closed, hi_closed)` tuples; a flag is a bool, else a TypeError"""
         return cls._wrap(kernel.normalize(kernel.checked_piece(*p) for p in pieces))
 

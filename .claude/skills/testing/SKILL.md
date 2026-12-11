@@ -251,7 +251,7 @@ each tool found are in the decision records of IV-60 (grep `docs/decisions/` for
 * ruff: `[tool.ruff]` selects F, E9, B, PLE, PLW, PLR0124/0133, SIM101/201/202, PIE, C4, PERF, RUF012/RUF059; no UP, no S, no
   format. `x != x` and `x == x` are deliberate nan tests in the library: `# noqa: PLR0124  reason`. tests have a per-file ignore list
   in pyproject.toml
-* pyrefly: 25 baselined findings, annotation-level, none a runtime bug (mypy is clean). a NEW finding fails; fix it, or if it is a
+* pyrefly: 9 baselined findings, annotation-level, none a runtime bug (mypy is clean). a NEW finding fails; fix it, or if it is a
   false positive, regenerate with `python -m pyrefly check --baseline tools/pyrefly-baseline.json --update-baseline` and say why in the commit
 * manual, before a release: `pyright --verifytypes multiinterval --ignoreexternal` on the installed package (a plain `pip install .`
   in a scratch env, that env's python and Scripts first on PATH): 81.6% complete, 151 findings (2026-12-12): mostly unannotated
