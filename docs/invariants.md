@@ -110,3 +110,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** an all-exact pair's nearest double may coincide with an inward-rounded end
 - **control:** collective: test_sound_exact catches it (2/2 in the verifier's sabotage)
 - **from:** IV-58, session 2026-12-11a
+
+## RISK-16: prepush on this laptop is unreliable under load from other sessions and the Everything indexer: 0xC0000142 child-process failures and timing bounds
+
+- **affects:** every push
+- **why not eliminated:** shared laptop at 100% CPU
+- **control:** collective: run prepush detached with nothing else of this session's running; the owner can pause the indexer
+- **from:** IV-53, session 2026-12-11a
