@@ -3,13 +3,15 @@ type: Decision
 id: D-127
 title: 'IV-60: lint toolchain adopted: ruff, pyrefly with a baseline, zizmor; mypy stays, ty rejected'
 actor: owner asked
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 ruled_by: claude-code/claude-sonnet-5-5
 decided: 2026-12-12
 session: 2026-12-12a
 refs: [S-1, IV-60, IV-37]
 tasks: [IV-60]
 body_sha: sha256:54128eb6fa80a8f12e185ecd97e369485ac5a993eadfed035e5f43a04b49d38b
+accepted_by: claude-code/claude-opus-5-5
+covered_by: S-1
 ---
 
 Owner, 2026-12-12, in chat, verbatim (S-1): "Okay yes then adopt whatever you or fable thinks is useful then cleanup and commit it all and push so it runs in cicd and we can check it works."

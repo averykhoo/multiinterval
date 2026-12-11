@@ -254,8 +254,8 @@ each tool found are in the decision records of IV-60 (grep `docs/decisions/` for
 * pyrefly: 9 baselined findings, annotation-level, none a runtime bug (mypy is clean). a NEW finding fails; fix it, or if it is a
   false positive, regenerate with `python -m pyrefly check --baseline tools/pyrefly-baseline.json --update-baseline` and say why in the commit
 * manual, before a release: `pyright --verifytypes multiinterval --ignoreexternal` on the installed package (a plain `pip install .`
-  in a scratch env, that env's python and Scripts first on PATH): 81.6% complete, 151 findings (2026-12-12): mostly unannotated
-  public constants and `tuple[Unknown, ...]` returns
+  in a scratch env, that env's python and Scripts first on PATH): 98.8% complete, 5 findings (2026-12-12, after IV-37; 81.6% and 151
+  before): the `__eq__`/`__hash__` aliases in time_interval.py
 * sabotage: plant an unused `import os` (ruff), an untyped `def` (mypy), `return "a" + 1` in a `-> int` function (pyrefly) in
   `multiinterval/errors.py`, or an unpinned `uses: actions/checkout@v5` (zizmor); `tools/lint.sh` must exit 1 each time
 
