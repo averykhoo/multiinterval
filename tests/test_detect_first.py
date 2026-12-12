@@ -454,12 +454,27 @@ import flint
 flint.ctx.prec = 3100
 n = int((flint.arb.pi() * 2 ** 3000).floor().unique_fmpz())
 elementary.backend.fast = None
+
+def calibrate():
+    # a fixed bit of bigint work (about 15 ms on an idle laptop), timed just before each row so that it
+    # feels the same machine load the row does; the best of three
+    best = 1e9
+    for _ in range(3):
+        t = time.perf_counter()
+        v = 3 ** 4000
+        for _ in range(600):
+            w = v * v
+        best = min(best, time.perf_counter() - t)
+    return best
+
+
 rows = []
 for name, e in (('tan', 20), ('tan', 21), ('sin', 22)):
     x = Fraction(n, 2 ** 3000) + Fraction(1, 2 ** (1 << e))
+    cal = calibrate()
     t = time.perf_counter()
     got = elementary.rounded(name, x, DOWN)
-    rows.append([name, e, got, time.perf_counter() - t])
+    rows.append([name, e, got, time.perf_counter() - t, cal])
 print(json.dumps(rows))
 '''
 
@@ -469,11 +484,16 @@ def test_a_long_denominator_near_a_zero_costs_what_r_needs():
     x a hair (2**-2**e) off a 3000-bit approximation of pi: |r| about 2**-3000, the denominator 2**20 to 2**22 bits. the
     residual's precision doubles to about 4564 bits; it once jumped to the denominator's length (1.7 s, 8 s, 34 s, where
     the old ziv loop took 0.02 s, 0.05 s, 0.1 s; 2026-12-09). tan below its zero, sin above it, DOWN
+
+    the bound is relative to the machine (IV-61, PROVISIONAL): a row may cost at most 15 times a fixed bigint workload timed
+    in the same process just before it (`calibrate`), and never less than 0.5 s. a loaded machine slows both, so load no
+    longer fails it (a fixed 0.5 s did, at 0.57 s, under a fuzz run); the regression was 85 to 340 times what the rows cost
+    (1.7 s, 8 s, 34 s against 0.02 s to 0.1 s), far past 15 times a calibration of the same order as a row
     """
     rows = _run(_LONG_DENOMINATOR_CODE, 60)
-    assert [(name, e, got) for name, e, got, _ in rows] == [('tan', 20, -LEAST), ('tan', 21, -LEAST), ('sin', 22, 0.0)]
-    for name, e, _, elapsed in rows:
-        assert elapsed < 0.5, (name, e, elapsed)
+    assert [(name, e, got) for name, e, got, *_ in rows] == [('tan', 20, -LEAST), ('tan', 21, -LEAST), ('sin', 22, 0.0)]
+    for name, e, _, elapsed, cal in rows:
+        assert elapsed < max(0.5, 15 * cal), (name, e, elapsed, cal)
 
 def test_sin_rev_over_a_huge_exact_range_returns():
     out = _run(_REVERSE_CODE, 60)

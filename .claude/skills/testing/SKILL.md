@@ -108,7 +108,10 @@ on this src is recorded. logs in `.gate-runs/`. its exit is `tools/gate.py statu
 
     bash tools/ci_watch.sh <sha> [n]   # n runs to wait for: 2 on master (ci, fuzz)
 
-waits until every run of the commit is done, prints one line each, exits 1 if any was red, and for a
+waits until every push and workflow_dispatch run of the commit is done (Dependabot updates and
+pull_request runs are ignored; an auto-merged Dependabot commit has only dispatched ci and fuzz runs, D-128),
+expects fuzz unless every file changed across the pushed range (`CI_WATCH_BASE`, default the previous
+origin/master, else `sha^`) matches fuzz.yml's paths-ignore, prints one line each, exits 1 if any was red, and for a
 red run saves `failed.log` and the artifact (`fuzz.log`, `.hypothesis/`) to `.scratch/ci/<run id>/`,
 printing the failing tests and falsifying examples. it reads the GitHub token from the git credential
 store each call. give it to a babysitter agent in the background; have the agent write notes as it

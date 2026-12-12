@@ -1,8 +1,9 @@
 """
 tools/ci_watch.sh, the watch after a push, against a stub `gh` on PATH and a throwaway git repo
 (never GitHub): it ends when every run of the commit has finished (IV-43), it does not wait for a
-fuzz run that fuzz.yml's paths-ignore skipped (IV-27), and a failing gh is reported, not swallowed
-(IV-43). CI_WATCH_SCRIPT points the tests at another copy of the script (a sabotage check).
+fuzz run that fuzz.yml's paths-ignore skipped (IV-27), it counts only the push runs of its own commit
+(Dependabot and other runs listed with that sha do not hold it open) and judges the paths-ignore on the
+whole pushed range (IV-59), and a failing gh is reported, not swallowed (IV-43). CI_WATCH_SCRIPT points the tests at another copy of the script (a sabotage check).
 """
 import os
 import shutil
@@ -27,7 +28,8 @@ BASH = _bash()
 pytestmark = pytest.mark.skipif(BASH is None,
                                 reason='needs bash')
 
-# the stub: `run list` prints $STUB/runs (or fails when $STUB/fail exists, or serves the
+# the stub: `run list` prints $STUB/runs (lines `id sha event status conclusion name`; @SHA@ is the
+# commit's sha, which _run fills in) (or fails when $STUB/fail exists, or serves the
 # $STUB/runs.<n> file of its n-th call while one exists); `run view` prints a failed log
 GH = r'''#!/usr/bin/env bash
 n=$(cat "$STUB/calls" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB/calls"
@@ -43,6 +45,10 @@ exit 0
 
 def _git(repo, *args):
     subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True)
+
+
+def _git_out(repo, *args):
+    return subprocess.run(['git', '-C', str(repo), *args], check=True, capture_output=True, text=True).stdout.strip()
 
 
 def _make(tmp_path, files):
@@ -66,6 +72,7 @@ def _make(tmp_path, files):
 
 
 def _run(repo, stub, runs, args=('HEAD',), timeout=25, **env):
+    runs = runs.replace('@SHA@', _git_out(repo, 'rev-parse', 'HEAD'))
     (stub / 'runs').write_text(runs, encoding='utf-8', newline='\n')
     e = dict(os.environ, STUB=str(stub), PATH=str(stub) + os.pathsep + os.environ['PATH'], GH_TOKEN='t',
              CI_WATCH_POLL='0.2', **{'CI_WATCH_GRACE': '1', **env})
@@ -77,7 +84,13 @@ def _run(repo, stub, runs, args=('HEAD',), timeout=25, **env):
     return p
 
 
-DONE = '11 ci completed success\n12 fuzz completed success\n'
+def L(id_, name, status, conclusion='-', event='push', sha='@SHA@'):
+    return f'{id_} {sha} {event} {status} {conclusion} {name}\n'
+
+
+CI_OK = L(11, 'ci', 'completed', 'success')
+DONE = CI_OK + L(12, 'fuzz', 'completed', 'success')
+FUZZ_OPEN = L(12, 'fuzz', 'in_progress')
 
 
 def test_both_runs_finished_ends_green(tmp_path):
@@ -89,8 +102,9 @@ def test_both_runs_finished_ends_green(tmp_path):
 
 def test_notices_the_runs_finishing_after_polls(tmp_path):
     repo, stub = _make(tmp_path, ['a.py'])
-    (stub / 'runs.1').write_text('11 ci in_progress \n12 fuzz in_progress \n', encoding='utf-8', newline='\n')
-    (stub / 'runs.2').write_text('11 ci completed success\n12 fuzz in_progress \n', encoding='utf-8', newline='\n')
+    sha = _git_out(repo, 'rev-parse', 'HEAD')
+    for n, txt in ((1, L(11, 'ci', 'in_progress') + FUZZ_OPEN), (2, CI_OK + FUZZ_OPEN)):
+        (stub / f'runs.{n}').write_text(txt.replace('@SHA@', sha), encoding='utf-8', newline='\n')
     p = _run(repo, stub, DONE)
     assert p.returncode == 0, p.stdout + p.stderr
     assert p.stdout.count('run(s) seen') >= 3  # a heartbeat per poll
@@ -98,7 +112,7 @@ def test_notices_the_runs_finishing_after_polls(tmp_path):
 
 def test_red_run_is_reported_and_saved(tmp_path):
     repo, stub = _make(tmp_path, ['a.py'])
-    p = _run(repo, stub, '11 ci completed success\n12 fuzz completed failure\n')
+    p = _run(repo, stub, CI_OK + L(12, 'fuzz', 'completed', 'failure'))
     assert p.returncode == 1, p.stdout + p.stderr
     assert 'fuzz run 12: failure' in p.stdout
     assert (repo / '.scratch' / 'ci' / '12' / 'failed.log').exists()
@@ -107,7 +121,7 @@ def test_red_run_is_reported_and_saved(tmp_path):
 @pytest.mark.parametrize('files', [['README.md'], ['docs/x/y.md', 'references/r.txt'], ['context.toml', 'docs/ledger/l.txt']])
 def test_paths_ignored_commit_does_not_wait_for_fuzz(tmp_path, files):
     repo, stub = _make(tmp_path, files)
-    p = _run(repo, stub, '11 ci completed success\n', CI_WATCH_GRACE='100')
+    p = _run(repo, stub, CI_OK, CI_WATCH_GRACE='100')
     assert p.returncode == 0, p.stdout + p.stderr
     assert 'no fuzz run expected' in p.stdout
 
@@ -117,7 +131,8 @@ def test_a_source_file_still_waits_for_fuzz(tmp_path):
     # fuzz still open: the watch must keep polling, so it outlives a short timeout
     e = dict(os.environ, STUB=str(stub), PATH=str(stub) + os.pathsep + os.environ['PATH'], GH_TOKEN='t',
              CI_WATCH_POLL='0.2', CI_WATCH_GRACE='1')
-    (stub / 'runs').write_text('11 ci completed success\n12 fuzz in_progress \n', encoding='utf-8', newline='\n')
+    sha = _git_out(repo, 'rev-parse', 'HEAD')
+    (stub / 'runs').write_text((CI_OK + FUZZ_OPEN).replace('@SHA@', sha), encoding='utf-8', newline='\n')
     with pytest.raises(subprocess.TimeoutExpired):
         subprocess.run([BASH, str(SCRIPT), 'HEAD'], cwd=repo, env=e, capture_output=True, text=True, timeout=5)
 
@@ -125,7 +140,7 @@ def test_a_source_file_still_waits_for_fuzz(tmp_path):
 def test_missing_fuzz_run_is_given_up_after_the_grace(tmp_path):
     # a push range github skipped though this commit's own files are source: the backstop
     repo, stub = _make(tmp_path, ['multiinterval/a.py'])
-    p = _run(repo, stub, '11 ci completed success\n')
+    p = _run(repo, stub, CI_OK)
     assert p.returncode == 3, p.stdout + p.stderr
     assert 'only 1 of 2 run(s) appeared' in p.stdout
 
@@ -142,3 +157,43 @@ def test_failing_gh_is_reported_and_ends_the_watch(tmp_path):
     p = _run(repo, stub, DONE, CI_WATCH_MAXFAIL='3')
     assert p.returncode == 2, p.stdout + p.stderr
     assert 'gh failed' in p.stdout and 'HTTP 502' in p.stdout and 'giving up' in p.stdout
+
+
+def test_runs_that_are_not_this_commits_push_do_not_hold_the_watch_open(tmp_path):
+    # IV-59: Dependabot Updates (event dynamic, a name with a space), a pull_request run and a push run of
+    # another commit all turn up in `gh run list --commit`; none of them is waited for
+    repo, stub = _make(tmp_path, ['a.py'])
+    noise = (L(21, 'Dependabot Updates', 'in_progress', event='dynamic')
+             + L(22, 'ci', 'queued', event='pull_request')
+             + L(23, 'ci', 'in_progress', sha='0' * 40))
+    p = _run(repo, stub, DONE + noise, timeout=15)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert '2 run(s) seen, 0 open' in p.stdout
+    assert 'Dependabot' not in p.stdout
+
+
+def test_a_commit_whose_only_runs_are_dispatched_finishes_with_their_verdicts(tmp_path):
+    # D-128: an auto-merged commit (GITHUB_TOKEN) has no push run; ci and fuzz are dispatched on master
+    repo, stub = _make(tmp_path, ['a.py'])
+    runs = (L(31, 'ci', 'completed', 'success', event='workflow_dispatch')
+            + L(32, 'fuzz', 'completed', 'success', event='workflow_dispatch'))
+    p = _run(repo, stub, runs, timeout=15)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert 'ci run 31: success' in p.stdout and 'fuzz run 32: success' in p.stdout
+    assert '2 run(s) seen, 0 open' in p.stdout
+
+
+def test_a_source_file_earlier_in_the_pushed_range_still_waits_for_fuzz(tmp_path):
+    # IV-59: the tip commit is docs only, but the range base..sha holds source: fuzz is expected
+    repo, stub = _make(tmp_path, ['README.md'])
+    base = _git_out(repo, 'rev-parse', 'HEAD')
+    for name in ('multiinterval/a.py', 'n.md', 'n2.md'):
+        (repo / name).parent.mkdir(exist_ok=True)
+        (repo / name).write_text('y\n', encoding='utf-8')
+        _git(repo, 'add', '-A')
+        _git(repo, 'commit', '-q', '-m', 'docs')
+    p = _run(repo, stub, CI_OK, CI_WATCH_BASE=base)
+    assert p.returncode == 3 and 'waiting for 2 run(s)' in p.stdout, p.stdout + p.stderr
+    # the two docs commits alone as the range: no fuzz run expected
+    p = _run(repo, stub, CI_OK, CI_WATCH_BASE=_git_out(repo, 'rev-parse', 'HEAD~2'), CI_WATCH_GRACE='100')
+    assert p.returncode == 0 and 'no fuzz run expected' in p.stdout, p.stdout + p.stderr
