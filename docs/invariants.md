@@ -131,3 +131,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** the full check takes about 40 min by hand and is the owner's to call
 - **control:** reduce: IV-54 runs it before 2.1.0 is tagged; the gate's vendored CORE-MATH sample and fuzz were green
 - **from:** IV-37, session 2026-12-12a
+
+## RISK-19: without CI_WATCH_BASE the pushed range is guessed (previous origin/master or sha^)
+
+- **affects:** the session watching a multi-commit push
+- **why not eliminated:** the script cannot know the push's base after the fact
+- **control:** reduce: reduce: the 600 s grace exit 3 once runs exist; CI_WATCH_BASE can name it
+- **from:** IV-59, session 2026-12-12b
