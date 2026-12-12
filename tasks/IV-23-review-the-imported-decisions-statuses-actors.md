@@ -4,12 +4,14 @@ id: IV-23
 title: Review the imported decisions' statuses, actors and synthesised titles
 brief: Import set all 87 BUILT; status markers and owner near-misses listed
 pri: LATER
-state: open
+state: closed
 deps: []
 source: session 2026-11-02a
 created: 2026-11-02
-moved: 2026-11-02a
-updated: 2026-12-10b
+moved: 2026-12-12b
+updated: 2026-12-12b
+status: deprecated
+closed: 2026-12-12b
 ---
 
 The decision log import of 2026-11-02 (CE-11 adoption; `docs/evidence/decision-import-2026-11-02.md`) set every
@@ -27,3 +29,5 @@ record BUILT and named an actor only where the text said so mechanically. Review
 ## Log
 
 - 2026-12-10b (claude-code/claude-sonnet-5-5): Committed fe089d2 (review note + feedback entry); amendments to D-59/61/62/63/69/78 already committed. Left for owner: (1) decision accept for amended/retitled records incl. D-59, D-63; (2) whether D-67, D-69, D-71 count as owner-actor; (3) whether D-31, D-40, D-64 become SUPERSEDED. D-66 has an unrecorded actor, no amendment. Notes in .scratch/backlog-2026-12-10/build-IV-23.md.
+- 2026-12-12b (claude-code/claude-opus-5-5): closed: audited the 2026-12-10 review (docs/evidence/IV-23-decision-review-2026-12-10.md) against D-1..D-87; one gap fixed: D-66 actor amendment (2fdc504)
+  residual risk: RISK-20

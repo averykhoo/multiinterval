@@ -138,3 +138,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** the script cannot know the push's base after the fact
 - **control:** reduce: reduce: the 600 s grace exit 3 once runs exist; CI_WATCH_BASE can name it
 - **from:** IV-59, session 2026-12-12b
+
+## RISK-20: about 25 amended or retitled imported decisions await the owner's accept; D-1..D-30 actors not re-read first-hand
+
+- **affects:** readers trusting imported decision statuses
+- **why not eliminated:** accepting is the owner's
+- **control:** reduce: reduce: listed in the 2026-12-12b close digest
+- **from:** IV-23, session 2026-12-12b

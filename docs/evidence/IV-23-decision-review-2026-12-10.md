@@ -1,3 +1,5 @@
+FROZEN 2026-12-12 (session 2026-12-12b): IV-23 closed; below, the plan as it stood
+
 ACTIVE-PLAN: the owner's review list for IV-23; FROZEN once the owner has ruled.
 
 # IV-23: review of the imported decisions D-1..D-87 (2026-12-10, session 2026-12-10b)
