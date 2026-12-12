@@ -4,13 +4,15 @@ id: IV-7
 title: "Not in v2.0: the 'consider / optional / if asked' list"
 brief: Each item is 'consider', optional or 'if asked'; not scheduled; the whole list is in the body
 pri: LATER
-state: open
+state: closed
 deps: []
 source: session 2026-11-02a
 created: 2026-11-02
-moved: 2026-11-02a
-updated: 2026-11-02a
+moved: 2026-12-12b
+updated: 2026-12-12b
 aliases: [later]
+status: deprecated
+closed: 2026-12-12b
 ---
 
 Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, section "open items (ranked)", row 7 of 8 (id `later`). The cells below are verbatim.
@@ -22,3 +24,8 @@ Status / blocker: not scheduled
 Spec: `references/owner-questions-2026-10-03/`; `docs/archive/v2/v2-plan.md` "later (not in v2.0)"; `docs/archive/v2/v2-implementation-plan.md` §2 M8
 
 The list above is one catch-all row, not separate tasks with specs; it is kept whole as one item, to be split only when an owner call or a measured need picks one entry.
+
+## Log
+
+- 2026-12-12b (claude-code/claude-opus-5-5): closed: settled per D-132: dropped 1,2,5,6,7,8,10,11,13,15,16,17,18 (16: no public text/interchange vectors to unlock; 4's method dropped, doc note is IV-63); tasks IV-62 (mixed-operand fma/%/hypot/cancel_minus), IV-63, IV-64, IV-65 (autodiff, measure first), IV-66 SOMEDAY (MPFR ziv). Evidence docs/evidence/IV-7-*-2026-12-12.md
+  residual risk: none
