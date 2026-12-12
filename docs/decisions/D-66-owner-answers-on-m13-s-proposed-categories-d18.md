@@ -23,3 +23,7 @@ body_sha: sha256:7bbe272ef15219672ddfa69c8a7630fbdc4fa3dc0b2a8d3d069307d8fc33ad2
   path by op), but the census undercounted: 1624 vectors carry a decoration, not 1521 (121 of the
   decorated ops, not 18; measured 2026-09-27). fixed and pinned by
   `::test_is_decorated_sees_the_result_alone` (the old line: 1 red)
+
+## Amendments
+
+- **2026-12-12b (claude-code/claude-sonnet-5-5):** IV-23 review 2026-12-12 (agent's reading, provisional; the owner has not reviewed it). Actor: the title and body record the owner's answers on D18's proposed categories (the 2026-09-27 revision; D-18:13 also shows the owner's approval), so the decision is the owner's. Import left the actor unrecorded and the field is fixed at import; this amendment is the record of it. Status stays BUILT; nothing accepted.

@@ -9,7 +9,7 @@ deps: []
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-11-02a
-updated: 2026-11-02a
+updated: 2026-12-12b
 ---
 
 Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, section "still owed", bullet 13 of 14. Source tag: M16e. The bullet below is verbatim.
@@ -23,3 +23,7 @@ Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, 
   README. gmpy2 3: `auto` and `[test]` stop below it; when it ships, run the differential against it
   before `backend.CEILING` and the `[test]` pin move together
   (`tests/test_backend.py::test_the_test_extra_installs_what_auto_takes` keeps them equal)
+
+## Log
+
+- 2026-12-12b (claude-code/claude-opus-5-5): Owner 2026-12-12 (D-128): '21 is cpu bound, defer for now'.

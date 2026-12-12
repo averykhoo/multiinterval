@@ -9,7 +9,7 @@ deps: []
 source: session 2026-11-30d
 created: 2026-11-30
 moved: 2026-11-30d
-updated: 2026-11-30d
+updated: 2026-12-12b
 ---
 
 Widen CI: more OSes, Python versions, ARM runners, if free for a public repo.
@@ -23,3 +23,5 @@ Widen CI: more OSes, Python versions, ARM runners, if free for a public repo.
 - none yet
 
 ## Log
+
+- 2026-12-12b (claude-code/claude-opus-5-5): 2026-12-12 check (sonnet reader, D-128): free and unlimited for a public repo incl. ubuntu-24.04-arm, windows-11-arm, macos (docs.github.com runners + billing pages; arm64 GA for public repos 2025-08-07); 6 h job cap, 20 concurrent jobs (5 macOS). Proposed: widen only ci.yml gate to {ubuntu, windows, macos, ubuntu-24.04-arm} x {3.12, 3.14}; skip macos-intel (no gmpy2 wheel). Untested off Linux; test_gate_ledger pins ci.yml. Report: .scratch/2026-12-12b/iv26-ci-free.md
