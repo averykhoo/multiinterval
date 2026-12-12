@@ -1,0 +1,23 @@
+---
+type: Task
+id: IV-69
+title: '2.1.1: % and divmod of an exact point by a divisor with an infinite end split the point (IV-62 regression)'
+brief: found by the 2.1.0 install trial; fix ships as 2.1.1; nearest must lie in closure(outward)
+pri: NEXT
+state: open
+deps: []
+source: session 2026-12-12b
+created: 2026-12-13
+moved: 2026-12-12b
+updated: 2026-12-12b
+---
+
+2.1.0 install trial (2026-12-13): tests/test_outward.py::test_nearest_lies_in_the_closure_of_outward[divmod] fails. Repro (first-hand, repo and installed package): MultiInterval(Fraction(-1,3)) % MultiInterval(-inf, -2.0) gives [-1/3, -0.3333333333333333] (not a point; the exact remainder is the point -1/3, since x % m = x for m <= -2), OutwardMultiInterval gives (-0.33333333333333337, -1/3]. Before IV-62 (d28271a) nearest gave the point [-0.3333333333333333] and outward (-0.33333333333333337, -0.3333333333333333). With the exact divisor (-inf, -2) both classes give [-1/3]. A finite float divisor (-5.0, -2.0) is unaffected. Suspect D-134 call 3 (the limit at an infinite divisor is a float iff the dividend has a finite float end) or the probe pairing ends by corner in modulo.py::mod/_round_tagged: the same value -1/3 is reached by the -inf corner and the -2.0 corner and gets two types. Evidence: .scratch/2026-12-12b/trial-2.1.0.md, trial-2.1.0-divmod-repro.py.
+
+## Traps
+- the gate and CI fuzz did not find this in ~8 runs; the property needs an infinite divisor end with an exact point dividend
+
+## Read first
+- multiinterval/modulo.py::mod, _round_tagged, _typed_floor; tests/test_outward.py::test_nearest_lies_in_the_closure_of_outward
+
+## Log
