@@ -9,3 +9,4 @@
 # mismatches (7124 s); in input order it covered exp..asinh (chunks 1-7326, 14632937 inputs) whole, so it wrote no
 # row and its slow count is unknown; the next row runs the rest. together: every pinned input, 0 mismatches.
 2026-12-09 11:22	16da94c	clean	284b3b0e1980	acosh,atanh,cbrt,atan2,hypot,pow,pown	3326868	0	0	2268	2
+2026-12-12 19:35	7baff96	clean	284b3b0e1980	all	17959805	0	0	4458	6	0

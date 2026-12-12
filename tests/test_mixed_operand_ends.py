@@ -17,6 +17,7 @@ import warnings
 from fractions import Fraction
 
 import pytest
+from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -28,6 +29,8 @@ from multiinterval import kernel
 from multiinterval import modulo
 from multiinterval import ops
 from multiinterval.applicator import split_pieces
+from multiinterval.cuts import Cut
+from multiinterval.cuts import Side
 from multiinterval.kernel import is_subset
 from multiinterval.kernel import pieces
 from multiinterval.rounding import DOWN
@@ -161,6 +164,10 @@ def _cut_set(cuts):
 @pytest.mark.parametrize('outward', [True, False])
 @settings(max_examples=120, deadline=None)
 @given(a=mixed_tuples, b=mixed_tuples, c=mixed_tuples)
+# CI fuzz run 48965999176 (2026-12-12): `(-2, 4.2e-257) % (-inf, -2)` to nearest is `(-inf, -2.0) | (-2, 0]`,
+# the box `[0, 4.2e-257) % (-inf, -2)` = `(-inf, -2 + 4.2e-257)` rounded onto the other box's exact -2, both open
+@example(a=(Cut(-2, Side.ABOVE), Cut(4.244776083817099e-257, Side.BELOW)),
+         b=(Cut(-math.inf, Side.ABOVE), Cut(-2, Side.BELOW)), c=())
 def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
     arity, fn = OPS[name]
     operands = (a, b, c)[:arity]
@@ -170,11 +177,17 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
     exact_cuts_set = _cut_set(exact)
     why = (name, outward, [list(pieces(x)) for x in operands], list(pieces(result)), list(pieces(exact)))
     assert bool(result) == bool(exact), why
+    float_values = {cut.value for cut in result if is_float(cut.value)}
     for cut in result:
         if not is_float(cut.value) and not _inf(cut.value):  # an exact end: the exact result's own cut
             # (to nearest, a float piece rounded onto an exact end of another merges into it, and the kernel's tie
-            # rule keeps the exact number with the union's flag: a flag to nearest is conservative, the value exact)
-            assert (cut.value, cut.side) in exact_cuts_set if outward else cut.value in {v for v, _ in exact_cuts_set}, why
+            # rule keeps the exact number with the union's flag: a flag to nearest is conservative, the value exact;
+            # or, both flags open, they do not merge and leave out the point, a gap the exact result fills: the
+            # exact end of a piece of the exact result before the union, met by a float end of the same value.
+            # `%` rounds each box's piece before the union, as it did before IV-62, which made that end -2.0)
+            assert (cut.value, cut.side) in exact_cuts_set if outward else (
+                cut.value in {v for v, _ in exact_cuts_set}
+                or (cut.value in float_values and kernel.contains_point(exact, cut.value))), why
     if outward:
         assert is_subset(exact, result), why  # containment: never lost
         assert is_subset(result, before), why  # tighten only: never wider than before
