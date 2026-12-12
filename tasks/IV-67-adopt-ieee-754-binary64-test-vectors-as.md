@@ -22,3 +22,5 @@ From the owner (D-133): treat 754 test vectors as degenerate intervals and use t
 - references/test-vector-sources.md § 4
 
 ## Log
+
+- 2026-12-12b (claude-code/claude-opus-5-5): 225f410: UCBTest step done (4840 eq rows, all agree). TestFloat step (fma/mulAdd vectors; SoftFloat+TestFloat built in WSL) not started: the build was refused by the permission check; awaits the owner's go.
