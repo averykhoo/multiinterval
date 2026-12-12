@@ -1,6 +1,6 @@
 # changelog
 
-## unreleased
+## 2.1.0 (2026-12-13)
 
 - `sin`, `cos`, `tan` and `cot` of a set of several pieces, and `x % m` and the remainder of `divmod(x, m)` for an exact scalar `m`, evaluate the cheapest pieces first and stop once the result is the whole range (a piece wider than the period gives it at once): same result and warnings, far faster when a wide piece sits beside pieces with huge ends (IV-47: `sin` 739 ms to 2 ms, `x % 10` 124 ms to 3 ms, measured 2026-12-11). A `PrecisionLimitWarning` whose end the other pieces cover is dropped, even under an "error" filter for it, since it cannot change the result.
 - `pow` settles a power of exact operands that stalls at a double tight and silent when the double it straddles is an exact rational power (for y = a/c, d**c is a perfect |a|-th power), comparing x with that root exactly (`(2 + Fraction(1, 2 ** 2000000)) ** 600`, IV-48), instead of giving up with a `PrecisionLimitWarning`; an irrational root still gives up. `log` to a base near 1 no longer stalls (IV-50, f55717c).
@@ -8,6 +8,8 @@
 - the package is typed: it ships a `py.typed` marker and every function and method carries type annotations, so a type checker reads the signatures (operands that the library takes by value are annotated `Any`)
 - `fma`, `%`, `//`, `divmod`, `hypot`, `cancel_minus` and `cancel_plus` decide each end from the operand ends that give it, as `+ - * /` do (IV-62): with floats and exact numbers mixed, an end that only exact numbers give stays exact instead of being rounded (`OutwardMultiInterval(1.5, 2).fma(1, Fraction(1, 3))` is `(1.8333333333333333, 7/3]`, was `(1.8333333333333333, 2.3333333333333335)`). Results only get tighter, never wider; all-float and all-exact operands are unchanged, and fma still rounds once. `f(A)` is a subset of `f(B)` when `A` is a subset of `B` now holds across types for these ops as it does for `+` (`% 3/7` failed on 1996 of 2000 random cases, now 0; 2026-12-12).
 - tests: IEEE 754 binary64 vectors (UCBTest's 4840 correctly rounded add, sub, mul, div and sqrt rows, `tests/ieee754/`) run as degenerate intervals in every rounding direction (IV-67, D-133).
+- the reverse functions (`sqr_rev`, `abs_rev`, `mul_rev`, `sin_rev`, ...) are typed to return `DecoratedInterval` when an operand is decorated, else `MultiInterval`, and the public constants are annotated (IV-37)
+- warning silencing is thread-safe: a warning the library silences inside one thread (`decorated`, `ieee1788`, `solver.newton`) is no longer hidden from another thread running at the same time (IV-19)
 
 ## 2.0.0 (2026-12-10; release candidates 2.0.0rc1, 2.0.0rc2)
 
