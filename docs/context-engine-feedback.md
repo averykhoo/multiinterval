@@ -29,3 +29,12 @@ it there, not by editing the entry here.
 - **what the engine could say:** `--help` is clear (`supersede OLD NEW`; the description's "NEW replaces OLD" puts
   NEW first, which is the likely trap). Refusing when OLD has the higher number, without a flag, would catch the usual
   slip; an undo op for a supersede would remove the need to restore by hand.
+
+## 2026-12-12 · `record new decision --set tasks=X` accepts an id that is not a board item
+
+- **raised by:** claude-code/claude-opus-5-5 (session 2026-12-12b).
+- **what happened:** a shell line took the task id from `task new`'s output; `task new` was refused (brief over
+  120 chars), so the line passed `--set tasks=refused`. `record new decision` stamped D-133 with `tasks: [refused]`
+  and lint stays clean. `decision link` only adds, and no op removes a task link, so the stray entry stays.
+- **what the engine could say:** refuse a `tasks=` value that is not an existing board id (as `decision link` could
+  too); and an unlink op, so a wrong link can be removed without a hand edit.

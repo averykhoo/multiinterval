@@ -5,7 +5,7 @@ title: Adopt IEEE 754 test vectors as degenerate-interval tests
 actor: owner
 decided: 2026-12-12
 decision_status: ACCEPTED
-tasks: [refused]
+tasks: [refused, IV-67]
 session: 2026-12-12b
 body_sha: sha256:c34f4c73e750e7f5491a7a6386919bf46be7fef2847b2281c842901bd41224bd
 ---
