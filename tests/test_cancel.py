@@ -27,6 +27,7 @@ from multiinterval import EMPTY
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import REALS
+from multiinterval import ops
 from multiinterval.errors import IntervalWarning
 from multiinterval.kernel import normalize
 from multiinterval.kernel import piece
@@ -305,10 +306,10 @@ def test_float_operands(cut_tuples_a, cut_tuples_b):
     assert exact.issubset(outward)
     for lo, _, hi, _ in pieces(outward.difference(exact).cuts):
         assert hi <= _first_double_above(lo), (lo, hi)
-    if has_float:
+    if has_float and not ops.mixed(cut_tuples_a, cut_tuples_b):  # a mix keeps the exact ends (IV-62, test_mixed_operand_ends)
         assert all(isinstance(cut.value, float) for cut in outward.cuts)
         assert nearest.cuts == float_cuts(exact.cuts, outward=False)
-    else:
+    elif not has_float:
         assert outward == exact and nearest == exact
 
 

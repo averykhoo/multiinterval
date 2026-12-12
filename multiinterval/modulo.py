@@ -30,7 +30,11 @@ the algorithm is the far-edge one derived in `references/modulo-derivations/clau
 
 finite values are computed exactly (a float as the Fraction it denotes). a float operand makes the
 result float, rounded once at the end (to nearest, or outward with `outward=True`), and a rounded
-end's flag is conservative, not a promise.
+end's flag is conservative, not a promise. with operands that mix floats and exact ends, only an end
+whose value was computed from a float end is rounded (IV-62): `[1/7, 0.25] % 3/7` is `[1/7, 0.25]`, and
+`[0, 5.5] % 3/7` is `[0.0, 3/7)`: a value computed from exact ends alone stays exact, and the 0 a box
+reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). `//` likewise keeps an
+integer an exact quotient end gives.
 
 `floor` enumerates the integers a set holds, up to `FLOOR_ENUMERATION_CAP` of them; above that, or
 for an unbounded piece, it returns their hull with a `HullWarning` (`multiinterval.steps`, which also has
@@ -77,10 +81,17 @@ from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.kernel import Cuts
+from multiinterval.applicator import silenced
+from multiinterval.rounding import DOWN
+from multiinterval.rounding import NEAREST
+from multiinterval.rounding import UP
 from multiinterval.rounding import exact_cuts
 from multiinterval.rounding import float_cuts
 from multiinterval.rounding import has_finite_float
+from multiinterval.rounding import is_float
 from multiinterval.rounding import round_piece
+from multiinterval.rounding import round_rational
+from multiinterval.steps import RULES
 
 INF = math.inf
 
@@ -120,15 +131,20 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     if divisor != b:
         warn(DomainClippedWarning, 'mod: x mod 0 has no value, so 0 was dropped from the divisor')
     rounded = has_finite_float(a) or has_finite_float(b)
-    dividend_pieces = [_exact(p) for p in kernel.pieces(dividend)]
-    ys = [_exact(p) for p in kernel.pieces(divisor)]
+    per_end = rounded and ops.mixed(a, b)  # IV-62: only the ends a float end reached are rounded
+    exact = _tagged if per_end else _exact
+    dividend_pieces = [exact(p) for p in kernel.pieces(dividend)]
+    ys = [exact(p) for p in kernel.pieces(divisor)]
     if periodic.EARLY_EXIT and not rounded and len(dividend_pieces) > 1 and len(ys) == 1 and ys[0][0] == ys[0][2] and not is_infinite(ys[0][0]):
         return _mod_by_scalar(dividend_pieces, ys[0])
     xs = split_pieces(dividend_pieces, (0,))
     out = []
     for x, y in product(xs, ys):
+        # the 0 a box reaches is no operand's value: float if the box has a float end, as python's `0 % 2.5` is
+        box_float = per_end and any(isinstance(v, _FromFloat) for v in (x[0], x[2], y[0], y[2]))
         for p in _box(x, y):
-            lo, lo_closed, hi, hi_closed = round_piece(p, outward) if rounded else p
+            lo, lo_closed, hi, hi_closed = (_round_tagged(p, outward, box_float) if per_end
+                                            else round_piece(p, outward) if rounded else p)
             out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
     return kernel.normalize(out)
 
@@ -301,6 +317,81 @@ def _exact_value(v: Any) -> Any:
     return v if is_infinite(v) else Fraction(v)
 
 
+class _FromFloat(Fraction):
+    """
+    the exact value of a float end, or a value computed from one: the far-edge code runs on it unchanged,
+    and `_round_tagged` rounds it at the end, where an untagged value (exact operand ends and the box's
+    constants alone) stays exact (IV-62). arithmetic with it gives it again; it never reaches a `Cut`
+    """
+    __slots__ = ()
+
+    def __add__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__add__(self, other))
+
+    def __radd__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__radd__(self, other))
+
+    def __sub__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__sub__(self, other))
+
+    def __rsub__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__rsub__(self, other))
+
+    def __mul__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__mul__(self, other))
+
+    def __rmul__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__rmul__(self, other))
+
+    def __truediv__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__truediv__(self, other))
+
+    def __rtruediv__(self, other: Any) -> Any:  # pyrefly: ignore[bad-override]  # Any for the overloads
+        return _tag(Fraction.__rtruediv__(self, other))
+
+    def __neg__(self) -> Any:
+        return _tag(Fraction.__neg__(self))
+
+
+def _tag(v: Any) -> Any:
+    """a finite result of arithmetic on a `_FromFloat`, tagged; ±inf (a float operand's limit) as it is"""
+    return _FromFloat(v) if isinstance(v, Fraction) and not isinstance(v, _FromFloat) else v
+
+
+def _tagged(p: Any) -> Piece:
+    """`_exact`, a finite float end tagged as one"""
+    lo, lo_closed, hi, hi_closed = p
+    return _tagged_value(lo), lo_closed, _tagged_value(hi), hi_closed
+
+
+def _tagged_value(v: Any) -> Any:
+    return _FromFloat(v) if is_float(v) else _exact_value(v)
+
+
+def _round_tagged(p: Piece, outward: bool, box_float: bool) -> Piece:
+    """
+    `round_piece`, rounding only the tagged ends and (`box_float`, a box with a float end) an untagged 0, the
+    constant the box reaches; any other end stays as it is, exact
+    """
+    lo, lo_closed, hi, hi_closed = p
+    if isinstance(lo, _FromFloat) or (box_float and lo == 0):
+        lo, lo_closed = _round_value(lo, lo_closed, DOWN, outward)
+    if isinstance(hi, _FromFloat) or (box_float and hi == 0):
+        hi, hi_closed = _round_value(hi, hi_closed, UP, outward)
+    if lo == hi:
+        return lo, True, hi, True
+    if lo > hi:  # to nearest, a rounded end beside an exact one can cross it (`functions._settled`)
+        return hi, hi_closed, lo, lo_closed
+    return lo, lo_closed, hi, hi_closed
+
+
+def _round_value(v: Any, closed: bool, direction: int, outward: bool) -> Tuple[float, bool]:
+    if not outward:
+        return round_rational(v, NEAREST), closed
+    rounded = round_rational(v, direction)
+    return rounded, closed and rounded == v
+
+
 def _negated(p: Piece) -> Piece:
     lo, lo_closed, hi, hi_closed = p
     return -hi, hi_closed, -lo, lo_closed
@@ -353,21 +444,52 @@ def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     # cross an integer, and the floor turns that ulp into a whole unit (`1 // 0.001` is 999, but the
     # float `1 / 0.001` is 1000.0)
     as_float = has_finite_float(a) or has_finite_float(b)
+    per_end = as_float and ops.mixed(a, b)  # IV-62: only the integers a float end reached are made float
+    typed_a, typed_b = a, b
     a, b = exact_cuts(a), exact_cuts(b)
     parts = []
     finite_divisor = kernel.intersection(b, _FINITE)
     if finite_divisor:
-        parts.append(floor(ops.div(a, finite_divisor)))
+        quotient = ops.div(a, finite_divisor)
+        if per_end:
+            with silenced(Warning):  # the exact call has warned already
+                probe = ops.div(typed_a, kernel.intersection(typed_b, _FINITE), outward=True)
+            parts.append(_typed_floor(quotient, ops.exact_ends(probe), outward))
+        else:
+            parts.append(floor(quotient))
     finite_dividend = kernel.intersection(a, _FINITE)
     for y in (-INF, INF):
         if kernel.contains_point(b, y):
-            parts.append(_floordiv_by_infinity(finite_dividend, y))
+            limit = _floordiv_by_infinity(finite_dividend, y)
+            # the limit at an infinite divisor reads only the dividend: float if a finite end of it is
+            parts.append(float_cuts(limit, outward) if per_end and has_finite_float(typed_a) else limit)
     if _isolated_infinities(a) and _isolated_infinities(b):
         # the box `[±inf] // [±inf]` has no value, as in div
         warn(IndeterminateResultWarning, 'floordiv(±inf, ±inf) has no value at any point (an indeterminate '
                                          'form), so that part contributes nothing')
     out = kernel.union(*parts) if parts else kernel.EMPTY
-    return float_cuts(out, outward) if as_float else out
+    return float_cuts(out, outward) if as_float and not per_end else out
+
+
+def _typed_floor(quotient: Cuts, keep: ops.ExactEnd, outward: bool) -> Cuts:
+    """
+    `floor(quotient)`, each integer made float unless an exact end of the quotient gives it (IV-62): the
+    first integer of a piece is its start's, the last its end's, and one between them is exact only when
+    both ends are (D31: a value inside a piece takes the piece's type); the hull past the enumeration
+    cap takes its ends the same way. `keep` says which quotient ends are exact
+    """
+    spans = []
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(quotient):
+        first = lo if is_infinite(lo) else RULES['floor'][0](Fraction(lo), lo_closed)
+        last = hi if is_infinite(hi) else RULES['floor'][1](Fraction(hi), hi_closed)
+        spans.append((first, last, is_infinite(lo) or keep(lo, True, lo_closed),
+                      is_infinite(hi) or keep(hi, False, hi_closed)))
+
+    def exact(n: Any) -> bool:
+        return is_infinite(n) or any(
+            first <= n <= last and ((n == first and lo_exact) or (n == last and hi_exact) or (lo_exact and hi_exact))
+            for first, last, lo_exact, hi_exact in spans)
+    return ops.round_ends(floor(quotient), lambda v, start, closed: exact(v), outward)
 
 
 def _floordiv_by_infinity(finite_dividend: Cuts, y: Any) -> Cuts:

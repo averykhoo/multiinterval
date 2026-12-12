@@ -153,8 +153,8 @@ def _rounded(cuts, outward):
 @settings(max_examples=150, deadline=None)
 @given(a=cut_tuples(max_pieces=2), b=cut_tuples(max_pieces=2), c=cut_tuples(max_pieces=2))
 def test_fma_with_floats_rounds_the_exact_result_once(a, b, c):
-    if not any(isinstance(x.value, float) and math.isfinite(x.value) for x in a + b + c):
-        return
+    if not any(isinstance(x.value, float) and math.isfinite(x.value) for x in a + b + c) or ops.mixed(a, b, c):
+        return  # no float: the exact set (above); floats mixed with exact ends: per end, tests/test_mixed_operand_ends.py
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         exact = ops.add(ops.mul(exact_cuts(a), exact_cuts(b)), exact_cuts(c))

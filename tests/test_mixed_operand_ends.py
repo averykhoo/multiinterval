@@ -1,0 +1,220 @@
+"""
+IV-62: fma, `%`, `//`, hypot and cancel_minus decide each result end from the operand ends that produce it,
+as `+ - * /` do (D29, D31): with operands that mix floats and exact numbers, an end only exact operand ends
+give stays exact, and every other end is rounded as before. with no float the result is the exact set,
+and with every finite end a float it is the exact result rounded once, both unchanged
+
+* examples, one or more per op, in both classes: type, value and flag of each end
+* the oracle on mixed operands: each op applied to the operands read exactly (each float as the Fraction it
+  denotes). an exact-typed end of the result is one of the exact result's own cuts; a float end is the exact
+  end rounded (outward: down at a start, up at an end, open where it moved; to nearest: the nearest double).
+  outward, the exact result is inside the result (containment), and the result is inside what the op gave
+  before IV-62 (`float_cuts` of the exact result: tighten only)
+* all-float and all-exact operands give what they gave before, types included
+"""
+import math
+import warnings
+from fractions import Fraction
+
+import pytest
+from hypothesis import given
+from hypothesis import settings
+from hypothesis import strategies as st
+
+from multiinterval import MultiInterval
+from multiinterval import OutwardMultiInterval
+from multiinterval import functions
+from multiinterval import kernel
+from multiinterval import modulo
+from multiinterval import ops
+from multiinterval.applicator import split_pieces
+from multiinterval.kernel import is_subset
+from multiinterval.kernel import pieces
+from multiinterval.rounding import DOWN
+from multiinterval.rounding import NEAREST
+from multiinterval.rounding import UP
+from multiinterval.rounding import exact_cuts
+from multiinterval.rounding import float_cuts
+from multiinterval.rounding import has_finite_float
+from multiinterval.rounding import is_float
+from multiinterval.rounding import round_piece
+from multiinterval.rounding import round_rational
+from tests.strategies import cut_tuples
+from tests.strategies import infinities
+
+M, O = MultiInterval, OutwardMultiInterval
+F = Fraction
+THIRD = F(1, 3)
+
+
+def _inf(v):
+    return v in (-math.inf, math.inf)  # math.isinf raises on an int past the double range
+
+
+def _ends(x):
+    """each piece's ends as `(value, its type, closed)`"""
+    return [((lo, type(lo), lo_closed), (hi, type(hi), hi_closed)) for lo, lo_closed, hi, hi_closed in pieces(x.cuts)]
+
+
+# EXAMPLES: the end an exact corner gives stays exact
+
+def test_fma_keeps_the_exact_end():
+    """`(1.5, 2) * 1 + 1/3`'s high end is `2 * 1 + 1/3`: no float in it, so fma keeps 7/3 as `* +` does"""
+    for cls, lo_closed in ((O, False), (M, True)):
+        got = cls(1.5, 2).fma(1, THIRD)
+        assert _ends(got) == [((1.8333333333333333, float, lo_closed), (F(7, 3), F, True))]
+        assert repr(got) == repr(cls(1.5, 2) * 1 + THIRD)
+    assert _ends(O(THIRD, 2.5).fma(3, F(1, 7))) == [((F(8, 7), F, True), (7.642857142857143, float, False))]
+
+
+def test_fma_keeps_its_one_rounding():
+    """all floats: still one rounding, the exact point 2**-54, where `*` then `+` rounds twice"""
+    for cls in (O, M):
+        assert _ends(cls(0.1).fma(10.0, -1.0)) == [((2.0 ** -54, float, True), (2.0 ** -54, float, True))]
+    assert _ends(O(0.1).fma(10, -1)) == [((2.0 ** -54, float, True), (2.0 ** -54, float, True))]  # 0.1 is float in every corner
+
+
+def test_mod_keeps_the_exact_ends():
+    """`[1/7, 0.25] % 3/7`: 1/7 is `1/7 mod 3/7`, exact; `[0, 5.5] % 3/7` ends at the divisor's own 3/7, open"""
+    for cls in (O, M):
+        assert _ends(cls(F(1, 7), 0.25) % F(3, 7)) == [((F(1, 7), F, True), (0.25, float, True))]
+        assert _ends(cls(0, 5.5) % F(3, 7)) == [((0.0, float, True), (F(3, 7), F, False))]
+    # the 0 a box with a float end reaches is a float, as python's `0 % 2.5` is
+    assert _ends(O(0) % 2.5) == [((0.0, float, True), (0.0, float, True))]
+
+
+def test_floordiv_keeps_the_integer_an_exact_corner_gives():
+    """`(1.5, 5) // 1`: 5 is `5 // 1`, exact; 1 comes from 1.5, and 2, 3, 4 lie inside a piece with a float end"""
+    for cls in (O, M):
+        got = _ends(cls(1.5, 5) // 1)
+        assert [lo for lo, _ in got] == [(1.0, float, True), (2.0, float, True), (3.0, float, True),
+                                         (4.0, float, True), (5, int, True)]
+
+
+def test_hypot_keeps_the_exact_end():
+    """`hypot(3/7, 4/7)` is 5/7 exactly; the float 1.5 gives the high end"""
+    assert _ends(O(F(3, 7), 1.5).hypot(F(4, 7))) == [((F(5, 7), F, True), (1.605157503874588, float, False))]
+    assert _ends(M(F(3, 7), 1.5).hypot(F(4, 7))) == [((F(5, 7), F, True), (1.605157503874588, float, True))]
+
+
+def test_cancel_minus_keeps_the_exact_end():
+    """`[1/3, 10.5]` minus `[0, 1]`: the low end `1/3 - 0` is exact, the high `10.5 - 1` a float"""
+    for cls in (O, M):
+        assert _ends(cls(THIRD, 10.5).cancel_minus(cls(0, 1))) == [((THIRD, F, True), (9.5, float, True))]
+        assert _ends(cls(THIRD, 10.5).cancel_plus(cls(-1, 0))) == [((THIRD, F, True), (9.5, float, True))]
+    # a rounded end still moves outward and opens
+    assert _ends(O(F(1, 10), 1.0).cancel_minus(O(0, 1e-20))) == [((F(1, 10), F, True), (1.0, float, False))]
+
+
+# THE ORACLE ON MIXED OPERANDS
+
+def _quiet(fn, *args):
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        return fn(*args)
+
+
+OPS = {
+    'fma': (3, ops.fma),
+    'mod': (2, modulo.mod),
+    'floordiv': (2, modulo.floordiv),
+    'hypot': (2, functions.hypot),
+    'cancel_minus': (2, ops.cancel_minus),
+}
+
+mixed_tuples = cut_tuples(max_pieces=2)
+
+
+def _old_hypot(a, b, outward):
+    """hypot before IV-62: every end under the float rules when an operand has a float"""
+    squares = ops.add(ops.power(exact_cuts(a), 2), ops.power(exact_cuts(b), 2))
+    fn = functions._Function('sqrt', outward, None, float_operands=has_finite_float(a) or has_finite_float(b))
+    return kernel.normalize(kernel.piece(lo, hi, lo_c, hi_c) for p in kernel.pieces(squares)
+                            for lo, lo_c, hi, hi_c in fn.monotone(p))
+
+
+def _old_mod(a, b, outward):
+    """`%` before IV-62 with a float operand: each box's piece rounded whole (`round_piece`), then the union"""
+    dividend, divisor = kernel.restrict(a, modulo._FINITE), kernel.restrict(b, modulo._NONZERO)
+    xs = split_pieces([modulo._exact(p) for p in kernel.pieces(dividend)], (0,))
+    ys = [modulo._exact(p) for p in kernel.pieces(divisor)]
+    return kernel.normalize(kernel.piece(lo, hi, lo_c, hi_c) for x in xs for y in ys for p in modulo._box(x, y)
+                            for lo, lo_c, hi, hi_c in (round_piece(p, outward),))
+
+
+def _before(name, operands, outward):
+    """what the op gave before IV-62: the exact result, every finite end rounded once if a float is in"""
+    arity, fn = OPS[name]
+    if name == 'hypot':
+        return _quiet(_old_hypot, *operands, outward)
+    if name == 'mod' and any(has_finite_float(x) for x in operands):
+        return _quiet(_old_mod, *operands, outward)
+    exact = _quiet(fn, *(exact_cuts(x) for x in operands))
+    return float_cuts(exact, outward) if any(has_finite_float(x) for x in operands) else exact
+
+
+def _cut_set(cuts):
+    return {(cut.value, cut.side) for cut in cuts}
+
+
+@pytest.mark.parametrize('name', sorted(OPS))
+@pytest.mark.parametrize('outward', [True, False])
+@settings(max_examples=120, deadline=None)
+@given(a=mixed_tuples, b=mixed_tuples, c=mixed_tuples)
+def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
+    arity, fn = OPS[name]
+    operands = (a, b, c)[:arity]
+    result = _quiet(fn, *operands, outward)
+    exact = _quiet(fn, *(exact_cuts(x) for x in operands), outward)
+    before = _before(name, operands, outward)
+    exact_cuts_set = _cut_set(exact)
+    why = (name, outward, [list(pieces(x)) for x in operands], list(pieces(result)), list(pieces(exact)))
+    assert bool(result) == bool(exact), why
+    for cut in result:
+        if not is_float(cut.value) and not _inf(cut.value):  # an exact end: the exact result's own cut
+            # (to nearest, a float piece rounded onto an exact end of another merges into it, and the kernel's tie
+            # rule keeps the exact number with the union's flag: a flag to nearest is conservative, the value exact)
+            assert (cut.value, cut.side) in exact_cuts_set if outward else cut.value in {v for v, _ in exact_cuts_set}, why
+    if outward:
+        assert is_subset(exact, result), why  # containment: never lost
+        assert is_subset(result, before), why  # tighten only: never wider than before
+    if result and exact and name != 'hypot':  # hypot's exact class encloses an irrational root: `before` decides it
+        (lo, lo_closed, *_), (*_, hi, hi_closed) = list(pieces(exact))[0], list(pieces(exact))[-1]
+        (got_lo, got_lo_closed, *_), (*_, got_hi, got_hi_closed) = list(pieces(result))[0], list(pieces(result))[-1]
+        for end, closed, got, got_closed, direction in ((lo, lo_closed, got_lo, got_lo_closed, DOWN),
+                                                        (hi, hi_closed, got_hi, got_hi_closed, UP)):
+            if _inf(end):
+                assert got == end, why
+            elif outward:
+                assert got == end or got == round_rational(end, direction), why
+                assert got_closed == (closed and got == end), why  # a moved end is open, a kept one keeps its flag
+            else:  # to nearest a piece's ends can cross, so a hull end is between the exact end and its nearest double
+                near = round_rational(end, NEAREST)
+                assert min(end, near) <= got <= max(end, near), why
+
+
+@pytest.mark.parametrize('name', sorted(OPS))
+@pytest.mark.parametrize('outward', [True, False])
+@settings(max_examples=60, deadline=None)
+@given(data=st.data())
+def test_all_float_and_all_exact_operands_are_unchanged(name, outward, data):
+    """every finite end a float: the exact result rounded once (the 1788 layer's case); none: the exact result"""
+    arity, fn = OPS[name]
+    floats = cut_tuples(values=st.one_of(st.floats(-20, 20, allow_nan=False, allow_infinity=False),
+                                         st.sampled_from([0.0, 0.5, 2.0, -1.0]), infinities), max_pieces=2)
+    exacts = cut_tuples(values=st.one_of(st.integers(-20, 20), st.fractions(-20, 20, max_denominator=6),
+                                         infinities), max_pieces=2)
+    for strategy in (floats, exacts):
+        operands = tuple(data.draw(strategy) for _ in range(arity))
+        result = _quiet(fn, *operands, outward)
+        before = _before(name, operands, outward)
+        assert not ops.mixed(*operands)  # so the per-end machinery is never entered
+        typed = [(type(cut.value), cut.value, cut.side) for cut in result]
+        assert typed == [(type(cut.value), cut.value, cut.side) for cut in before], (name, operands)
+
+
+def test_kept_end_needs_the_same_side():
+    """`exact_ends` keeps an exact cut only where the probe has the same value on the same side"""
+    keep = ops.exact_ends(kernel.normalize([kernel.piece(F(1, 3), 0.5, True, False)]))
+    assert keep(F(1, 3), True, True) and not keep(F(1, 3), True, False) and not keep(F(1, 3), False, True)
+    assert not keep(0.5, False, False)  # a float cut of the probe is no exact end

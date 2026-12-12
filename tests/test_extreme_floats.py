@@ -473,7 +473,7 @@ def test_outward_class_is_the_tightest_enclosure(op, form, a, b, c, n, float_n, 
         if not x:
             continue
         assert is_subset(x, r), why
-        once = part in ('mod', 'floordiv', 'fma') and _has_float(*operands)
+        once = part in ('mod', 'floordiv', 'fma') and _has_float(*operands) and not ops.mixed(*operands)
         for end, closed, got, got_closed, direction in zip(_ends(x)[::2], _ends(x)[1::2], _ends(r)[::2],
                                                            _ends(r)[1::2], (-1, 1)):
             moved = end if _inf(end) else _round(lambda v: v, direction)(end)
@@ -515,7 +515,7 @@ def test_nearest_class_rounds_the_exact_result_to_nearest(op, form, rng, a, b, c
         if not _has_float(*operands):
             assert r == x, why
         assert bool(r) == bool(x), why
-        once = part in ('mod', 'floordiv', 'fma') and _has_float(*operands)
+        once = part in ('mod', 'floordiv', 'fma') and _has_float(*operands) and not ops.mixed(*operands)
         # to nearest each float corner rounds on its own, so a piece's ends can cross (`M((1/3, 1.0)) + 10 ** 20`: the
         # float corner rounds to 1e20, below the exact corner 10 ** 20 + 1/3) and a hull end can be another corner's
         # value (`(-TINY, 0) - 1/3` ends at the exact -1/3). every corner lies beyond the exact end and rounding is

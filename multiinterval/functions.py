@@ -54,6 +54,7 @@ from multiinterval import fmt
 from multiinterval import kernel
 from multiinterval import ops
 from multiinterval import periodic
+from multiinterval.applicator import silenced
 from multiinterval.applicator import split_pieces
 from multiinterval.applicator import warn
 from multiinterval.cuts import Value
@@ -887,16 +888,31 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     """
     `{sqrt(x**2 + y**2) : x in a, y in b}`: the sums of squares as an exact set (a float operand as the
     rational it is), then one square root, exact where rational for exact operands and else the
-    tightest float enclosure; with a float operand it is rounded once, to nearest or (outward) outward
+    tightest float enclosure; with a float operand it is rounded once, to nearest or (outward) outward.
+    with operands that mix floats and exact ends, an end of the squares only exact ends give keeps the
+    exact rules (IV-62): `hypot([3/7, 1.5], [4/7])` starts at the exact `5/7`
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(hypot(parse('[3, 5]'), parse('[-4, 0]')))
     '[3, 6.403124237432849)'
+    >>> format_cuts(hypot(parse('[3/7, 1.5]'), parse('[4/7]')))
+    '[5/7, 1.605157503874588]'
     """
     if not a or not b:
         warn(EmptySetPropagationWarning, 'hypot: an operand is empty, so the result is empty')
         return kernel.EMPTY
     squares = ops.add(ops.power(exact_cuts(a), 2), ops.power(exact_cuts(b), 2))
-    fn = _Function('sqrt', outward, None, float_operands=has_finite_float(a) or has_finite_float(b))
-    out = [q for p in kernel.pieces(squares) for q in fn.monotone(p)]
-    return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
+    float_operands = has_finite_float(a) or has_finite_float(b)
+    fn = _Function('sqrt', outward, None, float_operands=float_operands)
+    if not (float_operands and ops.mixed(a, b)):
+        out = [q for p in kernel.pieces(squares) for q in fn.monotone(p)]
+        return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
+    with silenced(Warning):  # the probe: which ends of the squares come from exact ends alone
+        keep = ops.exact_ends(ops.add(ops.power(a, 2, outward=True), ops.power(b, 2, outward=True), outward=True))
+    exact_fn = _Function('sqrt', outward, None, float_operands=False)
+    pieces = []
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(squares):  # sqrt rises on the squares, all >= 0
+        low = (exact_fn if keep(lo, True, lo_closed) else fn).end(lo, lo_closed, DOWN)
+        high = (exact_fn if keep(hi, False, hi_closed) else fn).end(hi, hi_closed, UP)
+        pieces.append(_settled(*low, *high))
+    return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in pieces)

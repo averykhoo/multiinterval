@@ -14,7 +14,7 @@ every endpoint, finite or infinite, is closed iff attained. pointwise:
   below that (evaluated as `1 / x ** -n` in one step, which is the same set on exact operands)
 * `minimum(A, B)`, `maximum(A, B)`: the pointwise min and max. they are flat where the other operand
   is out of reach (`min(1, y)` is 1 for every y >= 1), so they decide attainment themselves
-* `fma(A, B, C)`: `x * y + z`, computed exactly and rounded once when an operand is float
+* `fma(A, B, C)`: `x * y + z`, computed exactly and rounded once at each end a float operand produced
 
 a box of the operands with no defined point at all (`[0] * [inf]`, `[inf] - [inf]`, `[0] / [0]`,
 `1 / [0]`) contributes nothing and the call emits one `IndeterminateResultWarning`; an empty operand
@@ -60,6 +60,7 @@ from multiinterval.applicator import apply_unary
 from multiinterval.applicator import is_infinite
 from multiinterval.applicator import sign
 from multiinterval.applicator import signed_inf
+from multiinterval.applicator import silenced
 from multiinterval.applicator import warn
 from multiinterval.cuts import Cut
 from multiinterval.cuts import Side
@@ -517,11 +518,16 @@ def maximum(a: Cuts, b: Cuts) -> Cuts:
 
 def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     """
-    `{x * y + z}`: `add(mul(a, b), c)` computed exactly, then rounded once if an operand is float
+    `{x * y + z}`: `add(mul(a, b), c)` computed exactly, then each end a float operand produced rounded
+    once. an end only exact operand ends produce stays exact, as `a * b + c` keeps it (IV-62): every
+    end exact is exact, every end a float is the exact result rounded once (`float_cuts`), and a mix
+    rounds only the ends a float reached (`round_ends`, typed by the same op on the typed operands)
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(fma(parse('[0.1]'), parse('[10]'), parse('[-1]')))  # 0.1 is a hair above 1/10
     '[5.551115123125783e-17]'
+    >>> format_cuts(fma(parse('[1.5, 2]'), parse('[1]'), parse('[1/3]')))  # 7/3 is 2 * 1 + 1/3, no float in it
+    '[1.8333333333333333, 7/3]'
     """
     if not a or not b or not c:
         warn(EmptySetPropagationWarning, 'fma: an operand is empty, so the result is empty')
@@ -530,9 +536,70 @@ def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     if not product:  # an indeterminate product, which mul has warned about
         return kernel.EMPTY
     result = add(product, exact_cuts(c))
-    if any(has_finite_float(x) for x in (a, b, c)):
+    if not any(has_finite_float(x) for x in (a, b, c)):
+        return result
+    if not mixed(a, b, c):
         return float_cuts(result, outward)
-    return result
+    with silenced(Warning):  # the exact call above has warned already
+        probe = add(mul(a, b, outward=True), c, outward=True)
+    return round_ends(result, exact_ends(probe), outward)
+
+
+# ONE END AT A TIME (IV-62): an op whose exact result is computed once and rounded after
+
+def mixed(*operands: Cuts) -> bool:
+    """
+    do the operands' finite ends hold a float and an exact number both? only then can a result end be
+    exact while another is rounded: every finite end a float makes every finite result end a float, as
+    before (the 1788 layer's operands are all doubles), and no float leaves the exact result as it is
+    """
+    kinds = {is_float(cut.value) for cuts in operands for cut in cuts if not is_infinite(cut.value)}
+    return kinds == {True, False}
+
+
+ExactEnd = Callable[[Value, bool, bool], bool]  # (value, is a start, closed) -> keep it exact?
+
+
+def exact_ends(probe: Cuts) -> ExactEnd:
+    """
+    the ends an op's probe (the op on the TYPED operands, outward) gives as exact numbers: there an
+    all-exact corner gave the end (an exact corner beats a float one of the same value, D31). an end of
+    the exact result that the probe has too, at the same value and side, is that corner's, so it stays
+    exact; any other end was reached only through a float, so it is rounded
+    """
+    kept = {(cut.value, cut.side) for cut in probe if not is_infinite(cut.value) and not is_float(cut.value)}
+
+    def keep(value: Value, start: bool, closed: bool) -> bool:
+        side = (Side.BELOW if closed else Side.ABOVE) if start else (Side.ABOVE if closed else Side.BELOW)
+        return (value, side) in kept
+    return keep
+
+
+def round_ends(exact: Cuts, keep: ExactEnd, outward: bool) -> Cuts:
+    """
+    `float_cuts(exact, outward)`, except that a finite end `keep` accepts stays as it is, exact. every
+    end is the exact result's own end or that end rounded as `float_cuts` rounds it, so the result is
+    never wider than `float_cuts` gives and (outward) always holds the exact result
+    """
+    out = []
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(exact):
+        lo, lo_closed = _round_end(lo, lo_closed, True, keep, outward)
+        hi, hi_closed = _round_end(hi, hi_closed, False, keep, outward)
+        if lo == hi:  # rounding squeezed the piece to one point: it keeps it (`round_piece`)
+            lo_closed = hi_closed = True
+        elif lo > hi:  # to nearest, a rounded end beside an exact one can cross it (`functions._settled`)
+            lo, lo_closed, hi, hi_closed = hi, hi_closed, lo, lo_closed
+        out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+    return kernel.normalize(out)
+
+
+def _round_end(v: Value, closed: bool, start: bool, keep: ExactEnd, outward: bool) -> Tuple[Value, bool]:
+    if is_infinite(v) or is_float(v) or keep(v, start, closed):
+        return v, closed
+    if not outward:
+        return round_rational(v, NEAREST), closed  # to nearest a flag is conservative, as `round_piece` keeps it
+    rounded = round_rational(v, DOWN if start else UP)
+    return rounded, closed and rounded == v
 
 
 def power(a: Cuts, n: int, outward: bool = False) -> Cuts:
@@ -614,7 +681,8 @@ def cancel_minus(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
 
     **rounding.** the difference is computed exactly (each float as the Fraction it denotes) and, if
     an operand has a finite float end, rounded once like `fma`: to nearest, or with `outward=True`
-    down at a low end and up at a high one, an end that moved open. outward is the tightest float
+    down at a low end and up at a high one, an end that moved open. an end `p1 - q1` (or `p2 - q2`) of
+    two exact ends is not rounded, a float operand elsewhere or not (IV-62). outward is the tightest float
     enclosure of the exact `X`, which is ieee 1788's answer (`cancelMinus` of `[0x1.FFFFFFFFFFFFP+0]`
     and the double 0.1 is the two doubles around the difference, and of `[max]` and `[-max]` is
     `[max, inf]`) and the promise of `OutwardMultiInterval`: every `x` that fits is in it. it is not
@@ -636,9 +704,13 @@ def cancel_minus(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     '[-inf, inf]'
     """
     x = _fitting(exact_cuts(a), exact_cuts(b))
-    if has_finite_float(a) or has_finite_float(b):
+    if not (has_finite_float(a) or has_finite_float(b)):
+        return x
+    if not mixed(a, b):
         return float_cuts(x, outward)
-    return x
+    # an end `p1 - q1` of two exact ends stays exact (IV-62): the probe runs on the typed operands, each
+    # difference with a float rounded outward
+    return round_ends(x, exact_ends(_fitting(a, b, probe=True)), outward)
 
 
 def cancel_plus(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
@@ -652,8 +724,12 @@ def cancel_plus(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     return cancel_minus(a, neg(b) if b else b, outward)  # neg would warn of an empty operand
 
 
-def _fitting(a: Cuts, b: Cuts) -> Cuts:
-    """`{x : {x} + b ⊆ a}` for exact operands (see `cancel_minus` for the derivation)"""
+def _fitting(a: Cuts, b: Cuts, probe: bool = False) -> Cuts:
+    """
+    `{x : {x} + b ⊆ a}` for exact operands (see `cancel_minus` for the derivation). `probe` takes typed
+    operands and rounds each difference with a float in it outward, a superset whose exact ends are the
+    differences of two exact ends (`exact_ends`)
+    """
     if not b:
         return kernel.REALS
     has = kernel.contains_point
@@ -663,7 +739,7 @@ def _fitting(a: Cuts, b: Cuts) -> Cuts:
         a_real = kernel.intersection(a, _REAL_LINE)
         for q in kernel.pairs(kernel.intersection(b, _REAL_LINE)):
             finite = kernel.intersection(finite, kernel.normalize(
-                fits for fits in (_piece_fits(p, q) for p in kernel.pairs(a_real)) if fits))
+                fits for fits in (_piece_fits(p, q, probe) for p in kernel.pairs(a_real)) if fits))
             if not finite:
                 break
         parts.append(finite)
@@ -674,7 +750,7 @@ def _fitting(a: Cuts, b: Cuts) -> Cuts:
     return kernel.union(*parts)
 
 
-def _piece_fits(p: Pair, q: Pair) -> Optional[Pair]:
+def _piece_fits(p: Pair, q: Pair, probe: bool = False) -> Optional[Pair]:
     """
     the cut pair of the finite `x` with `x + q ⊆ p`, for pieces `p`, `q` of the finite points, or
     None when an unbounded side of `q` meets a bounded one of `p`. the pair may come out empty or
@@ -689,7 +765,8 @@ def _piece_fits(p: Pair, q: Pair) -> Optional[Pair]:
         start = p_start
     else:  # x = p1 - q1 fits unless p is open there and q closed
         missed = p_start.side is Side.ABOVE and q_start.side is Side.BELOW
-        start = Cut(p_start.value - q_start.value, Side.ABOVE if missed else Side.BELOW)
+        value, moved = _difference(p_start.value, q_start.value, DOWN, probe)
+        start = Cut(value, Side.ABOVE if missed and not moved else Side.BELOW)
     if q_end.value == math.inf:
         if p_end.value != math.inf:
             return None
@@ -698,5 +775,15 @@ def _piece_fits(p: Pair, q: Pair) -> Optional[Pair]:
         end = p_end
     else:  # x = p2 - q2 fits unless p is open there and q closed
         missed = p_end.side is Side.BELOW and q_end.side is Side.ABOVE
-        end = Cut(p_end.value - q_end.value, Side.BELOW if missed else Side.ABOVE)
+        value, moved = _difference(p_end.value, q_end.value, UP, probe)
+        end = Cut(value, Side.BELOW if missed and not moved else Side.ABOVE)
     return start, end
+
+
+def _difference(x: Value, y: Value, direction: int, probe: bool) -> Tuple[Value, bool]:
+    """`x - y` and whether it was rounded: exactly, or (a probe, a float in it) rounded in `direction`"""
+    if not (probe and (is_float(x) or is_float(y))):
+        return x - y, False
+    exact = Fraction(x) - Fraction(y)
+    rounded = round_rational(exact, direction)
+    return rounded, rounded != exact
