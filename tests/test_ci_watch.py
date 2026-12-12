@@ -35,7 +35,15 @@ GH = r'''#!/usr/bin/env bash
 n=$(cat "$STUB/calls" 2>/dev/null || echo 0); n=$((n + 1)); echo "$n" > "$STUB/calls"
 if [ "$1 $2" = "run list" ]; then
     if [ -e "$STUB/fail" ]; then echo "HTTP 502: bad gateway" >&2; exit 1; fi
-    if [ -e "$STUB/runs.$n" ]; then cat "$STUB/runs.$n"; else cat "$STUB/runs"; fi
+    if [ -e "$STUB/runs.$n" ]; then f="$STUB/runs.$n"; else f="$STUB/runs"; fi
+    # gh gives an in-progress run conclusion "" (not null); jq's `// "-"` keeps "", an explicit == "" test maps it.
+    # emulated here, as no jq is assumed: a `-` in the file is such a run
+    while read -r id sha ev st c name; do
+        [ -n "$id" ] || continue
+        if [ "$c" = - ]; then c=""; fi
+        case "$*" in *'== ""'*) [ -n "$c" ] || c=- ;; esac
+        echo "$id $sha $ev $st $c $name"
+    done < "$f"
 elif [ "$1 $2" = "run view" ]; then
     printf 'fuzz\tTest\t2026-01-01T00:00:00.0Z FAILED tests/test_x.py::test_y\n'
 fi
@@ -197,3 +205,14 @@ def test_a_source_file_earlier_in_the_pushed_range_still_waits_for_fuzz(tmp_path
     # the two docs commits alone as the range: no fuzz run expected
     p = _run(repo, stub, CI_OK, CI_WATCH_BASE=_git_out(repo, 'rev-parse', 'HEAD~2'), CI_WATCH_GRACE='100')
     assert p.returncode == 0 and 'no fuzz run expected' in p.stdout, p.stdout + p.stderr
+
+
+def test_an_in_progress_run_with_an_empty_conclusion_keeps_the_watch_open(tmp_path):
+    """gh lists an in-progress run with conclusion "" (not null): it must not fall out of the list (found on
+    cf54a21: "2 run(s) seen, 0 open" while fuzz ran). the stub gives "" as gh does"""
+    repo, stub = _make(tmp_path, ['a.py'])
+    sha = _git_out(repo, 'rev-parse', 'HEAD')
+    (stub / 'runs.1').write_text((CI_OK + FUZZ_OPEN).replace('@SHA@', sha), encoding='utf-8', newline='\n')
+    p = _run(repo, stub, DONE)
+    assert p.returncode == 0, p.stdout + p.stderr
+    assert '2 run(s) seen, 1 open' in p.stdout, p.stdout

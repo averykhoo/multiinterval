@@ -24,11 +24,12 @@ token() {
     printf 'protocol=https\nhost=github.com\n\n' \
         | GIT_TERMINAL_PROMPT=0 timeout 60 git credential fill | sed -n 's/^password=//p'
 }
-# one line per run: id, head sha, event, status, conclusion ("-" while none), workflow name (may hold spaces)
+# one line per run: id, head sha, event, status, conclusion ("-" while none), workflow name (may hold spaces).
+# gh gives an in-progress run conclusion "" (not null), which jq's `//` keeps: hence the explicit test (found 2026-12-12)
 runs() {
     GH_TOKEN=$(token) timeout 60 gh run list --commit "$sha" --limit 50 \
         --json databaseId,headSha,event,status,conclusion,workflowName \
-        --jq '.[] | "\(.databaseId) \(.headSha) \(.event) \(.status) \(.conclusion // "-") \(.workflowName)"'
+        --jq '.[] | "\(.databaseId) \(.headSha) \(.event) \(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.workflowName)"'
 }
 # IV-59: only the runs of THIS commit on its push event count (or workflow_dispatch: a merge made by
 # GITHUB_TOKEN, as .github/workflows/dependabot-automerge.yml does, starts no push run, so it dispatches
