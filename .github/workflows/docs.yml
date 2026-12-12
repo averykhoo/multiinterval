@@ -1,0 +1,53 @@
+# the API reference site: pdoc over the package's docstrings and type hints, README.md as the front page
+# (tools/build_docs.py), deployed to GitHub Pages on a push to master that touches what it shows (IV-55, D-128).
+# Pages must be set once to source = GitHub Actions (repo settings, or `gh api -X POST repos/<owner>/<repo>/pages -f build_type=workflow`).
+name: docs
+
+on:
+  push:
+    branches: [master]
+    paths:
+      - "multiinterval/**"
+      - "README.md"
+      - "pyproject.toml"
+      - "tools/build_docs.py"
+      - ".github/workflows/docs.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1  # v6
+        with:
+          python-version: "3.12"
+      - run: python -m pip install ".[docs]"
+      - run: python tools/build_docs.py site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9  # v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346  # v5.0.1

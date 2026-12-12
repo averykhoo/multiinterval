@@ -82,6 +82,9 @@ class MultiInterval:
     MultiInterval.parse('[1, 3]')
     >>> print(MultiInterval.parse('[1, 2) | (2, 3]'))
     { [1, 2) , (2, 3] }
+
+    accessors: a part of the set or a yes/no question about it is a property (`inf`, `sup`, `hull`, `pieces`,
+    `is_empty`); an operation or a number computed with a 1788 rounding rule is a method (`mid()`, `wid()`, `complement()`).
     """
     __slots__ = ('_cuts',)
     _cuts: Cuts

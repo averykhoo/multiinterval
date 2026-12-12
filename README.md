@@ -6,6 +6,8 @@
 or closed at either end, with set algebra, pointwise comparisons and arithmetic that returns exactly
 the set of values attained.
 
+API reference (every public name, with its signature and docstring): <https://averykhoo.github.io/multiinterval/>.
+
 ```python
 >>> from multiinterval import MultiInterval as MI
 >>> x = MI(0, 1, end_closed=False) | MI(2, 3, start_closed=False)
@@ -392,6 +394,8 @@ not departures but additions with no 1788 counterpart: `%`, `//`, `divmod`, `rou
 Allen relations and matrices, `TruthSet` comparisons.
 
 ## stability
+
+property or method: an accessor that names a part of the set or asks a yes/no question of it is a property (`inf`, `sup`, `hull`, `closed_hull`, `interior`, `pieces`, `cuts`, `size`, `degenerate_points`, `sort_key`, `positive`, `negative`, `is_empty`, `is_finite`, `finite` and the other `is_*`); an operation, a function, or a number computed by a 1788 rule (with a rounding direction) is a method (`mid()`, `wid()`, `rad()`, `mag()`, `mig()`, `mid_rad()`, `complement()`, `sqrt()`, `floor()`). the rule is kept through 2.x, and no name is flipped before 3.0 since that breaks callers.
 
 public, kept through 2.x: the names in `multiinterval.__all__` and the methods and properties of those classes, the
 `multiinterval.ieee1788` module, `MULTIINTERVAL_BACKEND` and `backend.name()`, the text `str` prints and `parse` reads,

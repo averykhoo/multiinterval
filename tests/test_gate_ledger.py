@@ -376,7 +376,8 @@ def test_the_code_scope_keeps_what_pytest_collects_as_doctests():
 def test_the_src_scope_is_what_fuzz_yml_skips():
     """a push the fuzz job skips is one the ledger lets through without a fuzz run, and back"""
     text = (ROOT / '.github' / 'workflows' / 'fuzz.yml').read_text(encoding='utf-8')
-    assert re.search(r'paths-ignore: \["\*\*\.md", "references/\*\*", "context\.toml", "docs/ledger/\*\*", "docs/archive/\*\*"\]', text)
+    # under push AND pull_request (D-128): both must carry the list, or a PR would fuzz what a push skips
+    assert len(re.findall(r'paths-ignore: \["\*\*\.md", "references/\*\*", "context\.toml", "docs/ledger/\*\*", "docs/archive/\*\*"\]', text)) == 2
     assert gate.SRC_IGNORED == ('**.md', 'references/**', 'context.toml', 'docs/ledger/**', 'docs/archive/**')
     assert re.search(r"FUZZ_MULTIPLIER: \$\{\{ inputs\.multiplier \|\| '(\d+)' \}\}", text).group(1) == str(gate.PUSH_MULTIPLIER)
 
@@ -441,7 +442,10 @@ def test_no_source_names_a_prose_path():
     # recorded verdict rests on it
     # tests/test_ci_watch.py names prose paths only as the changed-file list a stub `git` hands to
     # tools/ci_watch.sh (to test its paths-ignore rule); it opens none of them
-    exempt = {'tools/gate.py', 'tests/test_gate_ledger.py', 'tools/coremath.py', 'tests/test_ci_watch.py'}
+    # tools/build_docs.py reads README.md only to build the site; no test runs it, so no recorded verdict
+    # rests on it
+    exempt = {'tools/gate.py', 'tests/test_gate_ledger.py', 'tools/coremath.py', 'tests/test_ci_watch.py',
+              'tools/build_docs.py'}
     hits = []
     for rel in files:
         if gate.classify(rel) == 'prose' or rel in exempt:
