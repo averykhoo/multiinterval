@@ -152,3 +152,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** CI_WATCH_BASE defaults to the previous origin/master, a guess
 - **control:** reduce: CI_WATCH_BASE overrides it; RISK-19
 - **from:** IV-59, session 2026-12-12b
+
+## RISK-22: the % zero-typing call may not be what the owner wants
+
+- **affects:** users mixing floats and Fractions in %
+- **why not eliminated:** an owner call, recorded PROVISIONAL
+- **control:** individual: D-134 raised in the close digest
+- **from:** IV-62, session 2026-12-12b
