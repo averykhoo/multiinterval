@@ -17,6 +17,11 @@ MultiInterval.parse('{ [0, 1) , (2, 3] }')
 { [-inf, -1/2] , [1/2, inf] }
 >>> print(MI(1) / MI(3))           # int and Fraction stay exact
 [1/3]
+>>> print(MI(1.0) / 3)             # one float operand makes it a float
+[0.3333333333333333]
+>>> from fractions import Fraction
+>>> print(MI(Fraction(1, 3), Fraction(2, 3)) + 0.0)   # to get floats back from exact ends, add 0.0
+[0.3333333333333333, 0.6666666666666666]
 >>> print(MI(0, 10) // 4)          # floor of the exact quotient, enumerated
 { [0] , [1] , [2] }
 >>> print(MI(1, 3) < MI(2, 4))     # comparisons are pointwise
