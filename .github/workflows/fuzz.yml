@@ -1,4 +1,5 @@
-# randomized fuzzing on every push to master, not in the gate: HYPOTHESIS_PROFILE=fuzz makes
+# randomized fuzzing on every push to master and every pull request (the second so a Dependabot PR can be
+# merged by .github/workflows/dependabot-automerge.yml only once fuzz passed on it; D-128), not in the gate: HYPOTHESIS_PROFILE=fuzz makes
 # tests/conftest.py run every hypothesis test randomized with FUZZ_MULTIPLIER (default 10) times its
 # gate examples. the ci profile the gate gets is derandomized, so only this job tries new inputs in
 # CI. no schedule (the owner, 2026-09-29: it runs autonomously or not at all, and nobody reads a
@@ -16,6 +17,10 @@ on:
     # skipped, as tools/prepush.sh skips it locally. github skips only if every changed file matches
     # context.toml, docs/ledger/ and docs/archive/ are the record engine's: tools/gate.py::SRC_IGNORED
     paths-ignore: ["**.md", "references/**", "context.toml", "docs/ledger/**", "docs/archive/**"]
+  # every PR, not only Dependabot's (D-128, PROVISIONAL): its runs restore master's example database and save
+  # theirs under the PR's ref, so a PR never writes master's
+  pull_request:
+    paths-ignore: ["**.md", "references/**", "context.toml", "docs/ledger/**", "docs/archive/**"]
   workflow_dispatch:
     inputs:
       multiplier:
@@ -25,9 +30,11 @@ on:
 permissions:
   contents: read
 
+# one run at a time on master, never cancelled; a PR's runs have their own group (a shared one would cancel the
+# older of two pending PR runs), and a newer push to the PR cancels its older run
 concurrency:
-  group: ${{ github.workflow }}
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'master' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   fuzz:

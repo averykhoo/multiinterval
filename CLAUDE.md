@@ -60,6 +60,9 @@ nobody reads CI email. a push is only done by a session that stays to see its ru
    with evidence; it does not push.
 4. **at session start**, if the last push's runs were not seen to finish: `tools/ci_watch.sh`
    (origin/master's commit).
+5. Dependabot PRs merge themselves (`.github/workflows/dependabot-automerge.yml`, D-128) once ci and fuzz pass on
+   the PR, so `git pull --rebase` before a push. an auto-merged commit's runs are `workflow_dispatch` ci and fuzz,
+   which `tools/ci_watch.sh` counts.
 
 ## publish: an installed trial and a contents check (owner, 2026-12-03, D-93)
 

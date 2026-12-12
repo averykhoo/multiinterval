@@ -1,0 +1,99 @@
+# merges a Dependabot PR by itself once everything that ran on its head commit is green, ci (every job: lint, gate,
+# gate-gmpy2, exhaustive) and fuzz among them (owner, 2026-12-12, D-128: "can you make it auto accept if all tests
+# and fuzz etc passes"); anything else stays open for a person. no branch protection or ruleset is involved, so who
+# may push to master does not change.
+#
+# it runs after each ci or fuzz run of a dependabot/ branch finishes and checks everything again through the API,
+# because one finished run says nothing about the others: a squash merge only when
+#   - the commit is the head of an open PR into master, from a branch of this repo, opened by dependabot[bot],
+#     with every commit authored by dependabot[bot] (nobody pushed onto the branch);
+#   - the PR changes nothing outside .github/ (a version bump of a pinned action: it cannot change the library);
+#   - a pull_request run of ci.yml AND of fuzz.yml on that commit concluded success (latest attempt);
+#   - every check run on that commit has completed, each success, skipped or neutral (the push-event ci run too).
+# `--match-head-commit` makes GitHub refuse the merge if the branch moved after the checks were read.
+#
+# workflow_run runs this file from master with the repo's token, never the PR's code: nothing is checked out and
+# no value from the PR reaches a shell except the head sha, which is checked to be 40 hex digits first.
+# a merge made with GITHUB_TOKEN starts no workflow (GitHub's rule against loops), so the new master commit would
+# have no ci or fuzz run: the last step dispatches ci.yml and fuzz.yml on master (tools/ci_watch.sh counts those). not up to date with master is accepted (D-128,
+# PROVISIONAL): the pull_request runs tested the PR merged onto the master of their day, the diff is a pinned
+# action's version, and a PR that conflicts fails the merge; Dependabot rebases a conflicting PR itself, which
+# starts new runs and so a new attempt here.
+name: dependabot-automerge
+
+on:
+  # zizmor: ignore[dangerous-triggers] -- the safe use of it: no checkout, no PR code or text in a shell, the PR is
+  # re-checked through the API (author, files, commits, every check run) and merged only at the checked head commit
+  workflow_run:
+    workflows: [ci, fuzz]
+    types: [completed]
+
+permissions: {}
+
+concurrency:
+  # one attempt per commit at a time (ci finishes twice per dependabot commit: its push and pull_request runs)
+  group: ${{ github.workflow }}-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
+jobs:
+  merge:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      startsWith(github.event.workflow_run.head_branch, 'dependabot/') &&
+      github.event.workflow_run.head_repository.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: write        # read the runs; dispatch ci.yml on master after the merge
+      checks: read          # the check runs of the head commit
+      contents: write       # the merge
+      pull-requests: write  # the merge
+    steps:
+      - name: check everything on the head commit, then merge
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.event.workflow_run.head_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          say() { echo "automerge: $*"; }
+          [[ "$SHA" =~ ^[0-9a-f]{40}$ ]] || { say "head sha '$SHA' is not 40 hex digits"; exit 1; }
+
+          pr=$(gh api --paginate "repos/$REPO/pulls?state=open&base=master&per_page=100" --jq \
+            ".[] | select(.head.sha == \"$SHA\" and .head.repo.full_name == \"$REPO\"
+                          and .user.login == \"dependabot[bot]\") | .number" | head -n 1)
+          if [ -z "$pr" ]; then say "no open dependabot PR into master has head ${SHA:0:7}: nothing to do"; exit 0; fi
+          say "PR #$pr, head ${SHA:0:7}"
+
+          outside=$(gh api --paginate "repos/$REPO/pulls/$pr/files?per_page=100" \
+            --jq '.[] | .filename, (.previous_filename // empty)' | grep -v '^\.github/' || true)
+          if [ -n "$outside" ]; then say "changes files outside .github/, left for a person:"; echo "$outside"; exit 0; fi
+
+          others=$(gh api --paginate "repos/$REPO/pulls/$pr/commits?per_page=100" \
+            --jq '.[] | select((.author.login // "") != "dependabot[bot]") | .sha' || true)
+          if [ -n "$others" ]; then say "has commits not authored by dependabot[bot], left for a person:"; echo "$others"; exit 0; fi
+
+          runs=$(gh api --paginate "repos/$REPO/actions/runs?head_sha=$SHA&event=pull_request&per_page=100" \
+            --jq '.workflow_runs[] | "\(.run_number) \(.path) \(.status) \(.conclusion)"')
+          for wf in .github/workflows/ci.yml .github/workflows/fuzz.yml; do
+            latest=$(printf '%s\n' "$runs" | awk -v wf="$wf" '$2 == wf' | sort -n -k1,1 | tail -n 1)
+            if [ -z "$latest" ]; then say "no pull_request run of $wf on ${SHA:0:7} yet: waiting"; exit 0; fi
+            read -r _ _ status conclusion <<< "$latest"
+            if [ "$status" != completed ]; then say "$wf is $status: waiting"; exit 0; fi
+            if [ "$conclusion" != success ]; then say "$wf concluded $conclusion: left for a person"; exit 0; fi
+            say "$wf: success"
+          done
+
+          checks=$(gh api --paginate "repos/$REPO/commits/$SHA/check-runs?per_page=100" \
+            --jq '.check_runs[] | "\(.status) \(.conclusion) \(.name)"')
+          if [ -z "$checks" ]; then say "no check runs on ${SHA:0:7}: waiting"; exit 0; fi
+          bad=$(printf '%s\n' "$checks" | awk '$1 != "completed" || ($2 != "success" && $2 != "skipped" && $2 != "neutral")')
+          if [ -n "$bad" ]; then say "not every check run is green yet:"; echo "$bad"; exit 0; fi
+          say "$(printf '%s\n' "$checks" | wc -l) check runs, all green"
+
+          gh pr merge "$pr" --repo "$REPO" --squash --match-head-commit "$SHA"
+          say "merged PR #$pr"
+          gh workflow run ci.yml --repo "$REPO" --ref master
+          gh workflow run fuzz.yml --repo "$REPO" --ref master
+          say "dispatched ci.yml and fuzz.yml on master"
