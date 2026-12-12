@@ -64,7 +64,10 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          python -m pytest -q 2>&1 | tee fuzz.log
+          python -m pytest -q --junitxml=junit.xml 2>&1 | tee fuzz.log
+      # fewer tests passed than tools/test-floors.toml expects fails the job (D-129); run after a red fuzz step too
+      - if: ${{ !cancelled() }}
+        run: python tools/check_test_count.py junit.xml fuzz
       # saved on failure too (the plain cache action saves only on success), so a found example
       # is in the next run's database
       - if: always()

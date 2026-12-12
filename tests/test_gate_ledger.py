@@ -400,7 +400,9 @@ def test_ci_runs_the_gmpy2_phase():
     assert re.search(r'^    env:\n      MULTIINTERVAL_BACKEND: gmpy2\n', text, re.M), text
     args, env = gate.phase_spec(gate.GMPY2)
     assert env['MULTIINTERVAL_BACKEND'] == 'gmpy2' and env['HYPOTHESIS_PROFILE'] is None
-    assert re.findall(r'^      - run: python -m pytest(.*)$', text, re.M) == [' -q' + ''.join(' ' + a for a in args)]
+    # the junit file is for tools/check_test_count.py (D-129), not a pytest option the phase needs
+    assert [re.sub(r' --junitxml=junit\.xml\b', '', m) for m in re.findall(r'^      - run: python -m pytest(.*)$', text, re.M)
+            ] == [' -q' + ''.join(' ' + a for a in args)]
     assert re.search(r'^      - run: python -m pip install -e "\.\[test\]"', text, re.M), 'gmpy2 comes with [test]'
     # forced, the whole suite cannot pass without gmpy2 (`import multiinterval` raises: 94 collection errors,
     # probed 2026-10-03), but one file can: pytest's filterwarnings import of multiinterval.errors leaves the

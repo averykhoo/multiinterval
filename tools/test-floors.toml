@@ -1,0 +1,16 @@
+# how many tests each pytest job of the workflows must pass (owner, 2026-12-12, D-129: "We should probably test that
+# the correct number of tests ran though, just in case dependabot fails open someday"). tools/check_test_count.py
+# reads the job's --junitxml and fails it when fewer than floor(margin * passed) tests passed, any test failed or
+# errored, or none ran. `passed` is what the job's CI log said, measured; new tests need no edit here. removing more
+# than (1 - margin) of a job's tests on purpose: set its `passed` to the new count from the CI log, in the same commit.
+
+# PROVISIONAL (D-129 builder, 2026-12-12): 5% slack, so a few tests deleted or skipped on one python do not turn CI
+# red, while a run that collects one directory, one file or nothing does
+margin = 0.95
+
+[passed]
+# CI run 48925256754 at 5775530, 2026-12-12: "36227 passed" in each of gate 3.12/3.13/3.14 and gate-gmpy2
+gate = 36227
+gate-gmpy2 = 36227
+# fuzz run 48874352727 at 24998fc, 2026-12-11: "36227 passed"
+fuzz = 36227

@@ -5,7 +5,7 @@
 #   pytest args given: they REPLACE the default targets (e.g. tests/test_fmt.py -k something).
 # the run dir holds tests/, README.md, pyproject.toml (its pytest config, and two tests read its extras) and
 # tools/coremath.py (test_coremath loads it) and tools/ci_watch.sh (test_ci_watch runs it); NO multiinterval/ dir. tests/test_gate_ledger.py and
-# tests/test_sabotage_tool.py test the repo's own tooling (they read tools/, .github/, the source tree) and are
+# tests/test_sabotage_tool.py (and tests/test_check_test_count.py, the CI test-count guard) test the repo's own tooling (they read tools/, .github/, the source tree) and are
 # ignored: they are not about the published package. test_coremath.py::test_the_scalar_closure_is_read_from_the_source
 # reads multiinterval/ source through tools/coremath.py::closure(), so it is deselected (IV-28). the run aborts if multiinterval does not come from site-packages.
 #
@@ -44,7 +44,7 @@ if [ "${MI_TRIAL_DRY_RUN:-}" = 1 ]; then
   echo "installed-trial: dry run, would run pytest $* in $RUN" >&2; ls "$RUN" "$RUN/tools" >&2; exit 0
 fi
 PYTHONPATH="$RUNP" "$PY" -m pytest -p _installed_check -p no:cacheprovider -q \
-  --ignore=tests/test_gate_ledger.py --ignore=tests/test_sabotage_tool.py \
+  --ignore=tests/test_gate_ledger.py --ignore=tests/test_sabotage_tool.py --ignore=tests/test_check_test_count.py \
   --deselect tests/test_coremath.py::test_the_scalar_closure_is_read_from_the_source "$@"
 rc=$?
 echo "installed-trial: pytest exit $rc"

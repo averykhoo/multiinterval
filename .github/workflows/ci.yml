@@ -1,5 +1,10 @@
 # the gate on every supported python, once more on the gmpy2 backend, and the slow exhaustive differentials
 # that are not in the gate.
+# every failure in one push (owner, 2026-12-12, RISK-17: "let's make always run all steps in ci, worst case we just fix
+# and repush"): no job `needs:` another, every matrix is fail-fast: false, tools/lint.sh runs all its checks and exits
+# with the worst, and a step after the tests runs `if: ${{ !cancelled() }}`, so a red step does not hide the next.
+# each pytest job writes junit.xml and tools/check_test_count.py fails it when fewer tests passed than
+# tools/test-floors.toml expects (owner, 2026-12-12, D-129: "test that the correct number of tests ran").
 # hypothesis loads its built-in "ci" profile under GitHub Actions (derandomized, no deadline).
 name: ci
 
@@ -33,13 +38,22 @@ jobs:
       - run: bash tools/lint.sh
 
   gate:
-    name: gate (python ${{ matrix.python }})
-    runs-on: ubuntu-latest
+    name: gate (${{ matrix.os }}, python ${{ matrix.python }})
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
+        os: [ubuntu-latest]
         python: ["3.12", "3.13", "3.14"]
+        # a second architecture (owner, 2026-12-12, D-130: "something that runs on a different architecture first"):
+        # aarch64 Linux, free on a public repo. the floor and the newest python; every test dependency has an aarch64
+        # wheel for both (gmpy2, numpy, python-flint, PyPI JSON 2026-12-12). same floor key as x86 (5% margin)
+        include:
+          - os: ubuntu-24.04-arm
+            python: "3.12"
+          - os: ubuntu-24.04-arm
+            python: "3.14"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
@@ -48,16 +62,23 @@ jobs:
         with:
           python-version: ${{ matrix.python }}
       - run: python -m pip install -e ".[test]"
-      - run: python -m pytest -q
+      - run: python -m pytest -q --junitxml=junit.xml
+      - if: ${{ !cancelled() }}
+        run: python tools/check_test_count.py junit.xml gate
 
   # the whole suite again with the gmpy2/MPFR backend forced (owner, Q16(e), 2026-10-03): the linux PyPI wheel's
   # MPFR on every push. forced, `import multiinterval` raises unless gmpy2 is taken, so the suite cannot pass on the
   # pure path (one test file alone can: the name step checks first). no gmpy2 fuzz job. locally:
   # tools/gate.py run gate:gmpy2 (tests/test_gate_ledger.py pins the match)
   gate-gmpy2:
-    name: gate (gmpy2, python 3.13)
-    runs-on: ubuntu-latest
+    name: gate (gmpy2, ${{ matrix.os }}, python 3.13)
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # the MPFR backend is the architecture-sensitive part: its aarch64 wheel runs the suite too (D-130)
+        os: [ubuntu-latest, ubuntu-24.04-arm]
     env:
       MULTIINTERVAL_BACKEND: gmpy2
     steps:
@@ -69,7 +90,9 @@ jobs:
           python-version: "3.13"
       - run: python -m pip install -e ".[test]"
       - run: python -c "import multiinterval.backend as b; print(b.name()); assert b.name() == 'gmpy2'"
-      - run: python -m pytest -q
+      - run: python -m pytest -q --junitxml=junit.xml
+      - if: ${{ !cancelled() }}
+        run: python tools/check_test_count.py junit.xml gate-gmpy2
 
   exhaustive:
     name: ${{ matrix.name }}

@@ -50,6 +50,8 @@ coverage.xml
 *.py,cover
 .hypothesis/
 .pytest_cache/
+# pytest --junitxml output read by tools/check_test_count.py in CI
+junit.xml
 
 # Translations
 *.mo

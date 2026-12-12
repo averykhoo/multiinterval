@@ -117,6 +117,9 @@ printing the failing tests and falsifying examples. it reads the GitHub token fr
 store each call. give it to a babysitter agent in the background; have the agent write notes as it
 goes and never push.
 
+a red `check_test_count` step (D-129): that job's pytest passed fewer tests than `tools/test-floors.toml` allows
+(`margin` x `passed`). find why first; if tests were removed on purpose, set the job's `passed` to the new CI count.
+
 ## a red fuzz run: reproduce, decide, pin
 
 1. **reproduce** in a throwaway worktree at the pushed commit (`git worktree add --detach
