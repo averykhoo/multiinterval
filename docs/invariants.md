@@ -145,3 +145,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** accepting is the owner's
 - **control:** reduce: reduce: listed in the 2026-12-12b close digest
 - **from:** IV-23, session 2026-12-12b
+
+## RISK-21: the range guess for the pushed commits may miss on an unusual history
+
+- **affects:** sessions watching a push
+- **why not eliminated:** CI_WATCH_BASE defaults to the previous origin/master, a guess
+- **control:** reduce: CI_WATCH_BASE overrides it; RISK-19
+- **from:** IV-59, session 2026-12-12b
