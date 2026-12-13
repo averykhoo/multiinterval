@@ -582,9 +582,11 @@ def round_ends(exact: Cuts, keep: ExactEnd, outward: bool) -> Cuts:
     never wider than `float_cuts` gives and (outward) always holds the exact result
     """
     out = []
-    for lo, lo_closed, hi, hi_closed in kernel.pieces(exact):
-        lo, lo_closed = _round_end(lo, lo_closed, True, keep, outward)
-        hi, hi_closed = _round_end(hi, hi_closed, False, keep, outward)
+    for exact_lo, lo_closed, exact_hi, hi_closed in kernel.pieces(exact):
+        lo, lo_closed = _round_end(exact_lo, lo_closed, True, keep, outward)
+        hi, hi_closed = _round_end(exact_hi, hi_closed, False, keep, outward)
+        if exact_lo == exact_hi and not is_infinite(exact_lo) and (lo is exact_lo or hi is exact_hi):
+            lo = hi = exact_lo  # a point one end of which an exact corner gives (kept, not rounded) is that exact point (D31)
         if lo == hi:  # rounding squeezed the piece to one point: it keeps it (`round_piece`)
             lo_closed = hi_closed = True
         elif lo > hi:  # to nearest, a rounded end beside an exact one can cross it (`functions._settled`)

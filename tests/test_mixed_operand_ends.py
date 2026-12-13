@@ -94,6 +94,79 @@ def test_floordiv_keeps_the_integer_an_exact_corner_gives():
                                          (4.0, float, True), (5, int, True)]
 
 
+_BEYOND_MINUS_TWO = ((Cut(-math.inf, Side.ABOVE), Cut(-2.0, Side.BELOW)),  # (-inf, -2.0)
+                     (Cut(-math.inf, Side.BELOW), Cut(-2.0, Side.ABOVE)))  # [-inf, -2.0]
+_BEYOND_TWO = ((Cut(2.0, Side.ABOVE), Cut(math.inf, Side.BELOW)),  # (2.0, inf)
+               (Cut(2.0, Side.BELOW), Cut(math.inf, Side.ABOVE)))  # [2.0, inf]
+
+
+@pytest.mark.parametrize('cls', [O, M])
+def test_mod_of_an_exact_point_past_a_float_divisor_is_the_point(cls):
+    """IV-69 (the 2.1.0 install trial): `-1/3 % (-inf, -2.0)` is -1/3 for every divisor, the quotient 0 never reads
+    the divisor, so the result is the exact point; 2.1.0 gave `[-1/3, -0.3333333333333333]` to nearest, a point
+    split in two (`x - y * 0` was tagged as read from the float -2.0), and `(-0.33333333333333337, -1/3]` outward"""
+    for divisor in _BEYOND_MINUS_TWO:
+        assert _ends(cls(-THIRD) % cls.from_cuts(divisor)) == [((-THIRD, F, True), (-THIRD, F, True))]
+    for divisor in _BEYOND_TWO:
+        assert _ends(cls(THIRD) % cls.from_cuts(divisor)) == [((THIRD, F, True), (THIRD, F, True))]
+    # an exact piece below every divisor is its own remainder, both ends exact
+    assert _ends(cls(F(1, 7), THIRD) % cls.from_cuts(_BEYOND_TWO[1])) == [((F(1, 7), F, True), (THIRD, F, True))]
+
+
+@pytest.mark.parametrize('cls', [O, M])
+def test_floordiv_and_divmod_of_an_exact_point_past_a_float_divisor(cls):
+    """IV-69: `divmod(-1/3, (-inf, -2.0))` is `([0], [-1/3])`, the exact quotient 0 and the exact remainder"""
+    for divisor in _BEYOND_MINUS_TWO:
+        assert _ends(cls(-THIRD) // cls.from_cuts(divisor)) == [((0, int, True), (0, int, True))]
+        quotient, remainder = divmod(cls(-THIRD), cls.from_cuts(divisor))
+        assert _ends(quotient) == [((0, int, True), (0, int, True))]
+        assert _ends(remainder) == [((-THIRD, F, True), (-THIRD, F, True))]
+        quotient, remainder = divmod(-THIRD, cls.from_cuts(divisor))  # the trial's falsifying case, a scalar dividend
+        assert _ends(remainder) == [((-THIRD, F, True), (-THIRD, F, True))]
+    for divisor in _BEYOND_TWO:
+        quotient, remainder = divmod(cls(THIRD), cls.from_cuts(divisor))
+        assert _ends(quotient) == [((0, int, True), (0, int, True))]
+        assert _ends(remainder) == [((THIRD, F, True), (THIRD, F, True))]
+
+
+@pytest.mark.parametrize('cls', [O, M])
+def test_an_exact_corner_beats_a_float_one_of_the_same_value(cls):
+    """IV-69's siblings (D31: an exact corner beats a float one of the same value). `%` across boxes: -5/2 and 0.5 both
+    give -1/6 mod -1/3, so the result is the exact point, which 2.1.0 gave as `{[-1/6], [-0.16666666666666666]}`.
+    `cancel_plus` within a piece: a point whose one end exact ends give is that exact point"""
+    dividend = M.from_cuts(kernel.union(M(-F(5, 2)).cuts, M(0.5).cuts))
+    assert _ends(cls.from_cuts(dividend.cuts) % cls(-THIRD)) == [((-F(1, 6), F, True), (-F(1, 6), F, True))]
+    tiny = F(1, 10 ** 400)
+    a, b = (Cut(-tiny, Side.ABOVE), Cut(2.5, Side.ABOVE)), (Cut(-tiny, Side.BELOW), Cut(F(5, 2), Side.BELOW))
+    v = F(5, 2) - tiny  # 2.1.0: `[v, 2.5]` to nearest, `[v, 2.5)` outward
+    assert _ends(cls.from_cuts(a).cancel_plus(cls.from_cuts(b))) == [((v, F, True), (v, F, True))]
+
+
+def _closure(cuts):
+    return kernel.normalize(kernel.piece(lo, hi, True, True) for lo, _, hi, _ in pieces(cuts))
+
+
+def test_a_nearest_end_crossing_an_exact_one_keeps_the_crossed_shape():
+    """D-29 (Q20): to nearest, a rounded end that crosses the exact end beside it gives the piece between the two
+    values, each end keeping its flag, as 2.1.0 gave it (IV-69 kept it for 2.1.1, D-137). that piece lies outside
+    the outward result's closure by construction: outward's end there is the exact one, and the double the other
+    end rounds to is past it"""
+    tiny = F(1, 10 ** 400)
+    a = (Cut(-5e-324, Side.BELOW), Cut(tiny, Side.BELOW))  # [-5e-324, 10**-400)
+    # 7/3 - 5e-324 rounds to nearest 2.3333333333333335, past the exact high end 7/3 + 10**-400
+    crossed = [((F(7, 3) + tiny, F, False), (2.3333333333333335, float, True))]
+    nearest, outward = M.from_cuts(a).cancel_minus(M(-F(7, 3))), O.from_cuts(a).cancel_minus(O(-F(7, 3)))
+    assert _ends(nearest) == crossed
+    assert _ends(outward) == [((2.333333333333333, float, False), (F(7, 3) + tiny, F, False))]
+    assert _ends(M.from_cuts(a).cancel_plus(M(F(7, 3)))) == crossed
+    assert not is_subset(nearest.cuts, _closure(outward.cuts))
+    # -10**400 + 0.5 overflows to nearest -inf, past the exact low end -10**400
+    dividend, big = (Cut(-1, Side.ABOVE), Cut(0.5, Side.BELOW)), -10 ** 400  # (-1, 0.5)
+    nearest, outward = M.from_cuts(dividend) % big, O.from_cuts(dividend) % big
+    assert _ends(nearest)[0] == ((-math.inf, float, False), (big, int, False))
+    assert _ends(outward)[0] == ((big, int, False), (-1.7976931348623157e308, float, False))
+
+
 def test_hypot_keeps_the_exact_end():
     """`hypot(3/7, 4/7)` is 5/7 exactly; the float 1.5 gives the high end"""
     assert _ends(O(F(3, 7), 1.5).hypot(F(4, 7))) == [((F(5, 7), F, True), (1.605157503874588, float, False))]
@@ -231,3 +304,26 @@ def test_kept_end_needs_the_same_side():
     keep = ops.exact_ends(kernel.normalize([kernel.piece(F(1, 3), 0.5, True, False)]))
     assert keep(F(1, 3), True, True) and not keep(F(1, 3), True, False) and not keep(F(1, 3), False, True)
     assert not keep(0.5, False, False)  # a float cut of the probe is no exact end
+
+
+def test_a_hypot_end_crossing_an_exact_one_keeps_the_crossed_shape():
+    """D-29 for hypot: to nearest, the float end of `hypot([3/19, nextafter(3/19, inf)], [4/19])` rounds to
+    0.2631578947368421, below the exact low end 5/19, and the piece is the one between the two values, each end
+    keeping its flag, as 2.1.0 gave it (D-137); it holds python's `math.hypot(nextafter(3/19, inf), 4/19)`"""
+    a, b = (F(3, 19), math.nextafter(3 / 19, math.inf)), F(4, 19)
+    nearest, outward = M(*a).hypot(M(b)), O(*a).hypot(O(b))
+    assert _ends(nearest) == [((0.2631578947368421, float, True), (F(5, 19), F, True))]
+    assert _ends(outward) == [((F(5, 19), F, True), (0.26315789473684215, float, False))]
+    assert math.hypot(a[1], 4 / 19) in nearest
+    assert not is_subset(nearest.cuts, _closure(outward.cuts))
+    assert M(b).hypot(M(*a)) == nearest
+
+
+@pytest.mark.parametrize('cls', [O, M])
+def test_a_hypot_point_an_exact_corner_gives_stays_the_point(cls):
+    """IV-69's hypot sibling (D31): `hypot(10**-400, 0)` is the exact point 10**-400. beside the float piece
+    `[4.2e-257, 7.0]`, whose squares round outward down past 10**-800 in the probe, only one end of the squares'
+    point read as exact, so 2.1.0 split it: `[0.0, 1/10**400]` to nearest, `[1/10**400, 5e-324)` outward"""
+    tiny = F(1, 10 ** 400)
+    b = cls.from_cuts(kernel.union(cls(0).cuts, cls(4.2e-257, 7.0).cuts))
+    assert _ends(cls(tiny).hypot(b))[0] == ((tiny, F, True), (tiny, F, True))

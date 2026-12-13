@@ -138,14 +138,20 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     if periodic.EARLY_EXIT and not rounded and len(dividend_pieces) > 1 and len(ys) == 1 and ys[0][0] == ys[0][2] and not is_infinite(ys[0][0]):
         return _mod_by_scalar(dividend_pieces, ys[0])
     xs = split_pieces(dividend_pieces, (0,))
-    out = []
+    boxes: List[Tuple[Piece, bool]] = []
     for x, y in product(xs, ys):
         # the 0 a box reaches is no operand's value: float if the box has a float end, as python's `0 % 2.5` is
         box_float = per_end and any(isinstance(v, _FromFloat) for v in (x[0], x[2], y[0], y[2]))
-        for p in _box(x, y):
-            lo, lo_closed, hi, hi_closed = (_round_tagged(p, outward, box_float) if per_end
-                                            else round_piece(p, outward) if rounded else p)
-            out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+        boxes.extend((p, box_float) for p in _box(x, y))
+    # an exact corner beats a float one of the same value (D31), across boxes too (IV-69): `{-5/2, 0.5} % -1/3` is
+    # -1/6 from both, the point [-1/6], not -1/6 beside the rounded -0.16666666666666666
+    exact_values = {v for p, _ in boxes for v in (p[0], p[2])
+                    if per_end and not isinstance(v, _FromFloat) and v != 0 and not is_infinite(v)}
+    out = []
+    for p, box_float in boxes:
+        lo, lo_closed, hi, hi_closed = (_round_tagged(p, outward, box_float, exact_values) if per_end
+                                        else round_piece(p, outward) if rounded else p)
+        out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
     return kernel.normalize(out)
 
 
@@ -368,16 +374,18 @@ def _tagged_value(v: Any) -> Any:
     return _FromFloat(v) if is_float(v) else _exact_value(v)
 
 
-def _round_tagged(p: Piece, outward: bool, box_float: bool) -> Piece:
+def _round_tagged(p: Piece, outward: bool, box_float: bool, exact_values: Any = frozenset()) -> Piece:
     """
     `round_piece`, rounding only the tagged ends and (`box_float`, a box with a float end) an untagged 0, the
-    constant the box reaches; any other end stays as it is, exact
+    constant the box reaches; any other end stays as it is, exact, and so does a tagged end whose value an
+    untagged end gives (`exact_values`, D31)
     """
     lo, lo_closed, hi, hi_closed = p
-    if isinstance(lo, _FromFloat) or (box_float and lo == 0):
+    if (isinstance(lo, _FromFloat) and lo not in exact_values) or (box_float and lo == 0):
         lo, lo_closed = _round_value(lo, lo_closed, DOWN, outward)
-    if isinstance(hi, _FromFloat) or (box_float and hi == 0):
+    if (isinstance(hi, _FromFloat) and hi not in exact_values) or (box_float and hi == 0):
         hi, hi_closed = _round_value(hi, hi_closed, UP, outward)
+    lo, hi = (Fraction(v) if isinstance(v, _FromFloat) else v for v in (lo, hi))  # a kept tagged end, plain
     if lo == hi:
         return lo, True, hi, True
     if lo > hi:  # to nearest, a rounded end beside an exact one can cross it (`functions._settled`)

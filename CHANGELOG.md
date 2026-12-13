@@ -1,5 +1,10 @@
 # changelog
 
+## 2.1.1 (2026-12-13)
+
+- with floats and exact numbers mixed (IV-62 in 2.1.0), `%` and `divmod` of an exact value that the divisor leaves as it is no longer split it in two: `MultiInterval(Fraction(-1, 3)) % MultiInterval(-inf, -2.0)` is `[-1/3]` again, was `[-1/3, -0.3333333333333333]` (`OutwardMultiInterval`: `[-1/3]`, was `(-0.33333333333333337, -1/3]`); the 2.1.0 install trial found it (IV-69).
+- the same rule across the pieces of `%`: a value that both an exact and a float operand end give is exact, one point, not two: `(MultiInterval(Fraction(-5, 2)) | MultiInterval(0.5)) % Fraction(-1, 3)` is `[-1/6]`, was `{[-1/6], [-0.16666666666666666]}` (outward `[-1/6]`, was `(-0.16666666666666669, -0.16666666666666666)`); and an exact point of `cancel_minus`, `cancel_plus` or `hypot` that an exact corner gives at one end stays that exact point (`hypot(Fraction(1, 10**400), MultiInterval(0) | MultiInterval(4.2e-257, 7.0))` starts `[1/10**400]`, was `[0.0, 1/10**400]`; outward was `[1/10**400, 5e-324)`) (IV-69).
+
 ## 2.1.0 (2026-12-13)
 
 - `sin`, `cos`, `tan` and `cot` of a set of several pieces, and `x % m` and the remainder of `divmod(x, m)` for an exact scalar `m`, evaluate the cheapest pieces first and stop once the result is the whole range (a piece wider than the period gives it at once): same result and warnings, far faster when a wide piece sits beside pieces with huge ends (IV-47: `sin` 739 ms to 2 ms, `x % 10` 124 ms to 3 ms, measured 2026-12-11). A `PrecisionLimitWarning` whose end the other pieces cover is dropped, even under an "error" filter for it, since it cannot change the result.

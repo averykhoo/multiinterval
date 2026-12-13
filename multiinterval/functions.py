@@ -912,7 +912,10 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     exact_fn = _Function('sqrt', outward, None, float_operands=False)
     pieces = []
     for lo, lo_closed, hi, hi_closed in kernel.pieces(squares):  # sqrt rises on the squares, all >= 0
-        low = (exact_fn if keep(lo, True, lo_closed) else fn).end(lo, lo_closed, DOWN)
-        high = (exact_fn if keep(hi, False, hi_closed) else fn).end(hi, hi_closed, UP)
+        keep_lo, keep_hi = keep(lo, True, lo_closed), keep(hi, False, hi_closed)
+        if lo == hi and (keep_lo or keep_hi):  # a point one end of which an exact corner gives is exact (D31, IV-69)
+            keep_lo = keep_hi = True
+        low = (exact_fn if keep_lo else fn).end(lo, lo_closed, DOWN)
+        high = (exact_fn if keep_hi else fn).end(hi, hi_closed, UP)
         pieces.append(_settled(*low, *high))
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in pieces)

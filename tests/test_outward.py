@@ -14,8 +14,8 @@ OutwardMultiInterval: the class whose float results round outward
   tightest double-ended cover (each end not a double moved to the neighbouring double outward, and
   opened, by `directed` here, not the package's rounding). the first is soundness, the
   second is "the tightest such floats" with both flag rules. MultiInterval's result, rounded to
-  nearest, lies inside the closure of the outward one: rounding to nearest picks one of the two
-  doubles that outward rounding brackets the exact value with
+  nearest, lies inside the closure of the outward one, but for D-29's crossed piece (see
+  `crossed_pieces`)
 * equality and hashing are structural across the classes, and pickle, copy and repr give back the
   class and each end's number type (a float end that came back an int would stop rounding)
 * soundness on floats is fuzzed in tests/test_extreme_floats.py (the production descriptors) and
@@ -156,10 +156,15 @@ METHODS = {
     'fma': lambda a, b, c, n: a.fma(b, c),
     'cancel_minus': lambda a, b, c, n: a.cancel_minus(b),
     'cancel_plus': lambda a, b, c, n: a.cancel_plus(b),
+    # per end with mixed operands since IV-62; a nearest end can cross the exact one beside it (D-29)
+    'hypot': lambda a, b, c, n: a.hypot(b),
     # an exact distance (it is not read through `exact_value`); a third makes a float end round
     'expand': lambda a, b, c, n: a.expand((0, 1, Fraction(1, 3), 3)[abs(n)]),
 }
 CASES = sorted([*OPERATORS, *METHODS])
+# hypot of exact operands is an irrational root in general, an enclosure with float ends in both classes:
+# `test_exact_operands_give_the_same_set_in_the_functions` checks it there
+EXACT_CASES = [name for name in CASES if name != 'hypot']
 
 
 @st.composite
@@ -229,6 +234,34 @@ def closure(cuts):
     return kernel.normalize(kernel.piece(lo, hi, True, True) for lo, _, hi, _ in kernel.pieces(cuts))
 
 
+def nearest_double(v):
+    """an exact finite v rounded to nearest: +-inf past the doubles"""
+    try:
+        return float(v) + 0.0  # correctly rounded for int and Fraction
+    except OverflowError:
+        return INF if v > 0 else -INF
+
+
+def crossed_pieces(exact):
+    """D-29's crossed pieces (Q20): to nearest, an end that a float operand end gives rounds to a double past the
+    exact end beside it, which an exact corner keeps; the piece is then the one between the two values, each end
+    keeping its flag (`[0.2631578947368421, 5/19]` for `hypot([3/19, nextafter(3/19, inf)], [4/19])`). it lies
+    outside the closure of the outward piece by construction: outward's end there is the exact end e, and the
+    double is past it. a value inside the piece that rounds past e rounds where e does (rounding is monotone), so
+    these are the closed pieces [round(e), e] at each end e of an exact piece that is not a point and rounds past
+    itself, outward from the piece; read off the whole result, not per box, they also cover a box's crossed piece
+    whose exact piece merged into a wider one (`{(-1e-179, 0), (0, 3.0)} % [5/3]`)"""
+    out = []
+    for lo, _, hi, _ in kernel.pieces(exact):
+        if lo == hi:  # a point is a point to nearest too: never crossed (IV-69 split one)
+            continue
+        if lo not in (-INF, INF) and not isinstance(lo, float) and nearest_double(lo) < lo:
+            out.append(kernel.piece(nearest_double(lo), lo))
+        if hi not in (-INF, INF) and not isinstance(hi, float) and nearest_double(hi) > hi:
+            out.append(kernel.piece(hi, nearest_double(hi)))
+    return kernel.normalize(out)
+
+
 def has_finite_float(cuts):
     return any(isinstance(c.value, float) and math.isfinite(c.value) for c in cuts)
 
@@ -251,13 +284,43 @@ def test_outward_holds_the_exact_result_tightly(name, data):
 @settings(max_examples=25, deadline=None)
 @given(data=st.data())
 def test_nearest_lies_in_the_closure_of_outward(name, data):
-    """MultiInterval rounds each end to nearest, one of the two doubles outward rounding brackets the
-    exact end with, so its set is inside the closure of the outward one (its flags are not compared:
-    to nearest they are conservative, not a promise)"""
-    operands = data.draw(case_operands(name, rounding_operands, values), label='operands')
-    for nearest, outward in zip(evaluate(name, M, operands), evaluate(name, O, operands)):
+    """MultiInterval rounds an end to nearest, or keeps it exact where an exact corner gives it, and outward
+    rounding keeps the same ends exact and brackets the others, so the nearest set is inside the closure of the
+    outward one (its flags are not compared: to nearest they are conservative, not a promise), but for D-29's
+    crossed piece: there a rounded end passed the exact end beside it, which is outward's end, so the part from
+    that double to the exact end lies outside, by construction (`crossed_pieces`). a point of the exact result is
+    never crossed: a nearest point split in two is red (IV-69, the 2.1.0 install trial's `-1/3 % (-inf, -2.0]`)"""
+    check_nearest_in_the_closure(name, data.draw(case_operands(name, rounding_operands, values), label='operands'))
+
+
+def check_nearest_in_the_closure(name, operands):
+    for nearest, outward, exact in zip(evaluate(name, M, operands), evaluate(name, O, operands),
+                                       evaluate(name, M, operands, exact=True)):
         assert type(nearest) is M
-        assert kernel.is_subset(nearest.cuts, closure(outward.cuts)), (nearest, outward)
+        allowed = kernel.union(closure(outward.cuts), crossed_pieces(exact.cuts))
+        assert kernel.is_subset(nearest.cuts, allowed), (nearest, outward, format_cuts(exact.cuts))
+
+
+_TINY = Fraction(1, 10 ** 400)
+
+
+@pytest.mark.parametrize('name, operands', [
+    # IV-69, the 2.1.0 install trial: the exact point -1/3, which 2.1.0 split into `[-1/3, -0.3333333333333333]`
+    ('mod', (Fraction(-1, 3), M(-INF, -2.0).cuts, 0, 0)),
+    ('divmod', (Fraction(-1, 3), M(-INF, -2.0).cuts, 0, 0)),
+    ('mod', (M(Fraction(-1, 3)).cuts, ((Cut(-INF, Side.ABOVE), Cut(-2.0, Side.BELOW))), 0, 0)),
+    # D-29's crossed pieces: outside closure(outward), from the double to the exact end it crossed
+    ('cancel_minus', ((Cut(-5e-324, Side.BELOW), Cut(_TINY, Side.BELOW)), M(-Fraction(7, 3)).cuts, 0, 0)),
+    ('mod', ((Cut(-1, Side.ABOVE), Cut(0.5, Side.BELOW)), -10 ** 400, 0, 0)),  # crossed by overflow, to -inf
+    ('hypot', (M(Fraction(3, 19), math.nextafter(3 / 19, INF)).cuts, M(Fraction(4, 19)).cuts, 0, 0)),
+    # a box's crossed piece, its exact piece (5/3 - 1.3e-179, 5/3) merged into [0, 5/3) (x1500 run, 2026-12-13)
+    ('mod', ((Cut(-1.3199842219447736e-179, Side.ABOVE), Cut(0.0, Side.BELOW), Cut(0.0, Side.ABOVE), Cut(3.0, Side.BELOW)),
+             Fraction(5, 3), 0, 0)),
+    # a point one end of which an exact corner gives (D31): 2.1.0 split `hypot(10**-400, {0, [4.2e-257, 7.0]})`
+    ('hypot', (M(_TINY).cuts, kernel.union(M(0).cuts, M(4.2e-257, 7.0).cuts), 0, 0)),
+])
+def test_nearest_lies_in_the_closure_of_outward_examples(name, operands):
+    check_nearest_in_the_closure(name, operands)
 
 
 def test_a_negative_power_rounds_once():
@@ -269,7 +332,7 @@ def test_a_negative_power_rounds_once():
     assert kernel.is_subset((M(x) ** -3).cuts, closure((O(x) ** -3).cuts))
 
 
-@pytest.mark.parametrize('name', CASES)
+@pytest.mark.parametrize('name', EXACT_CASES)
 @settings(max_examples=30, deadline=None)
 @given(data=st.data())
 def test_exact_operands_give_the_same_set(name, data):
