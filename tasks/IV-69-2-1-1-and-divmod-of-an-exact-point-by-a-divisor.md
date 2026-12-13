@@ -21,3 +21,6 @@ updated: 2026-12-12b
 - multiinterval/modulo.py::mod, _round_tagged, _typed_floor; tests/test_outward.py::test_nearest_lies_in_the_closure_of_outward
 
 ## Log
+
+- 2026-12-12b (claude-code/claude-opus-5-5): builder (uncommitted): cause = one value, two types: the -inf corner gives an untagged -1/3, the -2.0 corner a tagged one (x - y*0), rounded alone. Fix in modulo.mod (D31 across boxes), plus siblings: nearest crossing an exact end now stops there (ops.crossed; was a swap, put nearest outside closure(outward)), round_ends keeps an exact point exact. Hypot sibling in functions._settled left for the coordinator. Report .scratch/2026-12-12b/iv69.md
+- 2026-12-12b (claude-code/claude-opus-5-5): hypot builder (uncommitted): functions.hypot stops a nearest end crossing the exact end beside it there (as ops.crossed); hypot added to test_outward (closure, tightly); pin test_a_hypot_end_crossing_an_exact_one_stops_there. rootn/sqrt/cbrt/exp2/exp10 cross the same way via functions._settled but that swap is owner-decided D-29 (Q20), left; it conflicts with ops.crossed's point rule: owner call. Report .scratch/2026-12-12b/iv69-hypot.md
