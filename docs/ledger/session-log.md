@@ -4,10 +4,13 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-12b · kind: open
+## 2026-12-12b · kind: pause
 
-- **opened:** 2026-12-12T11:27:17+08:00 by claude-code/claude-opus-5-5
 - **follows:** 2026-12-12a
+- **rows:** IV-69 (fix committed 8b35b01, not released); D-138 (option A, built); D-139 (new,
+  PROVISIONAL); IV-54 (2.1.0 published, open until 2.1.1)
+- **deferred:** 2.1.1 bump, prepush, push, tag, publish, installed trial; close IV-69/IV-54; banner;
+  clean close (see PAU-2)
 - **start head:** 6fbdbbfd4ea4dcfb67860bba8d30b5bfee0b0cb7
 
 ---
