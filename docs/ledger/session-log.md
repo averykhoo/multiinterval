@@ -4,11 +4,37 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-14a · kind: open
+## 2026-12-14a · kind: close
 
-- **opened:** 2026-12-14T09:16:44+08:00 by claude-code/claude-opus-5-5
-- **start head:** 404de29e089ea52f41f2b591810ee1a95fba42c8
 - **tasks:** IV-69, IV-54
+- **rows:** D-140 (owner words: resume, housekeep, release 2.1.1); D-141 (owner words: local prepush
+  waived once under load, CI decides); PAU-2 (resumed); IV-54 (closed: 2.1.0 published, CORE-MATH
+  done); IV-69 (closed: 2.1.1 published, installed trial 36162 passed)
+- **receipts:**
+  - guards: commit: the gate is green on this code: gate:itf 27878 passed, gate:rest 8447 passed 1
+    skipped (on 1ae0775's code); push: nothing to run; context-engine lint: G-W5 only (NOW empty)
+  - read: orient, CLAUDE.md, the contract, procedures § Resume and § Clean close, PAU-2, IV-54,
+    D-137
+  - asked: none raised (D-141 asked in chat via a question dialog)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - 2.1.1 is on PyPI (tag v2.1.1 at de52378): the IV-69 % / divmod fix; installed trial 36162
+    passed, 0 failed, contents clean.
+  - Local prepush could not pass under other sessions' CPU load (13 wall-clock/deadline failures,
+    all green in isolation); you waived it once (D-141); CI ci (12 jobs incl. lint, gmpy2) + fuzz +
+    docs green.
+  - IV-54 closed (2.1.0 published, CORE-MATH full check already done 12 Dec: 0 mismatches).
+  - Board: NOW and NEXT are now empty (G-W5): pick the next item.
+  - PROVISIONAL for your review: D-134 (IV-62 typing), D-138 + D-139 (IV-69 crossing rule and its
+    agent calls); older D-122, D-125, D-126.
+- **Still owed:**
+  - owner: pick NOW (G-W5)
+  - owner: review D-134, D-138, D-139 (and D-122, D-125, D-126)
+  - owner: Dependabot PRs #1-#4
+  - owner: review IV-37 overloads, RISK-17, RISK-18
+  - owner: context-engine ASK-26
+- **start head:** 404de29e089ea52f41f2b591810ee1a95fba42c8
 
 ---
 
