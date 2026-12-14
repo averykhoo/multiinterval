@@ -9,7 +9,7 @@ deps: []
 source: session 2026-12-11a
 created: 2026-12-11
 moved: 2026-12-11a
-updated: 2026-12-11a
+updated: 2026-12-14a
 ---
 
 User docs: an API reference site
@@ -24,3 +24,5 @@ Suggested (agent, not decided): pdoc or mkdocs+mkdocstrings from the existing do
 - README.md (doctested), pyproject.toml [project.urls]
 
 ## Log
+
+- 2026-12-14a (claude-code/claude-opus-5-5): 4243802: IV-55, IV-38: API reference site (pdoc, GitHub Pages); the property-or-method naming rule documented
