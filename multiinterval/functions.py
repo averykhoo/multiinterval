@@ -597,6 +597,11 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
     are two corners' values, each closed iff its corner is in the box, or it is reached along an edge
     at ±inf, where the angle is constant.
 
+    to nearest, a pair of pieces with a finite float end rounds as float in every one of its boxes (IV-74): a
+    part's own ends do not say it (`(0, inf)` beside [0], cut from `[-1.0, 1.0]`), and the open enclosure an
+    exact box gives, beside boxes rounded to nearest, left a hole at pi/2. directed rounding is the same for
+    float and exact, so outward keeps each box's own ends, which only decide whether a 0 is typed float there
+
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(atan2(parse('[0, 1]'), parse('[1]')))
     '[0, 0.7853981633974484)'
@@ -606,9 +611,10 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
         return kernel.EMPTY
     out, indeterminate = [], []
     for box in product(kernel.pieces(y), kernel.pieces(x)):
+        as_float = not outward and any(is_float(p[i]) for p in box for i in (0, 2))
         # a box warns only if no point of it has an angle: (0, 0) or (±inf, ±inf) itself
         found = [p for py in _sign_parts(_cuts(box[0])) for px in _sign_parts(_cuts(box[1]))
-                 for p in (_angle_box(py, px, outward),) if p is not None]
+                 for p in (_angle_box(py, px, as_float, outward),) if p is not None]
         if not found:
             indeterminate.append(box)
         out.extend(found)
@@ -692,10 +698,11 @@ def _angle_value(a: Any) -> float:
     return math.atan(float(q)) + m * math.pi / 2
 
 
-def _angle_box(py: Piece, px: Piece, outward: bool) -> Any:
-    """the angles of one box (one quadrant or half-axis) as a piece; None if no point has one"""
+def _angle_box(py: Piece, px: Piece, as_float: bool, outward: bool) -> Any:
+    """the angles of one box (one quadrant or half-axis) as a piece, as float if `as_float` (the pieces the box
+    was cut from have a float end) or an end of its own is one; None if no point has one"""
     sv, su = _side(py), _side(px)
-    as_float = any(is_float(v) for v in (py[0], py[2], px[0], px[2]))
+    as_float = as_float or any(is_float(v) for v in (py[0], py[2], px[0], px[2]))
     if sv == 0 or su == 0:  # on an axis: the same angle at every point
         a = _angle(0 if sv == 0 else py[0], 0 if su == 0 else px[0], sv, su)
         if a is None:
