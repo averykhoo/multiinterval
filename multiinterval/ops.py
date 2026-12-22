@@ -12,8 +12,7 @@ every endpoint, finite or infinite, is closed iff attained. pointwise:
 * `reciprocal(A)` is `div([1], A)`; `neg`, `pos`, `abs` are pointwise
 * `power(A, n)` for an int n: `x ** n` for `n >= 1`, `[1]` for `n == 0` and `reciprocal(power(A, -n))`
   below that (evaluated as `1 / x ** -n` in one step, which is the same set on exact operands)
-* `minimum(A, B)`, `maximum(A, B)`: the pointwise min and max. they are flat where the other operand
-  is out of reach (`min(1, y)` is 1 for every y >= 1), so they decide attainment themselves
+* `minimum(A, B)`, `maximum(A, B)`: the pointwise min and max, as set operations on the operands (never rounded)
 * `fma(A, B, C)`: `x * y + z`, computed exactly and rounded once at each end a float operand produced
 
 a box of the operands with no defined point at all (`[0] * [inf]`, `[inf] - [inf]`, `[0] / [0]`,
@@ -306,6 +305,9 @@ RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_re
 NEG = OpDescriptor('neg', _neg)
 POS = OpDescriptor('pos', _pos)
 ABS = OpDescriptor('abs', _abs, split_points=(0,))
+# min and max are flat where the other operand is out of reach (`min(1, y)` is 1 for every y >= 1), so they decide
+# attainment themselves. of a tie python's min and max take the first argument, so these give the right set but the type
+# of an end by the operands' order: `minimum` and `maximum` below use them only for the warning of an empty operand
 MIN = OpDescriptor('min', min, monotone=(1, 1), attained=_min_attained)
 MAX = OpDescriptor('max', max, monotone=(1, 1), attained=_max_attained)
 
@@ -616,17 +618,34 @@ def div(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
 
 def minimum(a: Cuts, b: Cuts) -> Cuts:
     """
-    `{min(x, y) : x in a, y in b}`
+    `{min(x, y) : x in a, y in b}`: the points of a that b has a point at or above, and those of b that a has one at
+    or above. an exact identity of sets, as `absolute`'s: set operations select cuts and never round, and the kernel's
+    tie rule makes an end that an exact and a float number reach exact (D31, D32), whichever operand comes first (IV-79)
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(minimum(parse('[3]'), parse('(1, 5)')))  # 3 = min(3, 4)
     '(1, 3]'
+    >>> format_cuts(minimum(parse('[0, 1.0]'), parse('[1]'))), format_cuts(minimum(parse('[0, 1.0]'), parse('(1, 2]')))
+    ('[0, 1]', '[0, 1.0]')
     """
-    return apply_binary(MIN, a, b)
+    if not a or not b:
+        return apply_binary(MIN, a, b)
+    least = kernel.REALS[0]
+    return kernel.union(kernel.intersection(a, (least, b[-1])), kernel.intersection(b, (least, a[-1])))
 
 
 def maximum(a: Cuts, b: Cuts) -> Cuts:
-    return apply_binary(MAX, a, b)
+    """
+    `{max(x, y) : x in a, y in b}`, the mirror of `minimum`
+
+    >>> from multiinterval.fmt import format_cuts, parse
+    >>> format_cuts(maximum(parse('[1.0]'), parse('[1, 2)')))
+    '[1, 2)'
+    """
+    if not a or not b:
+        return apply_binary(MAX, a, b)
+    greatest = kernel.REALS[1]
+    return kernel.union(kernel.intersection(a, (b[0], greatest)), kernel.intersection(b, (a[0], greatest)))
 
 
 def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:

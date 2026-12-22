@@ -382,14 +382,15 @@ class _Function:
         and the rounding of the lesser of two values is the lesser of their roundings. so the order of the two values
         is read from the two doubles `end` already returns, and no value is compared at more than 64-odd bits (the
         old `elementary.compare` ran two enclosures until they separated, which for two values a few 2^-K apart is
-        K bits; cos over [-1/3, 1/3 + 2^-64000] timed out). when the doubles are equal and so are the flags, the two
-        ends give the same result and either is returned (the same value and the same flag). when the flags differ:
+        K bits; cos over [-1/3, 1/3 + 2^-64000] timed out). when the doubles are equal:
 
         * one end's value is exact (an int or Fraction, `exact` gave it, e.g. sin 0) and the other's was rounded in
           the `want` direction from an exact irrational one: the rounded value r (DOWN: the largest double below the
           irrational) equal to the exact one means the irrational is strictly above it (UP: strictly below), so the
-          exact end is the lower for DOWN and the higher for UP: no compare
-        * otherwise (both rounded to nearest, a float end) `elementary.compare` decides, as before
+          exact end is the lower for DOWN and the higher for UP: no compare. so too where both are open, or the type
+          would turn on which end comes first (IV-79)
+        * else, the flags equal too, the two ends give the same result and either is returned
+        * else (both rounded to nearest, a float end) `elementary.compare` decides, as before
 
         where `compare` decides and the two doubles are equal or neighbours, the values may be within 2^-K of each
         other for any K, so `compare` is metered there (D-116): when its budget runs out it warns
@@ -400,19 +401,28 @@ class _Function:
         can still stand for the greater value (f(b) just above d rounded DOWN to d, f(a) just below next(d) to nearest next(d)). so when one
         end is rounded to nearest (a float end of a non-outward class) and the other is not, the doubles say nothing
         and `compare` decides, as before; floats are short, so it settles in a few thousand bits
+
+        cos is even, so over [-x, x] the two ends share one value, the only way two points do. where one of them is
+        rounded to nearest and the other is not, the outer of the two results is the end, closed if either is there:
+        the union of the two halves' images, as cosh, sech and an even power give it, whichever end is the float (IV-79)
         """
         (a, a_closed), (b, b_closed) = ends
-        if self.name == 'cos' and a == -b:  # cos is even: the only way two points share a value
-            return self.end(a, a_closed or b_closed, want)
+        if self.name == 'cos' and a == -b:
+            if self._rounds_directed(a) == self._rounds_directed(b):
+                return self.end(a, a_closed or b_closed, want)
+            (va, ca), (vb, cb) = self.end(a, a_closed, want), self.end(b, b_closed, want)
+            if va == vb:
+                return va, ca or cb
+            return (va, ca) if (va < vb) == (want == DOWN) else (vb, cb)
         end_a, end_b = self.end(a, a_closed, want), self.end(b, b_closed, want)
         if self._rounds_directed(a) == self._rounds_directed(b):  # one rounding rule on both: monotone
             (va, ca), (vb, cb) = end_a, end_b
             if va != vb:
                 return end_a if (va < vb) == (want == DOWN) else end_b
-            if ca == cb:
-                return end_b
             if is_float(va) != is_float(vb):  # one end exact, the other rounded in the `want` direction
                 return end_b if is_float(va) else end_a
+            if ca == cb:
+                return end_b
         (va, _), (vb, _) = end_a, end_b
         order = elementary.compare(self.name, a, b, self.name if _neighbours(va, vb) else None)
         if order == 0:  # the meter ran out (D-116): the outer double, closed
