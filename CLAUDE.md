@@ -22,9 +22,11 @@ push still needs. read it at session start and before every commit and push; a r
   `context-engine lint`. about a minute. a change to a module many others import (`kernel`, `ops`, `cuts`,
   `rounding`, `elementary`) names more test files than its own.
 * **the whole gate** is `python -m pytest -q && context-engine lint`: CI runs it on every push of the branch, on every
-  python and system of `ci.yml`. locally it is needed only where CI is not to be had, or for a commit made straight on
-  `master`: two recorded calls, `tools/gate.py run gate:itf` (~1 min) and `tools/gate.py run gate:rest` (~10-14 min;
-  they can run side by side), then `tools/gate.py status --require commit`.
+  python and system of `ci.yml` (macOS is `macos.yml`, not required for `master`: often no runner is free, and a job
+  cancelled before its first step says nothing about the code; a failed one is a real failure). locally it is needed
+  only where CI is not to be had, or for a commit made straight on `master`: two recorded calls, `tools/gate.py run
+  gate:itf` (~1 min) and `tools/gate.py run gate:rest` (~10-14 min; they can run side by side), then `tools/gate.py
+  status --require commit`.
 
 python is `C:/Users/user/anaconda3/envs/intervals/python.exe` on the owner's machine.
 

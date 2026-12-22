@@ -1,0 +1,42 @@
+# the gate on arm64 macOS, free on a public repo (IV-26). apart from ci.yml because GitHub often has no macOS runner to
+# give: a job that waits 15 minutes for one is cancelled (4 of 6 on 2026-12-22), which would leave ci red with nothing
+# wrong, and with it a push to master and every Dependabot merge (dependabot-automerge.yml wants each check of the
+# commit green, so this never runs on a dependabot/ branch or a PR). a `cancelled` here that ran no step says nothing about the code; a
+# `failure` is a real one. tools/ci_watch.sh waits for it and prints it with the others.
+name: macos
+
+on:
+  push:
+    branches: [master, "claude/**"]
+    # as fuzz.yml: a push of prose alone cannot change the result
+    paths-ignore: ["**.md", "references/**", "context.toml", "docs/ledger/**", "docs/archive/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    name: gate (macos-latest, python ${{ matrix.python }})
+    runs-on: macos-latest
+    timeout-minutes: 30  # 7 to 8 (2026-12-22)
+    strategy:
+      fail-fast: false
+      matrix:
+        # the floor and the newest python: a wheel of every test dependency for each (PyPI JSON 2026-12-22)
+        python: ["3.12", "3.14"]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m pip install -e ".[test]"
+      - run: python -m pytest -q --junitxml=junit.xml
+      - if: ${{ !cancelled() }}
+        run: python tools/check_test_count.py junit.xml gate

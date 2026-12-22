@@ -40,7 +40,7 @@ jobs:
   gate:
     name: gate (${{ matrix.os }}, python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60  # windows takes more than 20 (2026-12-22), linux about 8
+    timeout-minutes: 30  # windows takes 9 to 11, linux 5 to 8 (2026-12-22)
     strategy:
       fail-fast: false
       matrix:
@@ -58,15 +58,11 @@ jobs:
             python: "3.12.5"
           - os: ubuntu-24.04-arm
             python: "3.14"
-          # the other two systems (IV-26), free on a public repo: x86-64 Windows, whose long double is a double, and
-          # arm64 macOS; the floor and the newest python, a wheel of every test dependency for each (PyPI JSON 2026-12-22)
+          # x86-64 Windows (IV-26), free on a public repo, whose long double is a double: the floor and the newest python.
+          # macOS is macos.yml, apart: its runners are short, and a job that never got one would leave ci red
           - os: windows-latest
             python: "3.12"
           - os: windows-latest
-            python: "3.14"
-          - os: macos-latest
-            python: "3.12"
-          - os: macos-latest
             python: "3.14"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
