@@ -204,13 +204,14 @@ def _further(end: Cut, box_end: Cut, past: bool) -> Cut:
     """
     the union's rounded end, or a box's where that is further out (`past`): a float (or the infinity it overflowed
     to), or the same value closed. a box's own exact end inside the union is not an end of the result, but it shows that
-    the union reaches past `end`'s value, which is then inside it: `end`, closed. at equal cuts the exact one (D32)
+    the union reaches past `end`'s value, which is then inside it: `end`, closed. nor does it give `end` its type
+    where the two are one number: an end whose exact value that is was kept exact, so this one only rounds to it (IV-72)
     """
     if past:
-        if isinstance(box_end.value, float) or box_end.value == end.value:
+        if isinstance(box_end.value, float):
             return box_end
         return Cut(end.value, Side.BELOW if box_end < end else Side.ABOVE)
-    return box_end if box_end == end and isinstance(end.value, float) else end
+    return end
 
 
 def _mod_by_scalar(dividend_pieces: List[Piece], y: Piece) -> Cuts:

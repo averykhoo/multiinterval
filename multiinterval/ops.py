@@ -25,8 +25,9 @@ python's float leaks at infinity (`0 * inf`, `inf - inf`, `Fraction(1) / inf`) a
 symbolically here, so an infinite operand never makes a result float. a float corner is rounded to
 nearest, or with `outward=True` computed exactly and rounded down for a low end and up for a high
 one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the exact result.
-to nearest with floats and exact numbers mixed, `+ - * /` have a gap only where the exact result has one
-(`_settle_nearest`, IV-72); all-float operands round each box before the union and can lose a point (D-134).
+to nearest with floats and exact numbers mixed, `+ - * /` and an even power have a gap only where the exact
+result has one (`_settle_nearest`, IV-72); all-float operands round each box before the union and can lose a
+point (D-134).
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(reciprocal(parse('[-1, 0]')))
@@ -262,6 +263,16 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
         elif i in filled or i in others or i not in twice or type(start[0]) is not float or start[0] != end[0]:
             out += (start, end)
     return tuple(out)
+
+
+def _settle_even_power(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]],
+                       empty_boxes: List[Box], boxes: List[Pair], result: Cuts) -> Cuts:
+    """
+    `_settle_nearest` for `x ** n`, n even. it reads the exact images only to see which boxes share a piece and
+    which piece is a point, and `x ** n` is one-to-one in |x|, so the images under abs answer both: no power is
+    built, whatever n is. an odd power is one-to-one in x, so its pieces are as many as the exact result's already
+    """
+    return _settle_nearest(ABS, operands, split, empty_boxes, boxes, result)
 
 
 def _double(v: Value) -> float:
@@ -515,7 +526,8 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
             def rounding(x: Value) -> Any:  # a float corner to nearest; an exact one past the limit encloses (Q17 (c))
                 return rounded(x, exact(x), NEAREST if is_float(x) else direction)
             return rounding
-        return base._replace(fn=nearest, rounded=(nearest_hook(DOWN), nearest_hook(UP)))
+        return base._replace(fn=nearest, rounded=(nearest_hook(DOWN), nearest_hook(UP)),
+                             settle=_settle_even_power if n % 2 == 0 else None)
 
     def hook(direction: int) -> Callable[..., Any]:
         def rounding(x: Value) -> Any:  # a finite corner with a value: a float, or an exact one past the limit

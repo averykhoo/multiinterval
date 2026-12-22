@@ -792,8 +792,9 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     out: List[Piece] = []
     indeterminate: List[Any] = []
     too_long: List[Any] = []
+    parts: List[Any] = []  # the split box each piece of `out` comes from
     for box in product(kernel.pieces(inside), kernel.pieces(b)):
-        found, undefined = [], False
+        found, undefined = 0, False
         for sx, px in _tagged_parts(box[0], ((0, _ZERO_BASE), (-1, _BELOW_ONE), (None, _ONE), (1, _ABOVE_ONE))):
             for sy, py in _tagged_parts(box[1], ((-1, _NEGATIVE), (0, _ZERO), (1, _POSITIVE))):
                 p = _power_box(px, py, sx, sy, as_float, outward, too_long)
@@ -802,10 +803,11 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
                 elif p is None:
                     undefined = True
                 else:
-                    found.append(p)
+                    found += 1
+                    out.append(p)
+                    parts.append((px, py, sx, sy))
         if undefined and not found:
             indeterminate.append(box)
-        out.extend(found)
     if clipped:
         warn(DomainClippedWarning, 'pow: pairs outside its domain (x > 0, or x = 0 with y > 0) were dropped')
     if indeterminate:
@@ -815,7 +817,42 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     if too_long:
         warn(PowerLimitWarning, f'pow: the power of exact operands is longer than {elementary.EXACT_RESULT_LIMIT} '
                                 f'bits, so its tightest float enclosure was returned')
-    return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
+    result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
+    if not outward and len(result) > 2 and ops.mixed(a, b):
+        return _without_false_gaps(result, out, parts)
+    return result
+
+
+def _without_false_gaps(result: Cuts, pieces: List[Piece], parts: List[Any]) -> Cuts:
+    """
+    pow's nearest result with floats and exact numbers mixed, without the one-double gaps the exact result does
+    not have (IV-72, as `ops._settle_nearest`): two boxes that overlap by less than an ulp can both end open at
+    one double. every end is a double here, so such a gap lies between two open ends of one value, and it is false
+    where a box below it ends, exactly, above the start of a box above it
+
+    only a rational power that `exact_pow` builds is compared (within its limit); the exact end of any other box is
+    not known, so a gap that turns on an irrational one stays
+    """
+    doubles = {end[0] for end, start in zip(result[1::2], result[2::2]) if end[0] == start[0]}
+    if not doubles:
+        return result
+    ends: Dict[Any, Any] = {}  # double -> the greatest exact end of the boxes below it
+    starts: Dict[Any, Any] = {}  # double -> the least exact start of the boxes above it
+    for (lo, _, hi, _), (px, py, sx, sy) in zip(pieces, parts):
+        if lo == hi:
+            continue
+        for v, corner, best, pick in ((lo, 0, starts, min), (hi, 1, ends, max)):
+            if v in doubles:
+                x_end, y_end = _POW_EXTREMES[sx, sy][corner]
+                exact = _exact_corner(px[2 * x_end], py[2 * y_end], sx, sy, elementary.EXACT_POWER_LIMIT)
+                if exact is not None and exact is not _TOO_LONG:
+                    best[v] = pick(best.get(v, exact), exact)
+    out = list(result[:1])
+    for end, start in zip(result[1::2], result[2::2]):
+        v = end[0]
+        if not (v == start[0] and v in ends and v in starts and ends[v] > starts[v]):
+            out += (end, start)
+    return (*out, result[-1])
 
 
 def _tagged_parts(p: Piece, parts: Any) -> List[Tuple[Any, Piece]]:
@@ -859,27 +896,30 @@ def _power_corner(x: Any, y: Any, sx: int, sy: int, want: int, attained: bool, a
     operand the limit is `elementary.EXACT_POWER_LIMIT`, a speed choice: the double is the same
     """
     direction = (want if outward else NEAREST) if as_float else want
-    if x == INF:
-        value = INF if sy > 0 else 0
-    elif is_infinite(y):
-        value = INF if (y > 0) == (sx > 0) else 0
-    elif x == 0:  # the limit at an open end of (0, 1)
-        value = 0 if sy > 0 else INF
-    elif x == 1 or y == 0:  # the limit at an open end of a part
-        value = 1
-    else:
-        limit = elementary.EXACT_POWER_LIMIT if as_float else elementary.EXACT_RESULT_LIMIT
-        value = elementary.exact_pow(Fraction(x), Fraction(y), limit, _TOO_LONG)
-        if value is _TOO_LONG:  # rational, but too long to build
-            value = None
-            if too_long is not None and not as_float:
-                too_long.append((x, y))
-        if value is None:  # irrational, or too long
-            return elementary.rounded_pow(Fraction(x), Fraction(y), direction), attained and direction == NEAREST
+    value = _exact_corner(x, y, sx, sy, elementary.EXACT_POWER_LIMIT if as_float else elementary.EXACT_RESULT_LIMIT)
+    if value is _TOO_LONG:  # rational, but too long to build
+        value = None
+        if too_long is not None and not as_float:
+            too_long.append((x, y))
+    if value is None:  # irrational, or too long
+        return elementary.rounded_pow(Fraction(x), Fraction(y), direction), attained and direction == NEAREST
     if is_infinite(value) or not as_float:
         return value, attained
     rounded = round_rational(value, direction)
     return rounded, attained and (direction == NEAREST or rounded == value)
+
+
+def _exact_corner(x: Any, y: Any, sx: int, sy: int, limit: int) -> Any:
+    """the exact value (or limit) at a corner, None where it is irrational, `_TOO_LONG` past `limit` bits"""
+    if x == INF:
+        return INF if sy > 0 else 0
+    if is_infinite(y):
+        return INF if (y > 0) == (sx > 0) else 0
+    if x == 0:  # the limit at an open end of (0, 1)
+        return 0 if sy > 0 else INF
+    if x == 1 or y == 0:  # the limit at an open end of a part
+        return 1
+    return elementary.exact_pow(Fraction(x), Fraction(y), limit, _TOO_LONG)
 
 
 # HYPOT
