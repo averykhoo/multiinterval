@@ -202,9 +202,10 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
     both sides. all-float results keep such gaps (D-134), all-exact ones are never rounded
 
     the repair is local. the result pieces beside a false gap become one, from the first one's start to the last one's
-    end, both as they were; every other piece stays. no rounded exact end lies further out than those: a box's rounded
-    end is its exact end rounded, or an exact corner past that (one box can end at an exact corner a hair inside its
-    exact end, where a float corner rounded back past it). so nothing the boxes gave is lost, but for one case: where
+    end, both as they were, and with them any piece between the two; every other piece stays. no rounded exact end lies
+    further out than those by more than its own rounding: a box's end is its exact end rounded, that end itself, or an
+    exact corner past the rounded one (one box can end at an exact corner a hair inside its exact end, where a float
+    corner rounded back past it). so nothing the boxes gave is lost, but for one case: where
     the piece of the exact result is a point, which one box gives exactly and another as its double, it stays the one
     exact point (D-31), as in `%`, and the double goes
 
@@ -222,8 +223,14 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
     starts = result[::2]
     places = []  # the result piece each box evaluated again lies in
     exact = []
-    evaluated = (box for box in product(*split) if box not in empty_boxes)  # those of `boxes`, in order
-    for box, (start, end) in zip(evaluated, boxes):
+    values = iter(boxes)
+    empties = iter(empty_boxes)
+    empty = next(empties, None)  # the next box without a value: both lists are in the order of the product
+    for box in product(*split):
+        if box == empty:
+            empty = next(empties, None)
+            continue
+        start, end = next(values)
         place = bisect_right(starts, start) - 1
         if place in beside and (_double(start[0]) in doubles or _double(end[0]) in doubles):
             image = evaluate_box(desc, tuple((_exactly_valued(lo), lo_closed, _exactly_valued(hi), hi_closed)
