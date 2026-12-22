@@ -42,7 +42,7 @@ ordinary answer (no solution there), with no warning
   and is never looser than rounding then intersecting would make it. one exception, to nearest only
   (D26, `_keep_squeezed`): a part of the preimage inside `x` that rounds wholly onto one double is
   that double, as a point, as 1788's order (`x` first, then the rounding) gives it, where
-  intersecting after the rounding lost the part; when the double is an end `x` does not hold, the
+  intersecting after the rounding lost the part; when the double is one `x` does not hold, the
   result leaves `x` by that point
 * the four ops here are even or odd functions of one monotone branch on `[0, inf]`: an even one's
   preimage is `P ∪ -P` and an odd one's `P(c) ∪ -P(-c)`, P being the branch's (`_even`, `_odd`)
@@ -113,10 +113,12 @@ from multiinterval.multi_interval import OutwardMultiInterval
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
+from multiinterval.rounding import exact_cuts
 from multiinterval.rounding import has_finite_float
 from multiinterval.rounding import is_float
 from multiinterval.rounding import is_infinite
 from multiinterval.rounding import round_rational
+from multiinterval.rounding import round_value
 from multiinterval.steps import ENUMERATION_CAP
 
 INF = math.inf
@@ -227,11 +229,12 @@ def _operands(name: str, *operands: Any) -> Tuple[Any, Any]:
     return out, cls
 
 
-def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any] = (), x_given: bool = False) -> Union[MultiInterval, DecoratedInterval]:
+def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any] = (), periodic: str = '') -> Union[MultiInterval, DecoratedInterval]:
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
-    b), or `x` itself for the periodic ops, which list their branches from it (`x_given`)"""
+    b), or `x` itself for the periodic ops, which list their branches from it (`periodic`,
+    the function's name)"""
     if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
-        return _decorated(name, c, x, preimage, given, x_given)
+        return _decorated(name, c, x, preimage, given, periodic)
     (*given, c, x), cls = _operands(name, *given, c, x)
     if not c or not x or not all(given):
         warn(EmptySetPropagationWarning, f'{name}: an operand is empty, so the result is empty')
@@ -240,23 +243,26 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Se
     result = kernel.intersection(raw, x.cuts)
     if not cls._outward and x.cuts != kernel.REALS:
         def rounded() -> Cuts:  # the rounded preimage, not cut to x, around every point of x
-            if not x_given:
+            if not periodic:
                 return raw
             return preimage(*(g.cuts for g in given[:-1]), _around(x.cuts), c.cuts, False)
-        result = _keep_squeezed(result, x.cuts, lambda: preimage(*(g.cuts for g in given), c.cuts, True), rounded)
+        result = _keep_squeezed(result, x.cuts, lambda: preimage(*(g.cuts for g in given), c.cuts, True), rounded,
+                                _solver(periodic, c.cuts) if periodic else None)
     return cls.from_cuts(result)
 
 
 def _around(x: Cuts) -> Cuts:
-    """x's closure, each finite end moved out past the next double: a neighbourhood of every point of x"""
+    """x's closure, each finite end moved out past the next double: a neighbourhood of every point of x. an exact
+    end past the doubles counts as the ±inf it rounds to (IV-74)"""
     def out(v: Any, toward: float) -> Any:
         if is_infinite(v):
             return v
-        return math.nextafter(math.nextafter(float(v), toward), toward)
+        return math.nextafter(math.nextafter(round_rational(v, NEAREST), toward), toward)
     return kernel.normalize([kernel.piece(out(lo, -INF), out(hi, INF)) for lo, _, hi, _ in kernel.pieces(x)])
 
 
-def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded: Callable[[], Cuts]) -> Cuts:
+def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded: Callable[[], Cuts],
+                   solves: Optional[Callable[[Cuts], bool]] = None) -> Cuts:
     """
     to nearest, `x` meets the exact preimage before it is rounded (D26, owner 2026-09-30, found as
     fuzz-rev-inf): a part of the preimage inside x that rounds wholly onto one double `d` is the point
@@ -273,17 +279,62 @@ def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded
     with double or infinite ends, but that when both ends of such a piece are in that closure, both are
     kept, one of them possibly a double no point of it rounds to (still within one double of it). the
     default x, `[-inf, inf]`, loses nothing to the rounding, so it costs nothing
+
+    the periodic ops give `solves(s)`, whether the exact preimage has a point in the set s, and are exact for
+    any other end of x too (an int or Fraction that is no double, IV-74): the enclosure cut by such an end may
+    hold no point of the exact preimage, and the end is not a double to round onto. there the doubles are the ones
+    the ends round to, and each is kept iff a point of the piece that rounds to it is a solution
     """
     inside = kernel.intersection(_quietly(enclosure), x)  # its warnings were given by the rounded pass
-    missed = [(lo, hi) for lo, _, hi, _ in kernel.pieces(inside) if not kernel.intersection(result, _one(lo, hi))]
-    if not missed:
-        return result
-    reach = kernel.normalize([kernel.piece(lo, hi) for lo, _, hi, _ in kernel.pieces(_quietly(rounded))])
-    points = [_one(d, d) for lo, hi in missed for d in {lo, hi} if kernel.contains_point(reach, d)]
+    missed = [p for p in kernel.pieces(inside) if not kernel.intersection(result, _one(p[0], p[2]))]
+    points, between_doubles = [], []
+    for p in missed:
+        if solves is None or all(_is_double(d) for d in (p[0], p[2])):
+            between_doubles.append(p)
+            continue
+        for d in {round_value(p[0], NEAREST), round_value(p[2], NEAREST)}:
+            if solves(kernel.intersection(_one(p[0], p[2], p[1], p[3]), _rounding_to(d))):
+                points.append(_one(d, d))
+    if between_doubles:
+        reach = kernel.normalize([kernel.piece(lo, hi) for lo, _, hi, _ in kernel.pieces(_quietly(rounded))])
+        points += [_one(d, d) for lo, _, hi, _ in between_doubles for d in {lo, hi} if kernel.contains_point(reach, d)]
     return kernel.union(result, *points)
 
 
-def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any], x_given: bool) -> DecoratedInterval:
+def _is_double(v: Any) -> bool:
+    return is_infinite(v) or v == round_rational(v, NEAREST)
+
+
+def _rounding_to(d: float) -> Cuts:
+    """
+    the reals that round to the double (or ±inf) `d` to nearest, closed at the two ties (a tie is a rational, which
+    is never a solution of a periodic op but for 0, itself a double): halfway to each neighbour, where ±inf
+    stands for ±2**1024, as IEEE 754 rounds past ±MAX
+    """
+    def halfway(e: float) -> Any:
+        if d == e:  # d is ±inf, and e the side with nothing beyond it
+            return e
+        a, b = (Fraction(v) if not is_infinite(v) else Fraction(2) ** 1024 * (1 if v > 0 else -1) for v in (d, e))
+        return (a + b) / 2
+    return _one(halfway(math.nextafter(d, -INF)), halfway(math.nextafter(d, INF)))
+
+
+def _solver(name: str, c: Cuts) -> Callable[[Cuts], bool]:
+    """
+    whether `f(t) in c` for some t of a set of exact numbers, f being sin, cos or tan by `name`: whether f's outward
+    image meets c (only its finite values: a pole is no solution). f is irrational but at 0 and at an extremum, which
+    the image holds exactly, so its other ends are the open neighbouring doubles and it holds a double iff f takes it: the
+    answer is exact for a c with double ends, and for another exact end of c it is so but within one double of it
+    """
+    c = kernel.intersection(c, _REAL_LINE)
+
+    def solves(s: Cuts) -> bool:
+        s = exact_cuts(kernel.intersection(s, _REAL_LINE))
+        return bool(s) and bool(kernel.intersection(_quietly(lambda: functions.apply(name, s, outward=True)), c))
+    return solves
+
+
+def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any], periodic: str) -> DecoratedInterval:
     """the decorated reverse op (M13's merge of M13e and M13g): the op on the operands' intervals,
     decorated trv as 1788 decorates a reverse op's result (`decorated.py::_trivial`). an operand is a
     DecoratedInterval or a real number (a point); a bare MultiInterval is refused, as the wrapper's
@@ -294,7 +345,7 @@ def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: 
         if isinstance(a, MultiInterval) and a is not _REALS:
             raise TypeError(f'{name}: expected a DecoratedInterval or a real number, got {type(a).__name__}')
         return a  # a number, or the default x; anything else is refused by `_operands`
-    return _trivial(_reverse(name, interval(c), interval(x), preimage, tuple(map(interval, given)), x_given))  # type: ignore[arg-type]  # undecorated operands: a MultiInterval
+    return _trivial(_reverse(name, interval(c), interval(x), preimage, tuple(map(interval, given)), periodic))  # type: ignore[arg-type]  # undecorated operands: a MultiInterval
 
 
 @overload
@@ -576,6 +627,16 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
     double, which an open end does not hold (ulp/(2 pi) branches, 2**942 at 1e300), and past the doubles
     onto ±inf, which a finite end never holds. it lands on the branch the step-by-step walk would reach
     first, so the result is the same
+
+    the branches may also all round outside the piece (IV-74): to nearest, over a gap between two far
+    doubles, or past MAX, each rounds onto a double (or ±inf) the piece does not hold. so the walk ends, empty, at
+    the first two consecutive branches that miss the ray from the piece's other end back over its start: by
+    `_leap`'s argument the ends of a parity's rounded preimages only move away from that ray, so every later
+    branch misses it too and none can meet the piece. few branches are tried: one that meets both rays but
+    not the piece has solutions rounded to either side of it, so it straddles a point where the rounding
+    changes, as at most two neighbouring branches do. an empty walk from one end means an empty one from the
+    other, and nothing of the rounded preimage in the piece; `_keep_squeezed` then adds the doubles its solutions
+    round onto
     """
     preimages = {}
 
@@ -584,19 +645,32 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
             preimages[k] = branch_preimage(c, fn.branch(k), outward)
         return preimages[k]
 
-    def walk(k: int, step: int, ray: Cuts) -> Cuts:
+    def walk(k: int, step: int, ray: Cuts, back: Cuts) -> Cuts:
         k = _leap(lambda j: not kernel.intersection(preimage(j), ray), k, step)
-        while True:
+        while kernel.intersection(preimage(k), back) or kernel.intersection(preimage(k + step), back):
             found = kernel.intersection(preimage(k), part)
             if found:
                 return found
             k += step
+        return kernel.EMPTY
 
     (part_lo, part_lo_closed, part_hi, part_hi_closed), = kernel.pieces(part)
-    lo, lo_closed = (-INF, False) if first is None else next(kernel.pieces(
-        walk(first, 1, _one(part_lo, INF, part_lo_closed, True))))[:2]
-    hi, hi_closed = (INF, False) if last is None else next(kernel.pieces(
-        walk(last, -1, _one(-INF, part_hi, True, part_hi_closed))[-2:]))[2:]
+    # from each end inward, closed at its infinite end (`_leap`) but where that is the piece's own open end
+    up = _one(part_lo, INF, part_lo_closed, True)
+    down = _one(-INF, part_hi, True, part_hi_closed)
+    lo: Value = -INF
+    hi: Value = INF
+    lo_closed = hi_closed = False
+    if first is not None:
+        found = walk(first, 1, up, down)
+        if not found:
+            return kernel.EMPTY
+        lo, lo_closed = next(kernel.pieces(found))[:2]
+    if last is not None:
+        found = walk(last, -1, down, up)
+        if not found:
+            return kernel.EMPTY
+        hi, hi_closed = next(kernel.pieces(found[-2:]))[2:]
     return _one(lo, hi, lo_closed, hi_closed)
 
 
@@ -661,7 +735,7 @@ def sin_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> sin_rev(M(2))
     MultiInterval.parse('{}')
     """
-    return _reverse('sin_rev', c, x, _periodic(_SIN), given=(x,), x_given=True)
+    return _reverse('sin_rev', c, x, _periodic(_SIN), given=(x,), periodic='sin')
 
 
 @overload
@@ -683,7 +757,7 @@ def cos_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> cos_rev(M(1), M(-1, 7))
     MultiInterval.parse('{ [0] , (6.283185307179586, 6.283185307179587) }')
     """
-    return _reverse('cos_rev', c, x, _periodic(_COS), given=(x,), x_given=True)
+    return _reverse('cos_rev', c, x, _periodic(_COS), given=(x,), periodic='cos')
 
 
 @overload
@@ -709,7 +783,7 @@ def tan_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> tan_rev(M.parse('[inf]'))
     MultiInterval.parse('{}')
     """
-    return _reverse('tan_rev', c, x, _periodic(_TAN), given=(x,), x_given=True)
+    return _reverse('tan_rev', c, x, _periodic(_TAN), given=(x,), periodic='tan')
 
 
 def _periodic(fn: _Periodic) -> Callable[[Cuts, Cuts, bool], Cuts]:

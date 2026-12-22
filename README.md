@@ -379,7 +379,7 @@ adapter compares closed hulls in binary64 (`docs/archive/v2/v2-plan.md` "ieee 17
 | a domain end with no value | dropped (`log([0])` empty) | its limit, a point (`log([0])` is `[-inf]`) | "elementary and step functions"; rows: degenerate infinities |
 | rounded ends | closed | outward, a moved end is open | "arithmetic" (flags at rounded ends) |
 | rounding | every result encloses | `MultiInterval` rounds to nearest as python's float (overflow is the point `inf`); `OutwardMultiInterval` encloses; pown to nearest is correctly rounded, not libm's `pow` | "arithmetic" (rounding) |
-| reverse ops and `x`, to nearest | `x` first, then enclose | `x` first, then round to nearest: a part rounding onto one double is kept, even an end `x` excludes | "to nearest, a reverse op's exact preimage wholly past MAX squeezes to the point `[±inf]`" |
+| reverse ops and `x`, to nearest | `x` first, then enclose | `x` first, then round to nearest: a part rounding onto one double is kept, even one `x` does not hold | "to nearest, a reverse op's exact preimage wholly past MAX squeezes to the point `[±inf]`" |
 | periodic reverse ops | the hull | exact pieces; the hull past 1000 or over an unbounded `x` | "a reverse op whose answer has infinitely many or very many pieces" |
 | step functions | `floor([-1.5, 1.5])` is `[-2, 1]` | the points `{-2, -1, 0, 1}`; the hull past 1000 | "elementary and step functions" (no decision of its own) |
 | cancellation | entire as "no answer" | the Minkowski difference | "`cancelMinus(A, B)` is the Minkowski difference"; rows: cancellation as a Minkowski difference |

@@ -1612,3 +1612,92 @@ def test_rounded_inverse_trig_against_arb(name, v, big, sign, k, direction):
         raise AssertionError(f'arb never decided: {got!r}')
     finally:
         flint.ctx.prec = old
+
+
+# IV-74: x where every branch rounds outside it (a gap between two far doubles, past MAX), and exact ends of x that
+# are no double
+
+BIG = 2 ** 1024
+_TIE = BIG - 2 ** 970  # halfway from MAX to 2 ** 1024: from here on a value rounds to inf
+
+
+def _bounded_rev(monkeypatch, name, c, x):
+    """the op with a bound on its work: an endless walk fails here rather than hanging the suite"""
+    calls, compute = [], reverse.branch_preimage
+
+    def counted(*args):
+        calls.append(1)
+        assert len(calls) < 40000, 'the walk does not end'
+        return compute(*args)
+    with monkeypatch.context() as patch, warnings.catch_warnings():
+        patch.setattr(reverse, 'branch_preimage', counted)
+        warnings.simplefilter('ignore', HullWarning)
+        return TRIG[name](c, x)
+
+
+def _points(*values):
+    return M.from_cuts(union(*(one(v, v) for v in values)))
+
+
+@pytest.mark.parametrize('name', ['sin', 'cos', 'tan'])
+@pytest.mark.parametrize('c', [M(0.5), M(0.25, 0.5)], ids=str)
+@pytest.mark.parametrize('x, want', [
+    (M.from_cuts(one(1e20, math.nextafter(1e20, INF), False, False)), (1e20, math.nextafter(1e20, INF))),
+    (M.from_cuts(one(1e300, math.nextafter(1e300, INF), False, False)), (1e300, math.nextafter(1e300, INF))),
+    (M.from_cuts(one(MAX, INF, False, False)), (MAX, INF)),
+    (M.from_cuts(one(-INF, -MAX, False, False)), (-INF, -MAX)),
+    (M(BIG, INF, end_closed=False), (INF,)),
+    (M(10 ** 20 + 1, 10 ** 20 + 16383), (1e20, math.nextafter(1e20, INF))),
+    (M(10 ** 20 + 1, 10 ** 20 + 8000), (1e20,)),  # the doubles are 16384 apart: all of it rounds down
+    (M(10 ** 400, 10 ** 400 + 10 ** 5), (INF,)),
+], ids=['1e20', '1e300', 'above MAX', 'below -MAX', '2**1024 up', 'exact ends', 'lower half', '10**400'])
+def test_trig_rev_in_a_gap_between_doubles(monkeypatch, name, c, x, want):
+    """to nearest, every solution rounds onto a double x does not hold: the walk of `_periodic_hull` went on for
+    ever (IV-74). by D-26 those doubles are the answer; each case has over 1000 solutions rounding to each"""
+    assert _bounded_rev(monkeypatch, name, c, x) == _points(*want)
+
+
+@pytest.mark.parametrize('x, want', [
+    (M(BIG, BIG + 50), {'sin': (INF,), 'cos': (INF,), 'tan': (INF,)}),
+    (M(-BIG - 50, -BIG), {'sin': (-INF,), 'cos': (-INF,), 'tan': (-INF,)}),
+    (M(BIG), {'sin': (), 'cos': (), 'tan': ()}),  # one point, and f of it is irrational, so not 0.5
+    (M(_TIE - 50, _TIE + 50), {'sin': (MAX, INF), 'cos': (MAX, INF), 'tan': (MAX, INF)}),
+    (M(_TIE - 50, _TIE), {'sin': (MAX,), 'cos': (MAX,), 'tan': (MAX,)}),
+    # the solutions of the other pieces are not lost
+    (M(0, 3) | M(BIG), {'sin': (0.5235987755982989, 2.6179938779914944), 'cos': (1.0471975511965979,), 'tan': (0.4636476090008061,)}),
+], ids=['past MAX', 'past -MAX', 'a point', 'across the tie', 'below the tie', 'two pieces'])
+@pytest.mark.parametrize('name', ['sin', 'cos', 'tan'])
+def test_trig_rev_exact_end_past_the_doubles(monkeypatch, name, x, want):
+    """`_around` took float() of an exact end past the doubles: OverflowError (IV-74)"""
+    assert _bounded_rev(monkeypatch, name, M(0.5), x) == _points(*want[name])
+
+
+def test_trig_rev_exact_x_between_two_doubles(monkeypatch):
+    """a solution in x between exact ends that are no double is the double it rounds to, and one just outside x is
+    none (pi/6 = 0.52359877559829887307...; the solution of sin t = 0.5)"""
+    def x(lo, hi):
+        return M(Fraction(f'0.523598775598298{lo}'), Fraction(f'0.523598775598298{hi}'))
+    assert sin_rev(M(0.5), x('870', '875')) == _points(0.5235987755982989)
+    assert sin_rev(M(0.5), x('870', '873')) == sin_rev(M(0.5), x('874', '875')) == EMPTY
+    assert _bounded_rev(monkeypatch, 'sin', M(0.5), M(10 ** 20 + 1)) == EMPTY  # was [10 ** 20 + 1]
+    around_pole = M(Fraction('1.5707963267948966192'), Fraction('1.5707963267948966193'))  # pi/2 is in it: no solution
+    assert tan_rev(M(0.5) | M(INF), around_pole) == EMPTY
+
+
+@settings(deadline=None)  # near MAX a walk leaps over 2 ** 970 branches, about half a second
+@given(data=st.data(), name=trig_names, exponent=st.integers(66, 1023), sign=st.sampled_from([1, -1]))
+def test_trig_rev_far_exact_x_keeps_the_doubles_solutions_round_to(data, name, exponent, sign):
+    """x with exact ends inside one far gap: a double is in the result if more than two periods of x round to it,
+    and only if some of x does; the class outward holds x"""
+    lo = data.draw(st.integers(0, 2 ** 53 - 1), 'mantissa') * 2 ** (exponent - 52) + 2 ** exponent
+    ulp = 2 ** (exponent - 52)
+    a, b = sorted(data.draw(st.lists(st.integers(1, ulp - 1), min_size=2, max_size=2), 'x'))
+    x = M(sign * (lo + a), sign * (lo + b)) if sign > 0 else M(sign * (lo + b), sign * (lo + a))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', HullWarning)
+        result, outward = TRIG[name](M(0.5), x), TRIG[name](O(0.5), x)
+    below, above = min(b, ulp // 2) - a, b - max(a, ulp // 2)
+    ends = [(sign * float(lo), below), (sign * (float(lo + ulp) if lo + ulp < BIG else INF), above)]
+    assert result.issubset(_points(*(d for d, width in ends if width >= 0)))
+    assert _points(*(d for d, width in ends if width > 7)).issubset(result)
+    assert outward.issubset(x)

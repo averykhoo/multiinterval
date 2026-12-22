@@ -12,6 +12,7 @@ import warnings
 from fractions import Fraction
 
 import pytest
+from hypothesis import assume
 from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
@@ -737,6 +738,52 @@ def test_atan2_distributes_over_union(a, b, x):
         warnings.simplefilter('ignore')
         assert atan2(union(a, b), x) == union(atan2(a, x), atan2(b, x))
         assert atan2(x, union(a, b)) == union(atan2(x, a), atan2(x, b))
+
+
+@pytest.mark.parametrize('y, x, want', [
+    ('(0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # a hole at pi/2: the box (0, inf) x [0] has no float end
+    ('(0.0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # the same set
+    ('(-inf, 0)', '[-1.0, 1.0]', '(-3.141592653589793, 0.0)'),
+    ('[-1.0, 1.0]', '[-2.0, 1.0]', '(-3.141592653589793, 3.141592653589793]'),  # -pi is a limit, from below the axis
+    ('[-1.0, 1.0]', '[-inf, 1.0]', '[-3.141592653589793, 3.141592653589793]'),
+    ('[0.0]', '[-inf, 1]', '{ [0.0] , [3.141592653589793] }'),
+    ('[-1.0, 1.0]', '[0]', '{ [-1.5707963267948966] , [1.5707963267948966] }'),
+])
+def test_atan2_rounds_a_pair_with_a_float_end_as_float(y, x, want):
+    """IV-74: to nearest, whether a box is float is read from the two pieces it was cut from, not from its own ends"""
+    assert show(atan2(parse(y), parse(x))) == want
+
+
+def test_atan2_exact_pairs_stay_exact():
+    """an exact pair keeps the open enclosure, beside a float pair too"""
+    assert show(atan2(parse('(0, inf)'), parse('[-1, 1]'))) == '(0, 3.1415926535897936)'
+    assert show(atan2(parse('[-inf, inf]'), parse('[0]'))) == \
+        '{ (-1.5707963267948968, -1.5707963267948966) , (1.5707963267948966, 1.5707963267948968) }'
+    assert show(atan2(parse('[1] | [-2.0, -1.0]'), parse('[0]'))) == '{ [-1.5707963267948966] , (1.5707963267948966, 1.5707963267948968) }'
+
+
+_ATAN2_ENDS = st.sampled_from([-INF, -1e300, -2.0, -1.0, -0.5, 0.0, 5e-324, 0.5, 1.0, 3.0, 1e300, INF])
+
+
+@example(y=(-1.0, INF), x=(-1.0, 1.0))  # pi/2 was a hole
+@given(y=st.tuples(_ATAN2_ENDS, _ATAN2_ENDS), x=st.tuples(_ATAN2_ENDS, _ATAN2_ENDS))
+def test_atan2_nearest_holds_the_value_at_a_point(y, x):
+    """float boxes: `atan2` of doubles in the box (its finite ends, 0 and 1.0) is in the result, or is its least or
+    greatest value, whose flag stays open where the exact range only tends to it (-pi, from below the axis)"""
+    # open at ±inf: closed there, an edge attains pi/2 and hid the hole
+    y, x = (MultiInterval(min(v), max(v), start_closed=min(v) == max(v) or min(v) != -INF, end_closed=min(v) == max(v) or max(v) != INF)
+            for v in (y, x))
+    assume(any(math.isfinite(v) for v in (y.inf, y.sup, x.inf, x.sup)))
+
+    def points(s):
+        return [v for v in {s.inf, s.sup, 0.0, 1.0} if math.isfinite(v) and MultiInterval(v).issubset(s)]
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', IndeterminateResultWarning)
+        result = y.atan2(x)
+        for v in points(y):
+            for u in points(x):
+                value = MultiInterval(v).atan2(u)
+                assert not value or value.issubset(result) or value.inf in (result.inf, result.sup), (v, u)
 
 
 def test_atan2_method_and_class():
