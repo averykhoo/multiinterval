@@ -222,7 +222,8 @@ Interval(float('-inf'), float('inf'))
   `minimum`, a nan refused as everywhere) or python's operators (`np.add(M, O)` is `M + O`), anything
   else a `TypeError`; an ndarray meeting a set is elementwise into an object array, and `==` into a
   bool array, as numpy compares any element type (each element structurally); `np.array([A, B])`
-  holds the sets as elements. `np.asarray(x, dtype=float)` rounds each point to nearest, in both
+  holds the sets as elements. an array of `timedelta64` or `datetime64`, any unit, is
+  refused as its scalars are, but by `==`. `np.asarray(x, dtype=float)` rounds each point to nearest, in both
   classes. the 1788 layer's `Interval` is a scalar to numpy: operators with numpy scalars work,
   ufuncs do not. object arrays of sets run numpy's own loops, which look for numpy's names
   (`np.arcsin(arr)` and `np.round(A)` are TypeErrors; `np.frompyfunc` reaches the method):

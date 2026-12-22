@@ -322,25 +322,65 @@ class Size(NamedTuple):
     def __add__(self, other: Any) -> 'Size':
         if not isinstance(other, Size):
             return NotImplemented
-        return Size(self.rays + other.rays, self.length + other.length, self.points + other.points)
+        a, b = self.length, other.length
+        length = a + b if isinstance(a, float) is isinstance(b, float) else _mixed_sum((a, b))
+        return Size(self.rays + other.rays, length, self.points + other.points)
+
+
+def _mixed_sum(numbers: Iterable[Value]) -> Value:
+    """
+    the exact sum of floats and exact numbers, rounded once to nearest: python's own `+` would round the exact
+    ones first, and raise OverflowError for one past the doubles
+    """
+    numbers = list(numbers)
+    overflowed = [v for v in numbers if isinstance(v, float) and not math.isfinite(v)]
+    if overflowed:  # a float length past the doubles (of a `Size`): the finite ones do not move it
+        return sum(overflowed)
+    exact = sum((Fraction(v) for v in numbers), Fraction(0))
+    try:
+        return float(exact) + 0.0  # no -0.0
+    except OverflowError:
+        return math.inf if exact > 0 else -math.inf
 
 
 def size(cuts: Cuts) -> Size:
+    """
+    see `Size`; a length with a float end in it is a float, rounded to nearest
+
+    >>> size(normalize([piece(0.5, Fraction(5, 3)), piece(2, Fraction(7, 3))]))
+    Size(rays=0, length=1.5, points=2)
+    """
     rays = 0
     length: Value = 0
+    floats = exacts = False  # which kinds of end were measured: once both, the length is summed at the end instead
     half_points = 0
     for lo, lo_closed, hi, hi_closed in pieces(cuts):
         half_points += (1 if lo_closed else -1) + (1 if hi_closed else -1)
         left_ray = lo == -math.inf and hi > lo
         right_ray = hi == math.inf and lo < hi
         rays += left_ray + right_ray
-        if left_ray and right_ray:
-            pass
-        elif left_ray:
+        if left_ray and right_ray or lo == hi:
+            continue
+        if not left_ray:
+            if isinstance(lo, float):
+                floats = True
+            else:
+                exacts = True
+        if not right_ray:
+            if isinstance(hi, float):
+                floats = True
+            else:
+                exacts = True
+        if floats and exacts:
+            continue
+        if left_ray:
             length += hi  # the ray (-inf, 0] minus (hi, 0], or plus [0, hi)
         elif right_ray:
             length -= lo
-        elif lo != hi:
+        else:
             length += hi - lo
     assert half_points % 2 == 0
+    if floats and exacts:
+        length = _mixed_sum(v for lo, _, hi, _ in pieces(cuts) if lo != hi
+                            for v in (-lo, hi) if v != math.inf and v != -math.inf)
     return Size(rays, length, half_points // 2)

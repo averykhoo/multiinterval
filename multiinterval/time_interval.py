@@ -173,6 +173,9 @@ class _Infinity:
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError('the infinite ends are immutable')
 
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError('the infinite ends are immutable')
+
     def _compare(self, other: object) -> Optional[int]:
         """the sign of `self - other`, None against NaT, NotImplemented for a foreign type"""
         if isinstance(other, _Infinity):

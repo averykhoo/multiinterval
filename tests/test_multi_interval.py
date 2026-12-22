@@ -407,6 +407,45 @@ def test_expand():
         P('[1]').expand(inf)
 
 
+_number = st.one_of(st.integers(-9, 9), st.fractions(-9, 9, max_denominator=30), st.floats(-9, 9),
+                    st.sampled_from([0.1, 1.7e308, -1.7e308, 5e-324, 10 ** 400, -10 ** 400, Fraction(1, 10 ** 400)]))
+
+
+def _once(x, y):
+    """`x + y` exactly, rounded once to nearest if either is a float (`Fraction` to float is correctly rounded)"""
+    exact = Fraction(x) + Fraction(y)
+    if not (isinstance(x, float) or isinstance(y, float)):
+        return exact
+    try:
+        return float(exact) + 0.0
+    except OverflowError:
+        return inf if exact > 0 else -inf
+
+
+@given(_number, _number, _number.map(abs))
+def test_expand_is_exact_and_rounds_once(lo, hi, d):
+    """IV-73: python's mixed `lo - d` rounded the exact one first, and raised OverflowError past the doubles"""
+    lo, hi = min(lo, hi), max(lo, hi)
+    if lo == hi:
+        hi = lo  # a point is one value
+    expected = MultiInterval(_once(lo, -d), _once(hi, d))
+    got = MultiInterval(lo, hi).expand(d)
+    assert repr(got) == repr(expected)  # the ends' types too
+
+
+def test_expand_mixed_examples():
+    big = 10 ** 400
+    assert repr(MultiInterval(Fraction(5, 3)).expand(2.0)) == repr(P('[-0.3333333333333333, 3.6666666666666665]'))
+    assert MultiInterval(0.5).expand(big) == P('[-inf, inf]') == MultiInterval(0.5) + MultiInterval(-big, big)
+    assert MultiInterval(-inf, 1).expand(big) == MultiInterval(-inf, 1 + big)  # `-inf - 10 ** 400` raised too
+    # a float distance gives float ends even at 0.0 (D-31), an exact one keeps them exact
+    assert repr(MultiInterval(1, 2).expand(0.0)) == repr(MultiInterval(1.0, 2.0))
+    assert repr(MultiInterval(1, 2).expand(0)) == repr(MultiInterval(1, 2))
+    # open exact ends that one double holds: the point, as `+ 0.0` gives, not the empty set
+    a = MultiInterval(Fraction(1, 3), Fraction(1, 3) + Fraction(1, 10 ** 30), start_closed=False, end_closed=False)
+    assert a.expand(0.0) == a + 0.0 == MultiInterval(1 / 3)
+
+
 def test_conversions():
     assert float(P('[1/2]')) == 0.5 and int(P('[3]')) == 3 and complex(P('[1]')) == 1
     with pytest.raises(ValueError):

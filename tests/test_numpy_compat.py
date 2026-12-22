@@ -861,3 +861,94 @@ def test_numpy_durations_are_no_numbers(np):
             with pytest.raises(TypeError):
                 thunk()
     assert a * np.int64(3) == M(3, 6) and a ** np.int64(2) == M(1, 4)  # numpy's ints are still numbers
+
+
+# 11. IV-73: THE REDUCTIONS' FOREIGN OPERANDS, AND ARRAYS OF DURATIONS AND DATETIMES
+
+def _is_bound(result, exact, rounding):
+    """`result` is `exact` rounded down or up, from the definition, on its neighbours"""
+    if rounding == 'down':
+        return Fraction(result) <= exact < Fraction(math.nextafter(result, INF))
+    return Fraction(math.nextafter(result, -INF)) < exact <= Fraction(result)
+
+
+def _check_reductions(xs, exact):
+    """every reduction, in the library and the 1788 layer, on the foreign reals xs of the values `exact`"""
+    from multiinterval import dot, ieee1788, sum_, sum_abs, sum_sqr
+    for ops in ((sum_, sum_abs, sum_sqr, dot),
+                (ieee1788.sum_, ieee1788.sum_abs, ieee1788.sum_square, ieee1788.dot)):
+        values = sum(exact), sum(map(abs, exact)), sum(q * q for q in exact), sum(q * 3 for q in exact)
+        for op, value in zip(ops, values):
+            args = (xs, [3] * len(xs)) if op is ops[3] else (xs,)
+            nearest = op(*args)
+            assert type(nearest) is float and nearest == float(value)
+            for rounding in ('down', 'up'):
+                assert _is_bound(op(*args, rounding=rounding), value, rounding), (op, xs, rounding)
+
+
+@settings(max_examples=50)
+@given(st.lists(st.fractions(-9, 9), min_size=1, max_size=4))
+@example([Fraction(1, 3)])
+def test_reductions_take_a_foreign_real_exactly(qs):
+    """`float()` rounded each operand before the exact sum, so `rounding='up'` could lie below it"""
+    _check_reductions([Wide(q) for q in qs], qs)
+
+
+def test_reductions_take_longdouble_and_mpfr_exactly(np):
+    def ratio(v):
+        return Fraction(*map(int, v.as_integer_ratio()))
+    xs = [np.longdouble(1) / 3, -np.longdouble(2) / 7, np.longdouble(1) + np.longdouble(2) ** -60, np.float32(0.1)]
+    _check_reductions(xs, [ratio(x) for x in xs])
+    gmpy2 = pytest.importorskip('gmpy2')
+    with gmpy2.context(precision=200):
+        xs = [gmpy2.mpfr(1) / 3, gmpy2.mpfr(2) / 7]
+    _check_reductions([*xs, gmpy2.mpq(1, 3)], [ratio(xs[0]), ratio(xs[1]), Fraction(1, 3)])
+
+
+def test_reductions_refuse_durations(np):
+    from multiinterval import dot, ieee1788, sum_, sum_abs, sum_sqr
+    for op in (sum_, sum_abs, sum_sqr, ieee1788.sum_, ieee1788.sum_abs, ieee1788.sum_square):
+        for t in (np.timedelta64(3, 'ns'), np.timedelta64(3, 'Y'), np.datetime64(3, 'ns')):
+            with pytest.raises(TypeError, match='expected a real number'):
+                op([1, t])
+        with pytest.raises(TypeError):
+            op(np.array([3], 'm8[ns]'))
+    for op in (dot, ieee1788.dot):
+        with pytest.raises(TypeError):
+            op([np.timedelta64(3, 'ns')], [1])
+
+
+TIME_DTYPES = [f'{kind}8[{unit}]' for kind in 'mM' for unit in ('Y', 'M', 'W', 'D', 'h', 'm', 's', 'ms', 'us', 'ns', 'ps')]
+
+
+@pytest.mark.parametrize('dtype', TIME_DTYPES)
+def test_a_time_array_is_refused_as_its_scalar(np, dtype):
+    """`np.array([3], 'm8[ns]') + M(1)` was `[4]`: numpy hands a `[ns]` array over as plain ints. every unit,
+    either side, by operator, comparison and ufunc, is the scalar's TypeError (D-82); `==` is False, as the scalar's"""
+    binary = [name for name in (*numpy_compat._OPERATORS, *numpy_compat._SYMMETRIC, 'arctan2')
+              if name not in ('equal', 'not_equal')]
+    for array in (np.array([3], dtype), np.array([[3, 4]], dtype), np.array(['NaT'], dtype), np.array([], dtype)):
+        for x in (M(1), M(), O(1, 2), D(M(1)), Dual.variable(M(1))):
+            for name in binary:
+                ufunc = getattr(np, name)
+                for args in ((array, x), (x, array)):
+                    with pytest.raises(TypeError):
+                        ufunc(*args)
+            for thunk in (lambda: array + x, lambda: x + array, lambda: array * x, lambda: x / array,
+                          lambda: array < x, lambda: x >= array):
+                with pytest.raises(TypeError):
+                    thunk()
+            for equal, unequal in ((array == x, array != x), (x == array, x != array)):
+                assert equal.dtype == bool and equal.shape == array.shape and not equal.any() and unequal.all()
+
+
+def test_a_time_array_gives_the_scalars_message(np):
+    for dtype in ('m8[ns]', 'm8[us]'):
+        array = np.array([3], dtype)
+        for op in (operator.add, operator.lt):
+            with pytest.raises(TypeError) as scalar:
+                op(array[0], M(1))
+            with pytest.raises(TypeError) as elementwise:
+                op(array, M(1))
+            assert str(elementwise.value) == str(scalar.value)
+

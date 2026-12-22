@@ -57,6 +57,9 @@ class TruthSet:
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError('TruthSet is immutable')
 
+    def __delattr__(self, name: str) -> None:
+        raise AttributeError('TruthSet is immutable')
+
     @property
     def certainly(self) -> bool:
         return False not in self.values

@@ -2,8 +2,8 @@
 numpy interop (H3's second part, M16d): `array_ufunc`, the `__array_ufunc__` of `MultiInterval`,
 `DecoratedInterval` and `Dual`, and `array`, the `__array__` of `MultiInterval`
 
-numpy stays optional: this module imports nothing from numpy or from the package, and numpy is
-imported inside the two hooks, which only numpy calls, so it is loaded already. "ours" is a type
+numpy stays optional: this module imports nothing from numpy (and only `cuts` from the package), and
+numpy is imported inside the two hooks, which only numpy calls, so it is loaded already. "ours" is a type
 whose `__array_ufunc__` is `array_ufunc`, so this module sits below the three classes.
 
 **why the hook reproduces python's operators.** once a class has an `__array_ufunc__` that is not
@@ -36,6 +36,9 @@ an array with any element type (owner, 2026-10-03, Q15(c)): `np.array([A, B]) ==
 `[True, False]`, so `A in arr` is True where arr holds A, and `f == A` for a float array is all
 False; each element is still compared structurally. a list is not an array here
 (`np.add([1, 2], A)` is a TypeError).
+an array of durations or datetimes (dtype kind 'm' or 'M') is refused as its scalars are (D-82), empty
+or not: numpy would hand its elements over as plain ints for `[ns]` and other units python's datetime
+has none for. `==` and `!=` compare it, nothing equal, as the scalar does.
 
 **`array`** makes `np.array(A)` a 0-d object array holding A, so numpy takes a `MultiInterval` for
 one element and not for the sequence of its pieces (`len`, `iter`, `A[a:b]`): `np.array([A, B])`
@@ -45,6 +48,8 @@ classes**: `np.asarray(O(Fraction(1, 3)), dtype=float)` is the double nearest 1/
 """
 import operator
 from typing import Any
+
+from multiinterval.cuts import is_numpy_time
 
 # the binary operator ufuncs: numpy's name -> (dunder, reflected dunder, python's operator)
 _OPERATORS = {
@@ -173,6 +178,8 @@ def array_ufunc(self: Any, ufunc: Any, method: str, *inputs: Any, **kwargs: Any)
         if result is NotImplemented:
             raise TypeError(f'{name} is not defined for {", ".join(type(a).__name__ for a in args)}')
         return result
+    if name not in ('equal', 'not_equal'):
+        inputs = tuple(_time_scalars(x, element, inputs) if is_numpy_time(x) else x for x in inputs)
     # elementwise: ours as 0-d object arrays, so numpy does not call this hook again. numpy reads the
     # floating-point status flags after an object loop, and python's own float arithmetic inside
     # the library leaves them set (`1 / 2.2e-309` overflows, and the library knows it): errstate
@@ -181,6 +188,18 @@ def array_ufunc(self: Any, ufunc: Any, method: str, *inputs: Any, **kwargs: Any)
         out = np.frompyfunc(element, len(inputs), ufunc.nout)(*(_zero_d(x) if _ours(x) else x for x in inputs))
     # `==` and `!=` give numpy's bool array, as its object loop does for any other element type
     return out.astype(bool) if name in ('equal', 'not_equal') else out
+
+
+def _time_scalars(x: Any, element: Any, inputs: Any) -> Any:
+    """a `timedelta64` or `datetime64` array as an object array of its numpy scalars, so each meets ours as
+    the scalar path has it (a TypeError); an empty one is refused by its dtype, through a scalar of it"""
+    import numpy as np
+    if not x.size:
+        element(*(np.zeros((), x.dtype)[()] if y is x else y for y in inputs))
+    out = np.empty(x.shape, dtype=object)
+    for index in np.ndindex(x.shape):
+        out[index] = x[index]
+    return out
 
 
 def _zero_d(x: Any) -> Any:

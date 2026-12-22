@@ -690,6 +690,18 @@ def test_reductions_a_negative_underflow_is_negative_zero_and_an_exact_zero_foll
             assert r == 0 and math.copysign(1, r) == sign, (name, args, rounding)
 
 
+def test_an_infinity_before_nan_of_any_real_type():
+    """IV-73: only a python float's infinity was seen, so a float32 `inf` beside a nan gave nan"""
+    np = pytest.importorskip('numpy')
+    for op in (ieee1788.sum_abs, ieee1788.sum_square):
+        for kind in (float, np.float16, np.float32, np.float64, np.longdouble):
+            for xs in ([kind('nan'), kind('inf')], [kind('-inf'), kind('nan')], [math.nan, 1, kind('inf')]):
+                for rounding in ('nearest', 'down', 'up'):
+                    assert op(xs, rounding=rounding) == INF
+            assert math.isnan(op([kind('nan'), 1, Fraction(1, 3), 10 ** 400]))
+    assert math.isnan(ieee1788.sum_([np.float32('nan'), np.float32('inf')]))
+
+
 def test_sum_abs_and_sum_square_an_infinity_before_nan():
     """IV-39: 1788 12.12.12: sumAbs and sumSquare of an operand list with an infinity are +inf, nan or not;
     sum and dot keep NaN for inf + -inf, 0 * inf and a nan operand"""

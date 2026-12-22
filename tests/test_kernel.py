@@ -226,6 +226,41 @@ def test_size_is_additive_on_disjoint_sets(a, b):
     assert size(a) + size(b) == size(union(a, b))
 
 
+_lengths = st.one_of(st.integers(-9, 9), st.fractions(-9, 9, max_denominator=30), st.floats(-9, 9),
+                     st.sampled_from([0.1, 5e-324, 1.7e308, -1.7e308, 10 ** 400, -10 ** 400, -Fraction(1, 10 ** 400)]))
+
+
+def _rounded_once(values):
+    exact = sum(map(Fraction, values), Fraction(0))
+    try:
+        return float(exact) + 0.0
+    except OverflowError:
+        return inf if exact > 0 else -inf
+
+
+@given(st.lists(st.tuples(_lengths, _lengths), min_size=1, max_size=4), st.booleans(), st.booleans())
+@example([(Fraction(5, 3), 0.1)], False, False)
+@example([(0.5, 10 ** 400)], False, False)  # raised OverflowError
+@example([(-Fraction(1, 10 ** 400), 0.0)], True, True)  # underflows from below: 0.0, not -0.0
+def test_size_length_is_exact_and_rounded_once(ends, left, right):
+    """IV-73: the length of a set with float and exact ends mixed is the exact length, rounded once"""
+    cuts = normalize([piece(min(p), max(p)) for p in ends if p[0] != p[1]]
+                     + ([piece(-inf, min(ends[0]))] if left else []) + ([piece(max(ends[-1]), inf)] if right else []))
+    measured = [v for lo, _, hi, _ in pieces(cuts) if lo != hi for v in (-lo, hi) if v not in (inf, -inf)]
+    if len({isinstance(v, float) for v in measured}) == 2:
+        assert repr(size(cuts).length) == repr(_rounded_once(measured))
+    elif not any(isinstance(v, float) for v in measured):
+        assert size(cuts).length == sum(measured)
+
+
+def test_adding_sizes_of_mixed_lengths():
+    """IV-73: `Size + Size` had the same fault"""
+    big = 10 ** 400
+    assert (Size(0, 0.5, 0) + Size(0, Fraction(1, 3), 0)).length == _rounded_once([0.5, Fraction(1, 3)]) == 0.8333333333333334
+    assert (Size(0, big, 1) + Size(1, -0.5, 2)) == Size(1, inf, 3)
+    assert (Size(0, -inf, 0) + Size(0, big, 0)).length == -inf  # a float length that overflowed stays
+
+
 def test_size_is_lex_ordered():
     assert size(mi((0, inf, True, False))) > size(mi((0, 10 ** 9)))
     assert size(mi((0, 1))) > size(mi((0, 1, True, False))) > size(mi((0, 1, False, False)))

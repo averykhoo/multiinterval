@@ -98,6 +98,7 @@ from multiinterval.multi_interval import OutwardMultiInterval as _Outward
 from multiinterval.multi_interval import _is_integral
 from multiinterval.rounding import DOWN as _DOWN
 from multiinterval.rounding import UP as _UP
+from multiinterval.rounding import is_infinite as _is_infinite
 from multiinterval.rounding import round_value as _round_value
 
 _INF = math.inf
@@ -743,7 +744,7 @@ def _reduction(name: str, library: Callable[..., Any]) -> Callable[..., float]:
         try:
             result = library(*lists, rounding=rounding)
         except ValueError:  # a nan operand, inf + -inf, 0 * inf: 1788's NaN
-            if name in _INFINITY_FIRST and any(isinstance(x, float) and math.isinf(x) for x in lists[0]):
+            if name in _INFINITY_FIRST and any(_is_real(x) and _is_infinite(x) for x in lists[0]):
                 return math.inf  # 12.12.12: sumAbs and sumSquare of an infinity are +inf, whatever else is NaN
             return math.nan
         if result == 0:

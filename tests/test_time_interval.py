@@ -543,6 +543,16 @@ def test_immutable_and_pickles():
     assert pickle.loads(pickle.dumps(a)).tz == SGT
 
 
+def test_the_infinite_ends_are_immutable():
+    """IV-73: they had no `__delattr__`, so `del POS_INF._sign` broke the shared constant"""
+    for x in (NEG_INF, POS_INF):
+        with pytest.raises(AttributeError, match='immutable'):
+            del x._sign
+        with pytest.raises(AttributeError, match='immutable'):
+            x._sign = 0
+    assert NEG_INF < POS_INF
+
+
 # REPR AND STR
 
 REPR_CASES = [
