@@ -200,8 +200,10 @@ Interval(float('-inf'), float('inf'))
   the reverse ops take `DecoratedInterval` operands too and decorate the result trv, as 1788 does
 * **autodiff** (M15): `Dual.variable(X)` and the ops on it (`+ - * / **`, `abs`, `reciprocal`, the
   elementary functions) carry a derivative beside the value, each a set, by the chain rule over the
-  library's own ops; `derivative(f, X)` encloses `f'` over `X`. with `DecoratedInterval` parts the
-  decorations prove `f` C¹ on `X` (dac or better on both), which an enclosure of `f'` alone does not
+  library's own ops; `derivative(f, X)` encloses `f'` at the points of `X` where every op of `f` is
+  differentiable at its argument. elsewhere `f'` can be missing, even where `f` itself is differentiable
+  (`x.cbrt() * x` at 0 gives `{}`, not 0). with `DecoratedInterval` parts the decorations prove `f` C¹ on
+  `X` (dac or better on both), so nothing is missing; an enclosure of `f'` alone does not
 * **interval newton** (M15): `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as `interval, unique = root`) holding every zero of
   `f` in `X` (any multi-interval, unbounded included), `unique` when exactly one zero is proved. its
   step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one step cuts the piece in

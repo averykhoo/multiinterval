@@ -28,6 +28,7 @@ from multiinterval.solver import Root
 from multiinterval.solver import newton
 
 M = MultiInterval
+O = OutwardMultiInterval
 PI = math.pi
 
 
@@ -225,7 +226,7 @@ def test_a_piece_wider_than_the_doubles():
     """HANDOFF item newton-width: the halving test was `width <= piece.wid() / 2`, int true division,
     which raised OverflowError on an exact piece wider than the doubles at the first step that
     narrowed without proving (`[10 ** 400, 10 ** 401]` here, the first step); now `2 * width <=
-    piece.wid()`, as `solve`'s. (more steps are slow: the exact ends grow, HANDOFF 2026-09-28)"""
+    piece.wid()`, as `solve`'s."""
     f = lambda x: x ** 2 - 9 * 10 ** 800  # noqa: E731
     x = M(10 ** 400, 10 ** 401)
     first = newton(f, x, max_steps=1)
@@ -233,6 +234,108 @@ def test_a_piece_wider_than_the_doubles():
     assert first[0].interval.wid() < x.wid()
     proved = newton(f, x, max_steps=3)
     assert len(proved) == 1 and proved[0].unique and 3 * 10 ** 400 in proved[0].interval
+
+
+def _short(f, bits=10_000):
+    """f, failing on an exact end of more than `bits` bits: where the ends grow at every step the call never
+    comes back, and this stops it without a timer"""
+    def g(x):
+        s = x.value.interval if isinstance(x, Dual) else x
+        for v in (cut.value for cut in s.cuts if not isinstance(cut.value, float)):
+            assert v.numerator.bit_length() + v.denominator.bit_length() <= bits, 'the exact ends grow'
+        return f(x)
+    return g
+
+
+_ROOT2, _W = Fraction(14142135623730950488, 10 ** 19), Fraction(1, 10 ** 18)
+_E16, _E20, _E60 = 2 * 10 ** 16, 10 ** 20, 10 ** 60
+NO_DOUBLE_INSIDE = {  # f, the ends, and the zero where it is multiple (else it is irrational, and simple)
+    'sqrt 2': (lambda x: x * x - 2, _ROOT2 - _W, _ROOT2 + _W, None),
+    'sqrt 2e16': (lambda x: x ** 2 - (_E16 ** 2 + 2 * _E16 + 3), _E16 + Fraction(1, 2), _E16 + Fraction(3, 2), None),
+    'sqrt 1e20': (lambda x: x * x - (_E20 ** 2 + 4 * _E20 + 5), _E20 + 1, _E20 + 5, None),
+    'sqrt 1e60': (lambda x: x * x - (_E60 ** 2 + 4 * _E60 + 5), _E60 + 1, _E60 + 5, None),
+    'long coefficient': (lambda x: x * x * Fraction(3 ** 700 + 1, 3 ** 700) - 2, _ROOT2 - _W, _ROOT2 + _W, None),
+    'double': (lambda x: (x - _E20 - Fraction(7, 3)) ** 2, _E20 + 1, _E20 + 5, _E20 + Fraction(7, 3)),
+    'triple': (lambda x: (x - _E20 - Fraction(7, 3)) ** 3, _E20 + 1, _E20 + 5, _E20 + Fraction(7, 3)),
+    'triple 1e60': (lambda x: (x - _E60 - Fraction(7, 3)) ** 3, _E60 + 1, _E60 + 5, _E60 + Fraction(7, 3)),
+}
+
+
+@pytest.mark.parametrize('sign', [1, -1])
+@pytest.mark.parametrize('name', NO_DOUBLE_INSIDE)
+def test_exact_ends_with_no_double_inside(name, sign):
+    """IV-76: every step was exact, with ends several times longer than the last one's, so newton never returned,
+    whatever `max_steps`. an irrational zero is in its root by f's change of sign across it"""
+    f, lo, hi, multiple = NO_DOUBLE_INSIDE[name]
+    x = M(lo, hi) if sign > 0 else M(-hi, -lo)
+    root, = newton(_short(lambda t: f(sign * t)), x)
+    piece = root.interval
+    assert root.unique is (multiple is None)
+    assert piece.issubset(x) and piece.wid() <= 1e-10
+    if multiple is None:
+        assert f(sign * Fraction(piece.inf)) * f(sign * Fraction(piece.sup)) < 0
+    else:
+        assert sign * multiple in piece
+
+
+def test_shorten():
+    """outward, onto a grid of 128 significant bits or of tol / 2 ** 20; short ends, floats and points stay"""
+    long = Fraction(1, 3 ** 200)
+    for s in (O(1.5, 2.5), O(Fraction(1, 3), 7), O(1 + long), O(), O(-math.inf, 2)):
+        assert solver._shorten(s, 1e-10) == s
+    for s in (O(1 + long, 2 + long), O(-2 - long, -1 - long), O(1 + long, math.inf), O(1.5, 2 + long),
+              O(1 + long, 2 - long) | O(3 + long) | O(3 + 2 * long, 4), O(10 ** 90 + long, 10 ** 90 + 1 + long),
+              O(Fraction(1, 3 ** 400), long)):
+        for tol in (0, 1e-10, Fraction(1, 10 ** 60), math.inf):
+            t = solver._shorten(s, tol)
+            assert s.issubset(t) and s != t and solver._shorten(t, tol) == t
+            if s.is_finite:
+                room = Fraction(max(abs(s.inf), abs(s.sup))) / 2 ** 126
+                assert t.wid() - s.wid() <= (min(room, Fraction(tol)) if 0 < tol < 1 else room)
+
+
+@pytest.mark.parametrize('sign', [1, -1])
+def test_exact_ends_outside_the_doubles_are_split(monkeypatch, sign):
+    """IV-76: an exact lower end below the smallest double counted as 1, so the split point was the piece's own
+    upper end and the piece was given up on; past the largest double there was no split by exponents"""
+    tiny, huge = Fraction(1, 10 ** 400), 10 ** 400
+    for lo, hi, zeros in ((tiny, 1, [Fraction(1, 2), Fraction(1, 3), Fraction(3, 4)]), (tiny, 16, [Fraction(3, 2)]),
+                          (tiny ** 2, tiny, [7 * tiny ** 2]), (huge, huge ** 2, [7 * huge]), (1, huge, [3])):
+        x = M(lo, hi) if sign > 0 else M(-hi, -lo)
+        f = _polynomial([sign * z for z in zeros])
+        roots = newton(_short(f), x, max_steps=200)
+        assert [r.unique for r in roots] == [True] * len(zeros)
+        _check_roots(roots, x, [sign * z for z in zeros])
+        assert _evaluations(monkeypatch, f, x) <= 100
+
+
+def test_a_width_of_inf_is_not_a_halved_one(monkeypatch):
+    """IV-76: `2 * inf <= inf`, so a piece with float ends more than the largest double apart, which newton did not
+    narrow, counted as halved and was stepped again until `max_steps`: one unproved piece, the whole of x"""
+    x, f = M(-1.7e308, 1.7e308), _polynomial([-1, 0, 1])
+    roots = newton(f, x)
+    _check_roots(roots, x, [-1, 0, 1])
+    assert sum(r.unique for r in roots) >= 2 and all(r.interval.wid() <= 1e-9 for r in roots)
+    assert _evaluations(monkeypatch, f, x) <= 300
+
+
+_any_size = st.one_of(st.floats(allow_nan=False), st.integers(-3, 3), st.builds(
+    lambda m, e: m * Fraction(10) ** e, st.fractions(-9, 9, max_denominator=9), st.integers(-700, 700)))
+
+
+@settings(max_examples=200, deadline=None)
+@given(st.lists(_any_size, min_size=2, max_size=2, unique=True), st.booleans(), st.booleans())
+@example([Fraction(1, 10 ** 400), 2], False, True)
+@example([-2, -Fraction(1, 10 ** 400)], True, False)
+@example([10 ** 400, 10 ** 500], True, False)
+def test_the_magnitude_split_is_strictly_inside(ends, closed, below_one):
+    """so neither half is empty, and a piece is never given up on for its split point"""
+    piece = O(min(ends), max(ends), start_closed=closed, end_closed=closed)
+    point = solver._magnitude_split(piece, below_one)
+    if point is not None:
+        assert piece.inf < point < piece.sup
+        left, right = solver._bisect(piece, below_one)
+        assert left | right == piece and left.sup == point == right.inf
 
 
 def test_tol_stops_refining():
