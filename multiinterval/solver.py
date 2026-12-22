@@ -63,6 +63,7 @@ from typing import Tuple
 
 from multiinterval.applicator import silenced
 from multiinterval.autodiff import Dual
+from multiinterval.autodiff import _rows
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
 from multiinterval.errors import IntervalWarning
@@ -297,14 +298,15 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
 
     `tol` is an **absolute** width, of a box's widest component, as `newton`'s is: a zero at a scale
     below it can come out unproved. `max_steps` counts **boxes** taken off the stack, not calls of
-    `F`: a box costs n + 2 calls (on the box, n decorated passes, at a point), one if it is pruned,
-    and one output unproved up to n + 2 more (its simplest point, the inflated krawczyk test)
+    `F`: a box costs 3 calls (on the box, a decorated pass, at a point; n more where `F` looks at a
+    `Dual`'s derivative), one if it is pruned, and one output unproved up to 3 more
+    (its simplest point, the inflated krawczyk test)
 
     a branch and prune like `newton`'s, per box: **prune by range** (`F` on the box; a component of
     the value without 0 drops it); **a point** is unique iff `F` is exactly `[0]` there; **the step**,
     on a box with no wide component (unbounded, or spanning more than a factor of 16 in magnitude)
-    where `F` is proved C¹ on the closed hull `H` by decorations (every value and partial of the n
-    decorated passes dac or better): the jacobian `J` over `H`, a point `m` of the box, `Y` the
+    where `F` is proved C¹ on the closed hull `H` by decorations (every value and partial of the
+    decorated pass dac or better): the jacobian `J` over `H`, a point `m` of the box, `Y` the
     float inverse of `mid J` (the identity where it has none), `Mx = Y J`, `b = Y F(m)`, then
 
     * **krawczyk's test**: `K = m - b + (I - Mx)(H - m)`; every `K[i]` non-empty and inside
@@ -448,26 +450,21 @@ def _values(F: Callable[..., Any], box: Any) -> tuple:
 
 
 def _jacobian(F: Callable[..., Any], box: Any) -> Tuple[Any, bool]:
-    """the jacobian over the closed hull of the box, by n decorated passes, and whether F is C¹ there:
+    """the jacobian over the closed hull of the box, by one decorated pass, and whether F is C¹ there:
     every value and every partial dac or better. the closed hull, since krawczyk's theorem is for a
-    compact box (a box open at a pole, `(0, 1]` for `1 / x`, is not stepped)"""
-    hull = [DecoratedInterval(c.closed_hull) for c in box]
+    compact box (a box open at a pole, `(0, 1]` for `1 / x`, is not stepped). n passes, one variable
+    seeded in each, where `autodiff._rows` says so"""
     n = len(box)
-    columns = []
-    smooth = True
-    for j in range(n):
-        seeds = [DecoratedInterval(type(c.interval)(int(k == j))) for k, c in enumerate(hull)]
-        column = []
-        for y in _outputs(F(*(Dual(c, s) for c, s in zip(hull, seeds))), n):
-            if isinstance(y, Real) and not isinstance(y, bool):
-                column.append(OutwardMultiInterval(0))
-                continue
-            if not isinstance(y, Dual):
+
+    def outputs(ys: Any) -> Any:
+        for y in _outputs(ys, n):
+            if not isinstance(y, Dual) and (isinstance(y, bool) or not isinstance(y, Real)):
                 raise TypeError(f'F returned {type(y).__name__} for a Dual, not a Dual or a number')
-            smooth = smooth and y.value.decoration >= Decoration.DAC and y.derivative.decoration >= Decoration.DAC
-            column.append(y.derivative.interval)
-        columns.append(column)
-    return tuple(tuple(columns[j][i] for j in range(n)) for i in range(n)), smooth
+        return ys
+    rows, values = _rows(F, [DecoratedInterval(c.closed_hull) for c in box], outputs)
+    smooth = all(v.decoration >= Decoration.DAC for v in values)
+    smooth = smooth and all(d.decoration >= Decoration.DAC for row in rows for d in row if d is not None)
+    return tuple(tuple(OutwardMultiInterval(0) if d is None else d.interval for d in row) for row in rows), smooth
 
 
 def _points(box: Any) -> Optional[tuple]:

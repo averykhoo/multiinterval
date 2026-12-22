@@ -37,6 +37,7 @@ from multiinterval import OutwardMultiInterval
 from multiinterval import set_dec
 from multiinterval import solver
 from multiinterval.autodiff import Dual
+from multiinterval.autodiff import gradient
 from multiinterval.solver import RootBox
 from multiinterval.solver import newton
 from multiinterval.solver import solve
@@ -45,6 +46,7 @@ from tests.test_autodiff import _inside
 
 M = MultiInterval
 O = OutwardMultiInterval
+D = DecoratedInterval
 Q = Fraction
 PRECISIONS = (200, 1000)
 MAX = 1.7976931348623157e308
@@ -467,7 +469,63 @@ def test_inflation_takes_its_own_jacobian():
     region = (O(1, 2), O(0, 1))
     assert solver._inflated_unique(F, box, region)
     H = solver._inflate(box, region)
-    assert seen == [H, H]
+    assert seen == [H]
+
+
+def _n_passes(F, box):
+    """the jacobian and the C¹ verdict as n decorated passes give them, one variable seeded in each"""
+    hull = [D(c.closed_hull) for c in box]
+    ys = [F(*(Dual.variable(c) if k == j else Dual.constant(c) for k, c in enumerate(hull))) for j in range(len(box))]
+    smooth = all(d.decoration >= Decoration.DAC for column in ys for y in column for d in (y.value, y.derivative))
+    return tuple(tuple(column[i].derivative.interval for column in ys) for i in range(len(box))), smooth
+
+
+READS = lambda x, y, z: (Dual(x.value.sign(), x.derivative * 0), y ** 3, z.atan() * x)  # noqa: E731  a table's row
+JACOBIANS = [
+    lambda x, y, z: (x * y.sin() - z, (x / (z ** 2 + 1)).exp(), y - x * z),
+    lambda x, y, z: (abs(x) - y, x.sqrt() + z, 1 / y),                     # not C¹ on most of the boxes
+    READS,
+    lambda x, y, z: (abs(z) + x, y, x),                                     # only partials say it is not C¹
+]
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.IntervalWarning')
+@pytest.mark.parametrize('F', JACOBIANS)
+@pytest.mark.parametrize('box', [(O(1, 2), O(Q(1, 3), 3), O(-1, 1)), (O(0, 1), O(-1, 1), O(0.5)),
+                                 (O(-2, -1), O(2, 3, start_closed=False), O(Q(1, 7), 0.25))])
+def test_the_one_pass_jacobian_is_the_n_passes(F, box):
+    """the same sets and the same C¹ verdict, from one call of F (IV-65)"""
+    calls = []
+
+    def counted(*xs):
+        calls.append(xs)
+        return F(*xs)
+    J = solver._jacobian(counted, box)
+    assert len(calls) == (4 if F is READS else 1)  # one that reads a derivative gets the n passes after it
+    assert repr(J) == repr(_n_passes(F, box))
+
+
+def test_an_f_that_reads_a_derivative_is_solved_by_n_passes():
+    """an F that looks at a Dual's derivative is not answered by the one pass; the zeros are those of the plain F"""
+    def plain(x, y):
+        return (x ** 2 + y ** 2 - 1, x - y)
+
+    def reads(x, y):
+        assert not isinstance(x, Dual) or x.derivative.interval.is_degenerate
+        return plain(x, y)
+    box = (O(0.5, 1), O(0.5, 1))
+    assert repr(solver._jacobian(reads, box)) == repr(solver._jacobian(plain, box))
+    assert solve(reads, [M(-10, 10)] * 2) == solve(plain, [M(-10, 10)] * 2)
+
+
+def test_a_gradient_inside_a_system():
+    """an inner gradient whose function uses an outer variable: its derivatives and F's do not mix, or the zero is
+    lost (IV-65's first build)"""
+    def F(x, y):
+        one = (x.value if isinstance(x, Dual) else x) * 0 + 1
+        g = gradient(lambda a, b: a + b + x, [one, one])[0] if isinstance(x, Dual) else one
+        return (y * g - 1, x - y)
+    assert solve(F, [M(-10, 10)] * 2) == (RootBox((O(1), O(1)), True),)
 
 
 def test_inflation_needs_the_c1_gate():

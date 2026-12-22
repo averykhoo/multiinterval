@@ -14,11 +14,16 @@ the checks:
   test catch that, not this one
 * `gradient` is the jacobian's row, and at n == 1 it is `derivative`, set and decoration
 * the decorations of each column, the arguments
+* one pass (IV-65): the same sets and decorations as the n passes that define them, every function of a
+  `Dual`; what goes back to the n passes, and whose errors are raised
 
 the helpers `_check`, `_arb`, `_coefficient`, `_lift_arb` and `boxes` are `tests/test_autodiff.py`'s
 """
+import copy
+import pickle
 from fractions import Fraction
 
+import numpy as np
 import pytest
 from flint import arb_series
 from hypothesis import example
@@ -248,3 +253,213 @@ def test_arguments():
     # an F whose outputs change length from pass to pass (review S4, spec F2)
     with pytest.raises(ValueError, match='different lengths'):
         jacobian(lambda x, y: (x, y) if x.derivative == M(1) else (x,), [M(1, 2), M(3, 4)])
+
+
+# ONE PASS (IV-65): the partials side by side are the partials of n passes, one variable seeded in each
+
+def _n_passes(F, xs):
+    """the jacobian's definition: column j from a pass with x_j the variable and the rest constants"""
+    columns = [[y.derivative for y in F(*(Dual.variable(x) if k == j else Dual.constant(x) for k, x in enumerate(xs)))]
+               for j in range(len(xs))]
+    return tuple(zip(*columns))
+
+
+FUNCTION_NAMES = ['sqrt', 'cbrt', 'exp', 'expm1', 'exp2', 'exp10', 'log', 'log2', 'log10', 'log1p', 'sin', 'cos', 'tan',
+                  'cot', 'sec', 'csc', 'asin', 'acos', 'atan', 'acot', 'sinh', 'cosh', 'tanh', 'coth', 'sech', 'csch',
+                  'asinh', 'acosh', 'atanh', 'acoth', 'reciprocal', '__abs__', '__neg__', '__pos__']
+OUTER = {name: (lambda u, v, name=name: getattr(u, name)()) for name in FUNCTION_NAMES}
+OUTER.update({
+    'rootn': lambda u, v: u.rootn(3),
+    'log base': lambda u, v: u.log(3),
+    'pown': lambda u, v: u ** 3,
+    'pown negative': lambda u, v: u ** -2,
+    'pown 0': lambda u, v: u ** 0,
+    'pow': lambda u, v: u ** Fraction(3, 2),
+    'pow Dual': lambda u, v: u ** v,
+    'number ** Dual': lambda u, v: 2 ** u,
+    '+': lambda u, v: u + v,
+    '-': lambda u, v: u - v,
+    '*': lambda u, v: u * v,
+    '/': lambda u, v: u / v,
+    'number on the left': lambda u, v: 3 - 2 / (1 + u),
+    'numpy on the left': lambda u, v: np.float64(0.1) * u - np.float32(3) / v,
+    'by hand': lambda u, v: Dual(u.value.sin(), u.value.cos() * u.derivative),
+    'by hand, on the right': lambda u, v: Dual(u.value * v.value, u.derivative * v.value + u.value * v.derivative),
+})
+INNER = {
+    'x': lambda x, y, z: x,
+    'x*y - z': lambda x, y, z: x * y - z,
+    'sin(x) / 2 + y': lambda x, y, z: x.sin() / 2 + y,
+    'z**2 / 9': lambda x, y, z: z ** 2 / 9,
+    'constant': lambda x, y, z: Dual.constant(x.value),
+}
+
+
+def test_the_one_pass_property_covers_every_function():
+    public = {name for name in vars(Dual) if not name.startswith('_')} - {'variable', 'constant', 'value', 'derivative'}
+    assert public == ({name for name in FUNCTION_NAMES if not name.startswith('_')} | {'rootn'})
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.IntervalWarning')
+@pytest.mark.parametrize('outer', sorted(OUTER))
+@settings(max_examples=12, deadline=None)
+@given(st.sampled_from(sorted(INNER)), st.sampled_from(sorted(INNER)), st.sampled_from([*sorted(KINDS), 'nearest']),
+       st.lists(boxes((-2, 2)), min_size=3, max_size=3))
+def test_the_one_pass_is_the_n_passes(outer, inner, other, kind, bs):
+    """every function of a Dual, the same sets with the same end types, classes and decorations (compared by repr)"""
+    def F(x, y, z):
+        u, v = INNER[inner](x, y, z), INNER[other](x, y, z)
+        return (OUTER[outer](u, v), v)
+    xs = [(M if kind == 'nearest' else KINDS[kind])(lo, hi) for lo, hi, _ in bs]
+    calls = []
+
+    def counted(*args):
+        calls.append(args)
+        return F(*args)
+    J = jacobian(counted, xs)
+    # one pass; 3 more where F reads a derivative that has the 3 partials (a constant's has not)
+    assert len(calls) == 1 or outer.startswith('by hand') and len(calls) == 4
+    assert repr(J) == repr(_n_passes(F, xs)), (outer, inner, other, xs)
+
+
+def _swallowed(d):
+    try:
+        return d().sup
+    except Exception:
+        return 0
+
+
+LOOKS = {
+    'read': lambda x: x.derivative == M(1),
+    'isinstance': lambda x: isinstance(x.derivative, M),
+    'hasattr': lambda x: hasattr(x.derivative, 'inf'),
+    'getattr default': lambda x: getattr(x.derivative, 'inf', None) == 1,
+    'getattr default on the Dual': lambda x: _swallowed(lambda: getattr(x, 'derivative', M(7))) == 1,
+    'swallowed': lambda x: _swallowed(lambda: x.derivative) == 1,
+    'repr': lambda x: 'Tangent' in repr(x) or repr(x).endswith("'[1]'))"),
+    'swallowed repr': lambda x: _swallowed(lambda: M.parse(repr(x)[-6:-3])) == 1,
+    'str': lambda x: str(x).endswith('d [1]'),
+    '==': lambda x: x == Dual(x.value, M(1)),
+    '== reflected': lambda x: Dual(x.value, M(1)) == x,
+    'hash': lambda x: hash(x) == hash(Dual(x.value, M(1))),
+    'pickle': lambda x: pickle.loads(pickle.dumps(x)).derivative == M(1),
+    'copy': lambda x: copy.copy(x).derivative == M(1),
+    'deepcopy': lambda x: copy.deepcopy(x).derivative == M(1),
+}
+
+
+@pytest.mark.parametrize('look', sorted(LOOKS))
+def test_an_f_that_looks_at_a_derivative_gets_the_n_passes(look):
+    """a look at a derivative, whatever F does with it or with an exception it raises, is answered as by n plain
+    passes: here F's value depends on the answer (for most, true in the first pass only)"""
+    xs = [M(1, 2), M(3, 4)]
+    calls = []
+
+    def F(x, y):
+        calls.append(x)
+        return (x * y * (2 if LOOKS[look](x) else 1),)
+    expected = _n_passes(F, xs)
+    assert expected[0][0] == M(6, 8)
+    calls.clear()
+    assert jacobian(F, xs) == expected
+    assert len(calls) == 3
+
+
+def test_errors_are_f_s_own_from_one_call():
+    """the n passes hide no error: F's own is raised from the first call, even one that would not come again"""
+    for error in (ZeroDivisionError('mine'), TypeError('mine'), AttributeError('mine')):
+        calls = []
+
+        def fails_once(x, y, error=error, calls=calls):
+            calls.append(x)
+            if len(calls) == 1:
+                raise error
+            return x * y
+        with pytest.raises(type(error), match='mine'):
+            gradient(fails_once, [M(1, 2), M(3, 4)])
+        assert len(calls) == 1
+    calls = []
+
+    def looks_then_fails(x, y):
+        calls.append(repr(x))
+        raise ZeroDivisionError('mine')
+    with pytest.raises(ZeroDivisionError, match='mine') as e:  # raised by a plain pass, not while handling the refusal
+        gradient(looks_then_fails, [M(1, 2), M(3, 4)])
+    assert e.value.__context__ is None and len(calls) == 1
+
+
+def test_a_dual_kept_past_its_gradient():
+    """it reads as the first of the n passes' Dual, x_1 the variable, and copies"""
+    kept = []
+    gradient(lambda x, y: kept.append((x, y, x * y)) or x * y, [M(1, 2), M(3, 4)])
+    assert len(kept) == 1
+    x, y, product = kept[0]
+    assert (x.derivative, y.derivative, product.derivative) == (M(1), M(0), M(3, 4))
+    assert pickle.loads(pickle.dumps(x)) == copy.deepcopy(x) == x == Dual.variable(M(1, 2))
+    assert gradient(lambda u, v: u * x, [M(5), M(6)]) == _n_passes(lambda u, v: (u * Dual.variable(M(1, 2)),), [M(5), M(6)])[0]
+
+
+def test_duals_kept_from_two_finished_gradients_combine():
+    """each reads as its first plain pass's Dual, in every op and inside a later gradient (IV-65's second build raised)"""
+    kept = []
+    for box in ([M(1, 2), M(3, 4)], [M(3), M(5)]):
+        gradient(lambda x, y: kept.append(x) or x * y, box)
+    (a, b), (p, q) = kept, (Dual.variable(M(1, 2)), Dual.variable(M(3)))
+    for f in (lambda u, v: u + v, lambda u, v: u - v, lambda u, v: u * v, lambda u, v: u / v, lambda u, v: u ** v,
+              lambda u, v: -u * v.exp()):
+        assert f(a, b) == f(p, q)
+    xs = [M(1, 2), M(3, 4)]
+    assert gradient(lambda x, y: x * a * b + y, xs) == _n_passes(lambda x, y: (x * p * q + y,), xs)[0]
+    assert derivative(lambda x: x * a * b, M(1, 2)) == derivative(lambda x: x * p * q, M(1, 2))
+
+
+# NESTED: an inner gradient whose function uses an outer variable meets the outer's derivatives. `Dual` does not tell
+# the two apart, so a derivative of the outer variable counts as one of the inner's own: what n plain passes of plain
+# passes give is the reference, not the calculus
+
+def _plain_gradient(f, xs):
+    """`gradient` by its definition, every level: n plain passes"""
+    return _n_passes(lambda *a: (f(*a),), [x if isinstance(x, M) else M(x) for x in xs])[0]
+
+
+NESTED = {
+    'same n': lambda g: lambda x, y: y * g(lambda a, b: a + b + x, [1, 2])[0],
+    'inner n = 3': lambda g: lambda x, y: y * g(lambda a, b, c: a * c + b + x, [1, 2, 3])[2],
+    'inner n = 1': lambda g: lambda x, y: y * g(lambda a: a * x, [2])[0],
+    'the outer variable returned': lambda g: lambda x, y: y * (1 + g(lambda a, b: x, [1, 2])[0]),
+    'the outer on the left': lambda g: lambda x, y: y * g(lambda a, b: x * a - b, [1, 2])[0],
+    'the outer an exponent': lambda g: lambda x, y: y * g(lambda a, b: a ** x * b, [2, 3])[0],
+    'values only': lambda g: lambda x, y: y * g(lambda a, b: a * b * x.value, [x.value, y.value])[0],
+    'derivative inside': lambda g: lambda x, y: y * derivative(lambda a: a * a * x, 3),
+    'swallowed': lambda g: lambda x, y: y * _swallowed(lambda: g(lambda a, b: a + b + x, [1, 2])[0]),
+    '3 levels': lambda g: lambda x, y: y * g(lambda a, b: a * g(lambda u, v: u * v + x * a, [1, 2])[0] + b, [3, 4])[0],
+    '3 levels, the innermost alone': lambda g: lambda x, y: y * g(lambda a, b: a * g(lambda u, v: u * v, [1, 2])[0] * x,
+                                                                  [3, 4])[0],
+    '3 levels, n = 2, 3, 2': lambda g: lambda x, y: y * g(lambda a, b, c: a * g(lambda u, v: u * x + v * c, [1, 2])[1] * b,
+                                                          [3, 4, 5])[2],
+}
+
+
+@pytest.mark.parametrize('name', sorted(NESTED))
+@pytest.mark.parametrize('extra', [0, 1])
+def test_nested_gradients_are_the_plain_passes(name, extra):
+    """outer n = 2, and 3 with a variable F ignores"""
+    xs = [M(3), M(5, 6), M(7)][:2 + extra]
+    build = NESTED[name]
+    got = gradient(lambda x, y, *_: build(gradient)(x, y), xs)
+    assert repr(got) == repr(_plain_gradient(lambda x, y, *_: build(_plain_gradient)(x, y), xs))
+
+
+def test_nested_gradients_cost_about_the_plain_passes():
+    """a refusal stops at its first look and voids the outer passes with it: 3 levels of n = 2 call the innermost
+    function no more often than the plain passes do"""
+    def count(g):
+        calls = []
+
+        def innermost(u, v, x, a):
+            calls.append(u)
+            return u * v + x * a
+        g(lambda x, y: y * g(lambda a, b: a * g(lambda u, v: innermost(u, v, x, a), [1, 2])[0] + b, [3, 4])[0], [M(3), M(5)])
+        return len(calls)
+    assert count(_plain_gradient) == 8
+    assert count(gradient) <= 8

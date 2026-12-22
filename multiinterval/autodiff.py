@@ -47,6 +47,85 @@ def _constant(like: Any, value: Any) -> Any:
     return type(like)(value)
 
 
+class _OnePassRefused(TypeError):
+    """a derivative of a running one-pass jacobian was looked at, or met another pass's: the pass is void, and its
+    caller, which finds the pass's flag set whatever became of this exception, runs the n plain passes instead"""
+
+    def __init__(self, owners: Tuple['_Pass', ...]) -> None:
+        super().__init__('a derivative of a gradient or a jacobian that is still running, or of two different ones')
+        self.owners = owners
+
+
+class _Pass:
+    """one run of `F` with n derivatives at once. `refused` once `F` did what only n plain passes answer right (it is
+    a flag, not just an exception, since `F` may swallow that); `done` when the run is over"""
+    __slots__ = ('refused', 'done')
+
+    def __init__(self) -> None:
+        self.refused = False
+        self.done = False
+
+
+class _Tangent:
+    """
+    n derivatives of one value, one per variable, each a set of one kind: what a `Dual` of a gradient's or a
+    jacobian's single pass carries in place of one derivative (IV-65). `+ - * /` and unary minus act on each part,
+    with a set or a number (the same for every part) or with another tangent of the same pass, part by part: exactly
+    the ops of n passes with one seeded variable each, so exactly their sets and decorations, with the value computed
+    once. never handed out: only this module's chain rules meet one (as `Dual._derivative`). the public
+    `Dual.derivative` refuses while the pass runs, and so does a tangent of another pass, an outer gradient's `x` used
+    inside an inner one's function: places there count other variables
+    """
+    __slots__ = ('parts', 'owner')
+    __array_ufunc__ = None  # a numpy scalar on the left defers to the reflected op, which gives each part its turn
+
+    def __init__(self, parts: Any, owner: _Pass) -> None:
+        self.parts: Tuple[Any, ...] = tuple(parts)
+        self.owner = owner
+
+    def _with(self, other: Any) -> Tuple[Any, ...]:
+        """`other`'s operand for each part"""
+        if not isinstance(other, _Tangent):
+            return (other,) * len(self.parts)
+        if other.owner is not self.owner:
+            raise _refuse(self.owner, other.owner)
+        return other.parts
+
+    def __add__(self, other: Any) -> '_Tangent':
+        return _Tangent((a + b for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __radd__(self, other: Any) -> '_Tangent':
+        return _Tangent((b + a for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __sub__(self, other: Any) -> '_Tangent':
+        return _Tangent((a - b for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __rsub__(self, other: Any) -> '_Tangent':
+        return _Tangent((b - a for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __mul__(self, other: Any) -> '_Tangent':
+        return _Tangent((a * b for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __rmul__(self, other: Any) -> '_Tangent':
+        return _Tangent((b * a for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __truediv__(self, other: Any) -> '_Tangent':
+        return _Tangent((a / b for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __rtruediv__(self, other: Any) -> '_Tangent':
+        return _Tangent((b / a for a, b in zip(self.parts, self._with(other))), self.owner)
+
+    def __neg__(self) -> '_Tangent':
+        return _Tangent((-a for a in self.parts), self.owner)
+
+
+def _refuse(*owners: _Pass) -> _OnePassRefused:
+    """flags the passes and gives the exception to raise"""
+    for owner in owners:
+        owner.refused = True
+    return _OnePassRefused(owners)
+
+
 class Dual:
     """
     a value and its derivative, each a `MultiInterval` (either class) or a `DecoratedInterval`, the
@@ -59,9 +138,10 @@ class Dual:
     __array_ufunc__: Callable[..., Any] = numpy_compat.array_ufunc  # numpy interop, as for MultiInterval (M16d)
 
     def __init__(self, value: Any, derivative: Any) -> None:
-        if not isinstance(value, _PART) or not isinstance(derivative, _PART):
+        part = derivative.parts[0] if isinstance(derivative, _Tangent) else derivative
+        if not isinstance(value, _PART) or not isinstance(part, _PART):
             raise TypeError('a Dual is two MultiIntervals or two DecoratedIntervals')
-        if isinstance(value, DecoratedInterval) != isinstance(derivative, DecoratedInterval):
+        if isinstance(value, DecoratedInterval) != isinstance(part, DecoratedInterval):
             raise TypeError('a Dual is two MultiIntervals or two DecoratedIntervals, not one of each')
         object.__setattr__(self, '_value', value)
         object.__setattr__(self, '_derivative', derivative)
@@ -88,7 +168,12 @@ class Dual:
 
     @property
     def derivative(self) -> Any:
-        return self._derivative
+        d = self._derivative
+        if isinstance(d, _Tangent):
+            if not d.owner.done:
+                raise _refuse(d.owner)
+            return d.parts[0]  # a Dual kept past its gradient: x_1's derivative, the first of n passes'
+        return d
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError(f'{type(self).__name__} is immutable')
@@ -97,22 +182,28 @@ class Dual:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
     def __reduce__(self) -> Tuple[Any, ...]:  # pickle and copy: the immutability guard refuses the default state restore
-        return type(self), (self._value, self._derivative)
+        return type(self), (self._value, self.derivative)
 
     def __eq__(self, other: object) -> bool:
         """equal parts, equal Duals (a MultiInterval and an OutwardMultiInterval part compare as they do alone)"""
         if not isinstance(other, Dual):
             return NotImplemented
-        return self._value == other._value and self._derivative == other._derivative
+        return self._value == other._value and self.derivative == other.derivative
 
     def __hash__(self) -> int:
-        return hash((self._value, self._derivative))
+        return hash((self._value, self.derivative))
 
     def __repr__(self) -> str:
-        return f'{type(self).__name__}({self._value!r}, {self._derivative!r})'
+        return f'{type(self).__name__}({self._value!r}, {self.derivative!r})'
 
     def __str__(self) -> str:
-        return f'{self._value} d {self._derivative}'
+        return f'{self._value} d {self.derivative}'
+
+    def _carried(self) -> Any:
+        """what this module's chain rules read: a running pass's tangent, or, for a Dual kept past its gradient, the
+        one derivative the public `derivative` gives (so Duals kept from two finished gradients combine)"""
+        d = self._derivative
+        return d.parts[0] if isinstance(d, _Tangent) and d.owner.done else d
 
     def _coerce(self, other: Any) -> 'Dual':
         """a Dual as it is; a number or a bare set as a constant; else NotImplemented"""
@@ -126,7 +217,7 @@ class Dual:
 
     def _chain(self, value: Any, factor: Any) -> 'Dual':
         """a function of self: `value`, and the derivative `factor * self'`"""
-        return Dual(value, factor * self._derivative)
+        return Dual(value, factor * self._carried())
 
     # ARITHMETIC
 
@@ -134,7 +225,7 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        return Dual(self._value + other._value, self._derivative + other._derivative)
+        return Dual(self._value + other._value, self._carried() + other._carried())
 
     __radd__ = __add__
 
@@ -142,7 +233,7 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        return Dual(self._value - other._value, self._derivative - other._derivative)
+        return Dual(self._value - other._value, self._carried() - other._carried())
 
     def __rsub__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -155,7 +246,7 @@ class Dual:
         if other is NotImplemented:
             return NotImplemented
         return Dual(self._value * other._value,
-                    self._derivative * other._value + self._value * other._derivative)
+                    self._carried() * other._value + self._value * other._carried())
 
     __rmul__ = __mul__
 
@@ -166,7 +257,7 @@ class Dual:
         if other is NotImplemented:
             return NotImplemented
         u, v = self._value, other._value
-        return Dual(u / v, (self._derivative * v - u * other._derivative) / v ** 2)
+        return Dual(u / v, (self._carried() * v - u * other._carried()) / v ** 2)
 
     def __rtruediv__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -179,7 +270,7 @@ class Dual:
         return self._chain(self._value.reciprocal(), -1 / self._value ** 2)
 
     def __neg__(self) -> 'Dual':
-        return Dual(-self._value, -self._derivative)
+        return Dual(-self._value, -self._carried())
 
     def __pos__(self) -> 'Dual':
         return self
@@ -339,7 +430,7 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
     """`u ** v`, pow: `(u ** v)' = u ** v (v' log u + v u' / u)`"""
     u, v = base.value, exponent.value
     value = u ** v
-    return Dual(value, value * (exponent.derivative * u.log() + v * base.derivative / u))
+    return Dual(value, value * (exponent._carried() * u.log() + v * base._carried() / u))
 
 
 def derivative(f: Callable[..., Any], x: Any) -> Any:
@@ -356,7 +447,8 @@ def derivative(f: Callable[..., Any], x: Any) -> Any:
     return y.derivative
 
 
-# SEVERAL VARIABLES (M16): a gradient or a jacobian is n passes, pass j with x_j the variable
+# SEVERAL VARIABLES (M16): a gradient or a jacobian is one pass, its Duals carrying the n derivatives side by side
+# (IV-65), or n passes, pass j with x_j the variable, where F looks at a derivative or a pass runs inside another
 
 def _box(xs: Any) -> Tuple[Any, ...]:
     """xs as n sets of one kind: a number is a point of the first set's kind (a `MultiInterval` if
@@ -376,26 +468,67 @@ def _box(xs: Any) -> Tuple[Any, ...]:
     return tuple(x if isinstance(x, _PART) else _constant(like, x) for x in xs)
 
 
-def _entry(y: Any, zero: Any) -> Any:
-    """an output's derivative: a Dual's, or `zero` for a number (a constant)"""
-    if isinstance(y, Real) and not isinstance(y, bool):
-        return zero
-    if not isinstance(y, Dual):
-        raise TypeError(f'f returned {type(y).__name__}, not a Dual or a number')
-    return y.derivative
-
-
-def _passes(F: Callable[..., Any], xs: Any, row: Callable[[Any], Any]) -> List[Any]:
-    """the n passes of F over the box xs, each an output's derivatives, as columns; `row(ys)` reads
-    F's outputs as a sequence"""
-    box = _box(xs)
-    columns = []
-    for j, x in enumerate(box):
-        ys = row(F(*(Dual.variable(c) if k == j else Dual.constant(c) for k, c in enumerate(box))))
-        columns.append(tuple(_entry(y, _constant(x, 0)) for y in ys))
+def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any]) -> Tuple[List[Tuple[Any, ...]], List[Any]]:
+    """
+    F's outputs over the box (n sets of one kind), each as the tuple of its n partials, and every value
+    computed for them. `outputs(ys)` reads what F returned as a sequence, each a `Dual` or a number, or raises;
+    a number's partials are None. one pass for n > 1, and the n plain passes where that one was refused:
+    decided by the pass's flag alone, so an exception of F's own is raised as it is, from the one call
+    """
+    n = len(box)
+    if n > 1:
+        run = _Pass()
+        try:
+            ys = outputs(F(*(Dual(c, _Tangent((_constant(c, int(j == k)) for j in range(n)), run))
+                             for k, c in enumerate(box))))
+            rows = [_partials(y, n, run) for y in ys]
+            if not run.refused:  # F may have looked and gone on
+                return rows, _values(ys)
+        except Exception as e:
+            if not run.refused:
+                raise
+            if isinstance(e, _OnePassRefused) and any(o is not run and not o.done for o in e.owners):
+                raise  # an outer pass is void too: no use to answer this one for it
+        finally:
+            run.done = True
+    columns: List[List[Any]] = []
+    values: List[Any] = []
+    for j in range(n):
+        ys = outputs(F(*(Dual.variable(c) if k == j else Dual.constant(c) for k, c in enumerate(box))))
+        columns.append([y.derivative if isinstance(y, Dual) else None for y in ys])
+        values.extend(_values(ys))
     if len({len(column) for column in columns}) > 1:
         raise ValueError('F returned sequences of different lengths')
-    return columns
+    return list(zip(*columns)), values
+
+
+def _partials(y: Any, n: int, run: _Pass) -> Tuple[Any, ...]:
+    """an output of the one pass `run` as its n partials: a constant Dual's one set, or a number's None, n times"""
+    d = y._carried() if isinstance(y, Dual) else None
+    if not isinstance(d, _Tangent):
+        return (d,) * n
+    if d.owner is not run:
+        raise _refuse(d.owner, run)
+    return d.parts
+
+
+def _values(ys: Any) -> List[Any]:
+    return [y.value for y in ys if isinstance(y, Dual)]
+
+
+def _checked(ys: Any) -> Any:
+    """F's outputs, each a Dual or a number"""
+    for y in ys:
+        if not isinstance(y, Dual) and (isinstance(y, bool) or not isinstance(y, Real)):
+            raise TypeError(f'f returned {type(y).__name__}, not a Dual or a number')
+    return ys
+
+
+def _partial_rows(F: Callable[..., Any], xs: Any, outputs: Callable[[Any], Any]) -> Tuple[Tuple[Any, ...], ...]:
+    """the jacobian's rows over the box xs, a number's partials `[0]`"""
+    box = _box(xs)
+    rows, _ = _rows(F, box, lambda ys: _checked(outputs(ys)))
+    return tuple(tuple(_constant(x, 0) if d is None else d for x, d in zip(box, row)) for row in rows)
 
 
 def _sequence(ys: Any) -> Any:
@@ -407,10 +540,13 @@ def _sequence(ys: Any) -> Any:
 def gradient(f: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     """
     `(∂f/∂x_1, ..., ∂f/∂x_n)` over the box `xs` (a list or a tuple of n sets or numbers, every set
-    bare or every set decorated): n passes of `f`, pass j calling `f(c_1, ..., Dual.variable(x_j),
-    ..., c_n)` with `c_k = Dual.constant(x_k)` and reading the derivative. `f` takes n positional
-    arguments and returns a `Dual` or a number (a constant, whose partials are `[0]`). at n == 1 it
-    is `(derivative(f, x),)`, the same pass
+    bare or every set decorated): one pass of `f`, on Duals that carry the n derivatives side by side,
+    each computed as if alone: partial j is the derivative of `f(c_1, ..., Dual.variable(x_j), ...,
+    c_n)` with `c_k = Dual.constant(x_k)`. an `f` that looks at a Dual's derivative (reads
+    `.derivative`, prints, hashes, copies or compares the Dual), or uses the Dual inside another
+    gradient's function, gets those n calls instead, after a first one that is thrown away. `f` takes n
+    positional arguments and returns a `Dual` or a number (a constant, whose partials are `[0]`). at
+    n == 1 it is `(derivative(f, x),)`, the same pass
 
     decorated, the entries carry the C¹ proof of `derivative`, now in n variables and relative to
     the box: a value and every partial dac or better say every op, and every op of its chain rule's
@@ -423,13 +559,13 @@ def gradient(f: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     >>> [str(d) for d in gradient(lambda x, y: x * y.sin(), [M(1, 2), 0])]
     ['[0]', '[1, 2]']
     """
-    return tuple(column[0] for column in _passes(f, xs, lambda y: (y,)))
+    return _partial_rows(f, xs, lambda y: (y,))[0]
 
 
 def jacobian(F: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     """
     the jacobian of `F` over the box `xs`, as rows: `jacobian(F, xs)[i][j]` is `∂F_i/∂x_j` (see
-    `gradient`; the same n passes, each giving one column of every row). `F` takes n positional
+    `gradient`; the same one pass, giving every column of every row). `F` takes n positional
     arguments and returns a list or a tuple of m `Dual`s or numbers; the jacobian is m x n
 
     >>> from multiinterval import MultiInterval as M
@@ -438,5 +574,4 @@ def jacobian(F: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     [3] [2]
     [1] [-6]
     """
-    columns = _passes(F, xs, _sequence)
-    return tuple(tuple(column[i] for column in columns) for i in range(len(columns[0])))
+    return _partial_rows(F, xs, _sequence)
