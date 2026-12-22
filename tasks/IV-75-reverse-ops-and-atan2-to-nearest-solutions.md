@@ -18,3 +18,7 @@ All to nearest, all there before IV-74, found while building and checking it (20
 2. The non-periodic reverse ops lose a solution beside an exact end of x that is not a double: by reading, `sqr_rev(2.0, x)` with exact ends tightly around sqrt 2 gives `{}`. Not reproduced.
 3. `atan2` can show a gap of one double between a float pair and an exact pair of pieces: `{[-inf], (-1e300, inf]}` with an exact `(0, 2**1030)` has one at -pi/2 (the kind IV-72 fills for + - * /).
 4. `sin_rev(0.5, M(0, 10**10000))` takes over 20 s, 10**3000 about 2.7 s: `_leap` searches that many branches.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): 2026-12-22: also cosh (and by the same argument sech) leaves the false gap IV-72 filled for even powers, mixed operands: comparing |x| would fix it the same way. Periodic functions, atan2 and pow_rev1/2 not looked at for it.
