@@ -744,6 +744,9 @@ def _reduction(name: str, library: Callable[..., Any]) -> Callable[..., float]:
         try:
             result = library(*lists, rounding=rounding)
         except ValueError:  # a nan operand, inf + -inf, 0 * inf: 1788's NaN
+            for x in (x for s in lists for x in s):  # what the library had not read yet when it met the nan
+                if not _is_real(x) or _is_numpy_time(x):
+                    raise TypeError(f'expected a real number, got {type(x).__name__}') from None
             if name in _INFINITY_FIRST and any(_is_real(x) and _is_infinite(x) for x in lists[0]):
                 return math.inf  # 12.12.12: sumAbs and sumSquare of an infinity are +inf, whatever else is NaN
             return math.nan

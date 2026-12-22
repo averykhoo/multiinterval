@@ -952,3 +952,17 @@ def test_a_time_array_gives_the_scalars_message(np):
                 op(array, M(1))
             assert str(elementwise.value) == str(scalar.value)
 
+
+
+def test_the_layers_reductions_refuse_what_is_no_number_after_a_nan(np):
+    """the library stops at the nan, so the layer has to look at the operands behind it (IV-73)"""
+    from multiinterval import ieee1788
+    nan = float('nan')
+    for bad in (np.timedelta64(3, 'ns'), 'x', True):
+        for op in (ieee1788.sum_, ieee1788.sum_abs, ieee1788.sum_square):
+            for operands in ([nan, bad], [bad, nan]):
+                with pytest.raises(TypeError):
+                    op(operands)
+        with pytest.raises(TypeError):
+            ieee1788.dot([nan, 1], [1, bad])
+    assert ieee1788.sum_abs([nan, math.inf]) == math.inf and math.isnan(ieee1788.sum_([nan, 1]))
