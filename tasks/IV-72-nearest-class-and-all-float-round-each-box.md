@@ -3,7 +3,7 @@ type: Task
 id: IV-72
 title: 'Nearest class: + - * / (and all-float %) round each box before the union and can show a gap the exact result lacks'
 brief: all-float results change only if the owner agrees (D-134 item 1)
-pri: LATER
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-22a
