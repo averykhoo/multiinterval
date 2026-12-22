@@ -32,3 +32,7 @@ for sin and cos: six tests that pin it fail. so it waits for the owner's word.
 
 also flagged by the same check and not looked into: `hypot`, `atan2`, `2 ** x`, `%` of mixed operands. it has to be found
 out whether those are by design (D-150) or the same fault.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): followed up: hypot, fma and % are IV-83; 2 ** x, atan2 and the asin/acos clip are by design (D-62, IV-74, D-32). this item is cos and sin only
