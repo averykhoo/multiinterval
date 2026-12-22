@@ -228,9 +228,7 @@ def test_every_zero_is_enclosed_on_a_budget(params, xs, max_steps, tol):
 
 
 def test_three_variables():
-    """one zero, (169/105, 134/105, -92/105), proved by krawczyk. (a constructed n = 3 system with
-    two zeros took more than 120 s on 2026-09-28: the range of `A G(B x + c)` over a box of three
-    wide components is loose, and a box costs 5 calls; the sphere is n = 3 with two zeros, above)"""
+    """one zero, (169/105, 134/105, -92/105), proved by krawczyk"""
     A = [[1, 0, 1], [0, 2, -1], [1, 1, 1]]
     B = [[1, -1, 0], [0, 1, 1], [1, 0, 2]]
     Z = ([('lin', Q(1, 3))], [('lin', Q(2, 5))], [('lin', Q(-1, 7))])
@@ -239,6 +237,45 @@ def test_three_variables():
     roots = solve(F, xs)
     check_roots(roots, xs, zeros)
     assert len(roots) == len(zeros) == 1 and roots[0].unique
+
+
+TWO_ZEROS_3 = {   # (the system, a bound on the calls of F: about 1.4x the count of 2026-12-22)
+    'sqrt 2': (([[1, 0, 1], [0, 2, -1], [1, 1, 1]], [[1, -1, 0], [0, 1, 1], [1, 0, 2]], [0, 0, 0],
+                ([('sq', 2)], [('lin', Q(2, 5))], [('lin', Q(-1, 7))])), 510),   # 363, was 3325
+    'cyclic': (([[1, 1, 0], [0, 1, 1], [1, 0, 1]], [[1, 1, 0], [0, 1, 1], [1, 0, 1]], [0, 1, 0],
+                ([('sq', 2)], [('lin', Q(2, 5))], [('lin', Q(-1, 7))])), 540),   # 386, was 766
+}
+
+
+@pytest.mark.parametrize('name', TWO_ZEROS_3)
+def test_three_variables_two_zeros(name):
+    """two zeros on [-6, 6]³, both proved, within a budget of calls (IV-15): over a box across the fold of
+    `u ** 2 - 2` the preconditioned step does nothing, and F's own rows and the choice of the coordinate to
+    split are what make it cheap"""
+    params, budget = TWO_ZEROS_3[name]
+    F, zeros = system(*params)
+    xs = (M(-6, 6),) * 3
+    counted = Counted(F)
+    roots = solve(counted, xs)
+    check_roots(roots, xs, zeros)
+    assert len(roots) == len(zeros) == 2 and all(r.unique for r in roots), roots
+    assert counted.calls <= budget
+
+
+matrices_3 = st.lists(st.sampled_from([0, 1, -1, 2, -2]), min_size=9, max_size=9).map(
+    lambda v: [v[:3], v[3:6], v[6:]]).filter(lambda m: _det(m) != 0)
+
+
+@settings(max_examples=10, deadline=None)
+@given(matrices_3, matrices_3, st.lists(st.integers(-1, 1), min_size=3, max_size=3),
+       st.tuples(_factors((2, 3), False, 1), _factors((5, 7), False, 1), _factors((11, 13), False, 1)),
+       st.sampled_from([M(-6, 6), M(-2, 3), M(-1, 4, end_closed=False)]), st.integers(1, 40))
+def test_every_zero_of_three_variables_is_enclosed(A, B, c, Z, x, max_steps):
+    """random n = 3 systems with up to eight known zeros, on a budget (a dense one can take over 1000
+    calls): soundness and the truth of the unique claims hold under any (IV-15)"""
+    F, zeros = system(A, B, c, Z)
+    xs = (x,) * 3
+    check_roots(solve(F, xs, max_steps=max_steps), xs, zeros)
 
 
 # SIMPLE ZEROS, PROVED
@@ -302,10 +339,28 @@ def test_simple_rational_zeros_are_exact_points(name):
 
 def test_the_first_step_splits_the_box():
     """J's (0, 0) entry over [-10, 10]² is [-20, 20]: gauss-seidel's row 0 is two pieces, so one
-    step splits the box in two, no bisection (`newton`'s first step, one dimension up)"""
+    step splits the box in two, no bisection (`newton`'s first step, one dimension up). each piece is then
+    narrowed by F's own rows: `y - x`, linear, gives y the piece's x (IV-15)"""
     roots = solve(lambda x, y: (x ** 2 - 2, y - x), [M(-10, 10)] * 2, max_steps=1)
-    assert roots == (RootBox((O.parse('[-10, -0.09999999999999999)'), O(-10, 10)), False),
-                     RootBox((O.parse('(0.09999999999999999, 10]'), O(-10, 10)), False))
+    assert roots == (RootBox((O.parse('[-10, -0.09999999999999999)'),) * 2, False),
+                     RootBox((O.parse('(0.09999999999999999, 10]'),) * 2, False))
+
+
+def test_a_split_cuts_the_regions_before_the_rows_narrow_the_pieces(monkeypatch):
+    """`_regions` cuts between two pieces that differ in one coordinate, the split one. narrowed by F's own
+    rows first they differ in x and in y, and a cut in the wrong one would give a region a zero that its box
+    does not hold, for the inflation to prove there (IV-15)"""
+    seen = []
+    regions = solver._regions
+
+    def spy(region, boxes):
+        seen.append(boxes)
+        return regions(region, boxes)
+    monkeypatch.setattr(solver, '_regions', spy)
+    roots = solve(lambda x, y: (x ** 2 - 2, y - x), [M(-10, 10)] * 2, max_steps=1)
+    (a, b), = seen
+    assert [p == q for p, q in zip(a, b)] == [False, True], seen
+    assert all(p != q for p, q in zip(*(r.box for r in roots)))   # the rows did narrow both
 
 
 # THE C¹ GATE
@@ -390,6 +445,60 @@ def test_gauss_seidel_step():
     # gauss-seidel, not jacobi: row 1 uses row 0's narrowing, x = [1] and y = -x
     Mx = ((O(1), O(0)), (O(1), O(1)))
     assert solver._gauss_seidel(box, Mx, (O(-1), O(0)), m) == ((O(1), O(-1)),)
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.errors.IntervalWarning')
+def test_by_rows():
+    """by hand: row 0, `x + y = 1` (F(m) = 2 at m = (0, 3)), with y in [2, 4]
+    gives x in [-3, -1]; an empty row drops the box; a gap leaves the hull"""
+    one, wide, zero = O(1), O(-9, 9), O(0)
+    J = ((one, one), (wide, wide))
+    box = (O(-4, 4), O(2, 4))
+    m = (0.0, 3.0)
+    assert solver._by_rows(box, J, (O(2), O(0)), m) == (O(-3, -1), O(2, 4))
+    assert solver._by_rows((O(0, 4), O(2, 4)), J, (O(6), O(0)), (1.0, 3.0)) is None   # x + y = 1, y >= 2, x >= 0
+    assert solver._by_rows(box, ((zero, zero), (wide, wide)), (O(1), O(0)), m) is None   # 1 = 0
+    # t * [-1, 1] = -1 on [0.5, 4]: t >= 1, the other side of the gap is outside; on [-4, 4] the hull is all
+    assert solver._by_rows((O(0.5, 4), O(1)), ((O(-1, 1), zero), (zero, zero)), (O(1), O(0)), (0.0, 1.0)) == (O(1, 4), O(1))
+    assert solver._by_rows((O(-4, 4), O(1)), ((O(-1, 1), zero), (zero, zero)), (O(1), O(0)), (0.0, 1.0)) == (O(-4, 4), O(1))
+    huge = O(10 ** 400)
+    assert solver._by_rows(box, ((huge, one), (wide, wide)), (O(2), O(0)), m) == box   # floats cannot tell: kept
+
+
+small = st.fractions(-4, 4, max_denominator=8)
+
+
+@settings(deadline=None)
+@given(st.data(), st.integers(2, 3), st.booleans())
+def test_by_rows_keeps_every_zero(data, n, every):
+    """a zero z of the box with `F(m) + A (z - m) = 0` for a real A in J stays in it, whichever steps the
+    floats choose (`every`: all of them); and the box only shrinks"""
+    def around(v):
+        return O(v - data.draw(st.sampled_from([0, Q(1, 9), 1, 5])), v + data.draw(st.sampled_from([0, Q(1, 9), 1, 5])))
+    A = [[data.draw(small) for _ in range(n)] for _ in range(n)]
+    z = [data.draw(small) for _ in range(n)]
+    J = tuple(tuple(around(a) for a in row) for row in A)
+    box = tuple(around(v) for v in z)
+    m = tuple(float(c.mid()) if float(c.mid()) in c else v for c, v in zip(box, z))
+    fm = tuple(O(-sum(a * (v - Q(p)) for a, v, p in zip(row, z, m))) for row in A)
+    with pytest.MonkeyPatch.context() as patch:
+        if every:
+            patch.setattr(solver, '_foresee', lambda *args: True)
+        narrowed = solver._by_rows(box, J, fm, m)
+    assert narrowed is not None and all(v in c and c.issubset(b) for v, c, b in zip(z, narrowed, box)), narrowed
+
+
+def test_choose_by_the_jacobian():
+    """the coordinate that moves F most, rows scaled alike, is bisected; one under 1/8 of the widest only
+    last; the widest where the jacobian is not finite"""
+    def choice(box, J):
+        return solver._choose(box, 0, J)[0]
+    box = (O(1, 3), O(1, 2))
+    assert choice(box, None) == 0
+    assert choice(box, ((O(1), O(-8, 0)), (O(100), O(-900)))) == 1
+    assert choice((O(1, 3), O(1, 1.125)), ((O(1), O(1000)), (O(1), O(1000)))) == 0
+    assert choice(box, ((O(1), O(-8, math.inf)), (O(1), O(9)))) == 0
+    assert choice(box, ((O(0), O(0)), (O(0), O(0)))) == 0
 
 
 def test_inverse():

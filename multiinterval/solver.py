@@ -75,6 +75,7 @@ from multiinterval.reverse import mul_rev
 _MAX = 1.7976931348623157e308  # the largest float
 _SPAN = 16  # a piece wider than this factor in magnitude is split in the middle of its exponents
 _PAST_TOL = 8  # newton steps on a piece already narrower than tol, to prove its zero unique
+_ROW_SWEEPS = 4  # sweeps of `_by_rows` over every row and coordinate, while one narrows
 
 
 @dataclass(frozen=True)
@@ -321,10 +322,13 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
       row by row `Z[i] = Z[i] ∩ (m[i] + mul_rev(Mx[i][i], -b[i] - Σ_{j≠i} Mx[i][j] (Z[j] - m[j])))`,
       each row using the rows before it. valid since a zero `z` gives a real `A` with rows in `J(H)`
       and `F(m) + A (z - m) = 0`. where `0 ∈ Mx[i][i]` the row is two pieces: the box splits there
+    * where that did not halve the box, or split it, **the narrowing by F's own rows** (`_by_rows`): the
+      same step without `Y`, for every row and coordinate that floats expect it to help
 
     then `newton`'s rules: a unique box is narrowed while the step narrows it; an unproved one goes
     on while the step halves it (and past `tol` for a few steps); else it is **bisected**, a wide
-    component first (round robin), else the widest. before an unproved box is output, **its
+    component first (round robin), else the one that moves `F` most over the box by its jacobian
+    (`_choose`), else the widest. before an unproved box is output, **its
     simplest point** (the simplest rational of each closed component, when inside it) is output
     alone as a unique zero if `F` is exactly `[0]` there, the rest of the box going back as up to
     2n boxes; else krawczyk's test runs once more on the box **inflated and clipped to its region**
@@ -378,18 +382,23 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
                 # a point: its zero is certain when every value is exactly [0]
                 roots.append(RootBox(box, all(v == type(v)(0) for v in values)))
                 continue
+            J = None
             if not any(_wide(c) for c in box):
                 J, smooth = _jacobian(F, box)
                 m = _points(box)
-                if smooth and m is not None:
-                    Mx, b = _precondition(J, _values(F, tuple(map(OutwardMultiInterval, m))))
+                if not smooth or m is None:
+                    J = None
+                else:
+                    fm = _values(F, tuple(map(OutwardMultiInterval, m)))
+                    Mx, b = _precondition(J, fm)
                     unique = unique or _krawczyk(box, Mx, b, m)
                     narrowed = _gauss_seidel(box, Mx, b, m)
                     if not narrowed:
                         continue
                     if len(narrowed) > 1:
-                        pieces = list(zip(narrowed, _regions(region, narrowed)))
-                        work.extend((p, False, past, turn, r) for p, r in reversed(pieces))
+                        # the regions are cut between the pieces before the rows narrow each of them
+                        pieces = [(_by_rows(p, J, fm, m), r) for p, r in zip(narrowed, _regions(region, narrowed))]
+                        work.extend((p, False, past, turn, r) for p, r in reversed(pieces) if p is not None)
                         continue
                     narrowed = narrowed[0]
                     if unique:
@@ -398,12 +407,16 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
                         else:
                             roots.append(RootBox(narrowed, True))
                         continue
+                    if 2 * _width(narrowed) > _width(box) > tol:
+                        narrowed = _by_rows(narrowed, J, fm, m)
+                        if narrowed is None:
+                            continue
                     width = _width(narrowed)
                     if 2 * width <= _width(box) and (width > tol or past < _PAST_TOL):
                         work.append((narrowed, False, past + (width <= tol), turn, region))
                         continue
                     box = narrowed
-            if _width(box) <= tol or (choice := _choose(box, turn)) is None:
+            if _width(box) <= tol or (choice := _choose(box, turn, J)) is None:
                 _finish_box(F, box, unique, region, roots, work, turn)
                 continue
             k, halves = choice
@@ -566,6 +579,72 @@ def _gauss_seidel(box: Any, Mx: Any, b: Any, m: Any) -> tuple:
     return (tuple(Z),)
 
 
+def _by_rows(box: Any, J: Any, fm: Any, m: Any) -> Any:
+    """
+    the box narrowed by F's own rows (IV-15): for a row i and a coordinate j, `Z[j] = hull(Z[j] ∩ (m[j] +
+    mul_rev(J[i][j], -F(m)[i] - Σ_{k≠j} J[i][k] (Z[k] - m[k]))))`; None if one is empty, so the box has no zero.
+    valid for any box inside the one `J` is over, as `_gauss_seidel` is, with the identity as the preconditioner.
+    where `mid J` is near singular (a box across the fold of `u ** 2 - q`), its inverse mixes the wide row into
+    every other, and a row whose partials are narrow (a linear one) says more by itself
+
+    `_foresee` tries each (i, j) in plain floats first, a hundred times cheaper than the sets, and only a step it
+    expects to take a tenth of the coordinate or more is done. it only chooses: the sets alone narrow the box, and a
+    step not taken loses nothing but width
+    """
+    n = len(box)
+    Z = list(box)
+    try:
+        A = [[(float(s.inf), float(s.sup)) for s in row] for row in J]
+        f = [(float(s.inf), float(s.sup)) for s in fm]
+        d = [(float(z.inf - p), float(z.sup - p)) for z, p in zip(Z, m)]
+    except (OverflowError, ValueError):   # beyond the doubles
+        return box
+    for _ in range(_ROW_SWEEPS):
+        moved = False
+        for i, j in itertools.product(range(n), repeat=2):
+            if not _foresee(A[i], f[i], d, j):
+                continue
+            c = -fm[i]
+            for k in range(n):
+                if k != j:
+                    c = c - J[i][k] * (Z[k] - m[k])
+            z = Z[j] & (m[j] + mul_rev(J[i][j], c))
+            if not z:
+                return None
+            Z[j] = z.hull
+            d[j] = (float(Z[j].inf - m[j]), float(Z[j].sup - m[j]))
+            moved = True
+        if not moved:
+            break
+    return tuple(Z)
+
+
+def _foresee(row: Any, f: Any, d: Any, j: int) -> bool:
+    """whether the row (of `J`, `f` its `F(m)`, `d` the box less m, each as float ends, nothing rounded outward) is
+    expected to take a tenth or more off coordinate j; False where the floats cannot tell (an inf, a nan)"""
+    a, b = row[j]
+    p, q = -f[1], -f[0]
+    for k, ((u, v), (s, t)) in enumerate(zip(row, d)):
+        if k != j:
+            corners = (u * s, u * t, v * s, v * t)
+            p, q = p - max(corners), q - min(corners)
+    lo, hi = d[j]
+    if a <= 0 <= b:
+        if not (p > 0 or q < 0):
+            return False
+        # c / y for y on each side of 0: up to `left`, and from `right`
+        if p > 0:
+            left, right = (p / a if a else -math.inf), (p / b if b else math.inf)
+        else:
+            left, right = (q / b if b else -math.inf), (q / a if a else math.inf)
+        new_lo, new_hi = (lo if lo <= left else right), (hi if hi >= right else left)
+    else:
+        corners = (p / a, p / b, q / a, q / b)
+        new_lo, new_hi = min(corners), max(corners)
+    new_lo, new_hi = max(lo, new_lo), min(hi, new_hi)
+    return new_lo > new_hi or new_hi - new_lo < 0.9 * (hi - lo)
+
+
 def _width(box: Any) -> Any:
     return max(c.wid() for c in box)
 
@@ -576,18 +655,46 @@ def _wide(c: Any) -> bool:
     return not c.is_finite or _magnitude_split(c) is not None
 
 
-def _choose(box: Any, turn: int) -> Any:
+def _choose(box: Any, turn: int, J: Any = None) -> Any:
     """the coordinate to bisect and its halves: a wide component first, round robin from `turn` (x
     on `[-inf, inf]²` split to its scale while y stays the whole line prunes nothing), then the
-    other components, widest first (ties to the lower index); None if no component can be split"""
+    other components, by `_sway` where the step gave a jacobian `J`, but one narrower than 1/8 of the
+    widest last, so that no component is starved; else widest first (ties to the lower index); None
+    if no component can be split"""
     n = len(box)
     wide = [k % n for k in range(turn, turn + n) if _wide(box[k % n])]
-    rest = sorted((k for k in range(n) if not _wide(box[k])), key=lambda k: -box[k].wid())
+    rest = [k for k in range(n) if k not in wide]
+    sway = _sway(box, J) if J is not None else None
+    if sway is None:
+        rest.sort(key=lambda k: -box[k].wid())
+    else:
+        widest = _width(box)
+        rest.sort(key=lambda k: (8 * box[k].wid() < widest, -sway[k], -box[k].wid()))
     for k in wide + rest:
         halves = _bisect(box[k])
         if halves is not None:
             return k, halves
     return None
+
+
+def _sway(box: Any, J: Any) -> Optional[list]:
+    """how much each coordinate moves F over the box: `Σ_i |J[i][j]| wid(box[j])`, each row scaled to a
+    largest term of 1 (kearfott's smear, summed). None where a term is not finite. a choice of where to
+    split only: floats, not enclosures"""
+    n = len(box)
+    sway = [0.0] * n
+    try:
+        widths = [float(c.wid()) for c in box]
+        for row in J:
+            terms = [max(abs(float(s.inf)), abs(float(s.sup))) * w for s, w in zip(row, widths)]
+            top = max(terms)
+            if not math.isfinite(sum(terms)):
+                return None
+            if top > 0:
+                sway = [a + t / top for a, t in zip(sway, terms)]
+    except (OverflowError, ValueError):
+        return None
+    return sway
 
 
 def _simplest_between(lo: Fraction, hi: Fraction) -> Fraction:
