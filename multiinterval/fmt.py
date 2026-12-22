@@ -124,16 +124,22 @@ def format_cuts(cuts: Cuts) -> str:
 
 # PARSE
 
+def _check_str(text: object) -> None:
+    if not isinstance(text, str):
+        raise TypeError(f'expected a str, got {type(text).__name__}')
+
+
 def parse_value(text: str) -> Value:
     """
-    one number of the grammar (the module docstring), white space around it; anything else is a ValueError.
-    it read any text before (m14b-open, 2026-10-05): it deleted all white space and every leading sign, so
+    one number of the grammar (the module docstring), white space around it; anything else is a ValueError
+    (a non-str a TypeError). it read any text before (m14b-open, 2026-10-05): it deleted all white space and every leading sign, so
     `'+-5'` was 5 and `'1 2'` was 12. the type is the shape's: a fraction is a Fraction, a number with `.` or
     an exponent a float, else an int
 
     >>> parse_value(' -5'), parse_value('1 / 0x3'), parse_value('1_000.5')
     (-5, Fraction(1, 3), 1000.5)
     """
+    _check_str(text)
     match = _VALUE.fullmatch(text)
     if match is None:
         raise ValueError(f'cannot parse {_shown(text)!r}: not a number')
@@ -281,4 +287,5 @@ def parse(text: str) -> Cuts:
     >>> format_cuts(parse('{[1,2), [2,3]}'))
     '[1, 3]'
     """
+    _check_str(text)
     return _Parser(text).parse()

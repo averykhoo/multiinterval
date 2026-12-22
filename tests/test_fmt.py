@@ -43,6 +43,9 @@ from hypothesis import strategies as st
 
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
+from multiinterval import ieee1788
+from multiinterval import text_to_decorated_interval
+from multiinterval import text_to_interval
 from multiinterval.cuts import Cut
 from multiinterval.cuts import Side
 from multiinterval.fmt import _tokenize
@@ -838,3 +841,16 @@ def test_parse_value_agrees_with_python_on_hex(text):
         return
     assert expected is not None, f'int(s, 0) refuses {text!r}, the grammar reads it as {value!r}'
     assert type(value) is int and value == expected
+
+
+@pytest.mark.parametrize('text_parser', (
+        MultiInterval.parse, OutwardMultiInterval.parse, parse, parse_value,
+        text_to_interval, text_to_decorated_interval,
+        ieee1788.text_to_interval, ieee1788.text_to_decorated_interval,
+))
+@pytest.mark.parametrize('value', (5, 1.5, None, b'[1, 2]', ['[1, 2]']))
+def test_a_non_str_is_a_type_error_that_names_a_str(text_parser, value):
+    """IV-71: `parse(5)` said `object of type 'int' has no len()`"""
+    with pytest.raises(TypeError) as error:
+        text_parser(value)
+    assert str(error.value) == f'expected a str, got {type(value).__name__}'
