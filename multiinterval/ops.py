@@ -25,6 +25,8 @@ python's float leaks at infinity (`0 * inf`, `inf - inf`, `Fraction(1) / inf`) a
 symbolically here, so an infinite operand never makes a result float. a float corner is rounded to
 nearest, or with `outward=True` computed exactly and rounded down for a low end and up for a high
 one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the exact result.
+to nearest with floats and exact numbers mixed, `+ - * /` have a gap only where the exact result has one
+(`nearest_union`, IV-72); all-float operands round each box before the union and can lose a point (D-134).
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(reciprocal(parse('[-1, 0]')))
@@ -42,11 +44,14 @@ one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the
 """
 import math
 import operator
+from bisect import bisect_right
 from fractions import Fraction
 from functools import lru_cache
+from itertools import product
 from numbers import Integral
 from typing import Any
 from typing import Callable
+from typing import List
 from typing import Optional
 from typing import Tuple
 
@@ -57,6 +62,7 @@ from multiinterval.applicator import Piece
 from multiinterval.applicator import Unbuilt
 from multiinterval.applicator import apply_binary
 from multiinterval.applicator import apply_unary
+from multiinterval.applicator import evaluate_box
 from multiinterval.applicator import is_infinite
 from multiinterval.applicator import sign
 from multiinterval.applicator import signed_inf
@@ -67,7 +73,9 @@ from multiinterval.cuts import Side
 from multiinterval.cuts import Value
 from multiinterval.cuts import above
 from multiinterval.cuts import below
+from multiinterval.cuts import end_cut
 from multiinterval.cuts import mirror
+from multiinterval.cuts import start_cut
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.kernel import Cuts
@@ -186,10 +194,65 @@ def _max_attained(v: Value, box: Box) -> bool:
     return (_holds(a, v) and _reaches(b, v, False)) or (_holds(b, v) and _reaches(a, v, False))
 
 
-ADD = OpDescriptor('add', _add, monotone=(1, 1))
-SUB = OpDescriptor('sub', _sub, monotone=(1, -1))
-MUL = OpDescriptor('mul', _mul, split_points=(0,))
-DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole)
+def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]], boxes: List[Pair],
+                    result: Cuts) -> Cuts:
+    """
+    the nearest result of `+ - * /`: `result`, the union of the rounded boxes, unless rounding them first can have
+    misplaced an end, then `nearest_union` (IV-72). only with floats and exact numbers mixed: all-float results
+    stay as they are (D-134), all-exact ones are never rounded
+
+    the test is cheap because it is rarely true, and enough because rounding is monotone: a box's end and its exact
+    end round to one double. so where the exact union has no gap but `result` has one, both sides of that gap round to
+    one double; and where `result` ends at one box's exact number inside the exact union, another box's float end is
+    the double that number rounds to. (one box alone can end at an exact corner a hair inside its exact end, as a
+    single-box result does: that stays)
+    """
+    if not _misplaced(boxes, result) or not mixed(*operands):
+        return result
+    exact = []
+    for box in product(*([(_exactly_valued(lo), lo_closed, _exactly_valued(hi), hi_closed) for lo, lo_closed, hi, hi_closed in pieces]
+                         for pieces in split)):
+        image = evaluate_box(desc, box)
+        if image is not None:  # the same boxes as in `boxes`: only infinite and zero operands have no value
+            lo, lo_closed, hi, hi_closed = image
+            exact.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+    kept_cuts = {cut for pair in boxes for cut in pair if type(cut.value) is not float}
+    kept_values = {cut.value for cut in kept_cuts}
+
+    def keep(v: Value, start: bool, closed: bool) -> bool:
+        # an exact corner beats a float one of the same value (D31). a double needs no rounding, so its type is the
+        # one the union of the boxes gives: exact if an exact corner gives this very cut
+        if v not in kept_values:
+            return False
+        return _double(v) != v or (start_cut(v, closed) if start else end_cut(v, closed)) in kept_cuts
+    return nearest_union(exact, boxes, keep)
+
+
+def _misplaced(boxes: List[Pair], result: Cuts) -> bool:
+    """can rounding each box first have misplaced an end of their union? see `_settle_nearest`"""
+    for i in range(1, len(result) - 1, 2):
+        hi, lo = result[i][0], result[i + 1][0]
+        if hi == lo or ((type(hi) is float or type(lo) is float) and _double(hi) == _double(lo)):
+            return True
+    kept = [cut[0] for cut in result if type(cut[0]) is not float]
+    if not kept:
+        return False
+    floats = {cut[0] for pair in boxes for cut in pair if type(cut[0]) is float}
+    return bool(floats) and any(_double(v) in floats for v in kept)
+
+
+def _double(v: Value) -> float:
+    return v if isinstance(v, float) else round_rational(v, NEAREST)
+
+
+def _exactly_valued(v: Value) -> Value:
+    return Fraction(v) if is_float(v) else v
+
+
+ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest)
+SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest)
+MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest)
+DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest)
 RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole)
 NEG = OpDescriptor('neg', _neg)
 POS = OpDescriptor('pos', _pos)
@@ -228,7 +291,7 @@ def outward(desc: OpDescriptor) -> OpDescriptor:
                 return answer
             return round_rational(exact(*args), direction)
         return rounded
-    return desc._replace(fn=exact, rounded=(rounding(DOWN), rounding(UP)))
+    return desc._replace(fn=exact, rounded=(rounding(DOWN), rounding(UP)), settle=None)
 
 
 # the descriptors that round (neg, pos, abs, min and max are exact on floats)
@@ -602,6 +665,51 @@ def _round_end(v: Value, closed: bool, start: bool, keep: ExactEnd, outward: boo
         return round_rational(v, NEAREST), closed  # to nearest a flag is conservative, as `round_piece` keeps it
     rounded = round_rational(v, DOWN if start else UP)
     return rounded, closed and rounded == v
+
+
+def nearest_union(exact: List[Pair], rounded: List[Pair], keep: ExactEnd) -> Cuts:
+    """
+    to nearest with floats and exact ends mixed: the union of the boxes' `exact` pieces, each of its pieces rounded to
+    one piece (D-144; `%` IV-68, `+ - * /` IV-72). `rounded` is each box's own rounded piece, in the same order.
+    rounding the boxes before the union lost a point where two of them overlap by less than an ulp:
+    `(0.0, 1.0) + {0, 1 - 10**-20}` is `(0, 1)` and `(1 - 10**-20, 2 - 10**-20)`, whose start rounds onto 1.0, open on
+    both sides
+
+    an end of the union is kept or rounded as `round_ends` does it. a box's float end that rounds past it still counts,
+    as python's own answers do: `[-1e-20, 5.0] % 3` is `[0.0, 3]`, since `-1e-20 % 3` is 3.0 to nearest. a point of the
+    union is one point
+    """
+    union = kernel.normalize(exact)
+    starts = union[::2]
+    pieces = list(kernel.pairs(union))
+    out = []
+    for piece in pieces:
+        low, high = round_ends(piece, keep, outward=False)
+        out.append((low, high))
+    for (box_start, _), (box_low, box_high) in zip(exact, rounded):
+        i = bisect_right(starts, box_start) - 1  # the union's piece this box lies in
+        piece = pieces[i]
+        if piece[0].value == piece[1].value:
+            continue
+        low, high = out[i]
+        out[i] = (_further(low, box_low, piece, True) if box_low <= low else low,
+                  _further(high, box_high, piece, False) if box_high >= high else high)
+    return kernel.normalize(out)
+
+
+def _further(end: Cut, box_end: Cut, piece: Pair, start: bool) -> Cut:
+    """
+    an end of the rounded union piece, for a box's end at it or further out: the box's, if a float (or the infinity it
+    overflowed to). a box's exact end is `end`'s own number (`end` with the flag further out), or lies inside the
+    union and is no end of the result, but then it shows that the union reaches past `end`'s value: `end`, closed if
+    the exact `piece` holds it
+    """
+    if isinstance(box_end.value, float):
+        return box_end if box_end != end else end
+    reached = box_end.value == end.value and box_end != end
+    if reached or (isinstance(end.value, float) and piece[0] <= below(end.value) and above(end.value) <= piece[1]):
+        return start_cut(end.value, True) if start else end_cut(end.value, True)
+    return end
 
 
 def power(a: Cuts, n: int, outward: bool = False) -> Cuts:

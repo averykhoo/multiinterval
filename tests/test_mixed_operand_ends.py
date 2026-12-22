@@ -11,6 +11,7 @@ and with every finite end a float it is the exact result rounded once, both unch
   outward, the exact result is inside the result (containment), and the result is inside what the op gave
   before IV-62 (`float_cuts` of the exact result: tighten only)
 * all-float and all-exact operands give what they gave before, types included
+* `+ - * /` run under the same oracle since IV-72: with a mix, a gap to nearest only where the exact result has one
 """
 import math
 import warnings
@@ -48,6 +49,7 @@ from tests.strategies import infinities
 M, O = MultiInterval, OutwardMultiInterval
 F = Fraction
 THIRD = F(1, 3)
+_NEAR_ONE = 1 - F(1, 10 ** 20)
 
 
 def _inf(v):
@@ -115,6 +117,82 @@ def test_mod_has_a_gap_only_where_the_exact_result_has_one(cls):
     dividend = open_piece(-1.3199842219447736e-179, 0.0).cuts + open_piece(0.0, 3.0).cuts
     assert _ends(cls.from_cuts(dividend) % F(5, 3)) == [
         ((0.0, float, True), (1.6666666666666667, float, False) if nearest else (F(5, 3), F, False))]
+
+
+def _set(*parts):
+    return M.from_cuts(kernel.normalize(kernel.piece(*p) for p in parts))
+
+
+def _points(*values):
+    return _set(*((v, v) for v in values))
+
+
+def test_arithmetic_has_a_gap_only_where_the_exact_result_has_one():
+    """IV-72: `+ - * /` to nearest rounded each box before the union, so two boxes that overlap by less than an ulp
+    could both end open at one double, which was then in neither"""
+    unit, double = _set((0.0, 1.0, False, False)), _set((1.0, 2.0, False, False))
+    assert _ends(unit + _points(0, _NEAR_ONE)) == [((0.0, float, False), (2.0, float, False))]
+    assert _ends(_points(0, _NEAR_ONE) + unit) == [((0.0, float, False), (2.0, float, False))]
+    assert _ends(unit - _points(0, -_NEAR_ONE)) == [((0.0, float, False), (2.0, float, False))]
+    assert _ends(double * _points(1, 2 * _NEAR_ONE)) == [((1.0, float, False), (4.0, float, False))]
+    assert _ends(double / _points(1, F(1, 2) / _NEAR_ONE)) == [((1.0, float, False), (4.0, float, False))]
+    # the same between an exact end and a float one: the start `0.0 + 2 - 10**-17` rounds to 2.0, past the exact end 2 - 10**-18
+    a, b = _set((0.0, 1 - F(1, 10 ** 18), False, False)), _points(1, 2 - F(1, 10 ** 17))
+    assert _ends(a + b) == [((1.0, float, False), (3 - F(1, 10 ** 17) - F(1, 10 ** 18), F, False))]
+    # a gap the exact result has stays, one point or less than an ulp wide
+    for step in (1, 1 + F(1, 10 ** 20)):
+        assert _ends(unit + _points(0, step)) == [((0.0, float, False), (1.0, float, False)),
+                                                  ((1.0, float, False), (2.0, float, False))]
+
+
+def test_an_arithmetic_end_inside_the_exact_result_is_no_exact_end():
+    """IV-72 (D-144): one box's exact end inside the exact result is not reported as its end. the exact end is
+    `-0.1 + 0`, which rounds to -0.1; -1/10 lies inside, and so does the double, which is closed"""
+    a = _set((F(-19, 2), 0, False, True))
+    got = a - _points(F(1, 10), 0.09999999999999999)
+    assert _ends(got) == [((F(-48, 5), F, False), (-0.09999999999999999, float, True))]
+    got = a + _points(F(-1, 10), -0.10000000000000003)
+    assert _ends(got) == [((-9.6, float, True), (F(-1, 10), F, True))]  # -9.5 - 0.10000000000000003 is below -48/5
+
+
+def test_arithmetic_keeps_an_exact_point_one_point():
+    """D31 across boxes: `(1/3 - 0.1) + 0.1` is exactly 1/3, as `1/3 + 0` is: one point, not `{[1/3], [0.3333333333333333]}`"""
+    rest = THIRD - F(0.1)
+    a, b = _points(THIRD, rest), _points(0, 0.1)
+    got = _ends(a + b)
+    assert ((THIRD, F, True), (THIRD, F, True)) in got
+    assert len(got) == 3  # rest, 1/3 (from two boxes), 1/3 + 0.1
+
+
+def test_arithmetic_keeps_pythons_float_answers():
+    """D-138: a box's float end that rounds past another box's exact end still counts, as python's own answer does: here
+    `0.0625 + t` is a hair below 1/10 and rounds to 0.1, which is above 1/10"""
+    tiny = F(1, 10 ** 20)
+    t = F(1, 10) - F(1, 16) - tiny
+    assert 0.0625 + t == 0.1 and F(0.1) > F(1, 10)
+    got = _set((0, 0.0625), (F(1, 16) + tiny,) * 2) + _set((0, t))
+    assert _ends(got) == [((0, int, True), (0.1, float, True))]
+
+
+def test_arithmetic_keeps_the_crossed_shape():
+    """D-29, D-138: a piece whose float end rounds past its exact one is the piece between the two values, each end
+    keeping its flag, beside another box too"""
+    lo, hi = F(0.1) + F(1, 3), F(0.1) + F(1, 3) + F(1, 10 ** 20)  # [0.1, 0.1 + 10**-20) + 1/3, 0.1 a float
+    a = _set((0.1, F(0.1) + F(1, 10 ** 20), True, False))
+    near = float(lo)
+    assert near > hi
+    crossed = [((hi, F, False), (near, float, True))]
+    assert _ends(a + THIRD) == crossed
+    assert _ends(a + _points(THIRD, 5))[0] == crossed[0]
+
+
+def test_all_float_arithmetic_keeps_its_gap():
+    """D-134: all-float results stay bit for bit, a gap the exact result lacks included (whether they may change is the
+    owner's call, IV-72): 0.1 + 0.4 is a hair above the double it rounds to"""
+    total = 0.1 + 0.4
+    assert F(0.1) + F(0.4) > F(total)
+    got = _set((0.0, 0.1, False, False)) + _points(0.4, total)
+    assert _ends(got) == [((0.4, float, False), (total, float, False)), ((total, float, False), (0.1 + total, float, False))]
 
 
 def test_floordiv_keeps_the_integer_an_exact_corner_gives():
@@ -229,6 +307,10 @@ OPS = {
     'cancel_minus': (2, ops.cancel_minus),
 }
 
+# `+ - * /` decided each end per corner before IV-62 and join the oracle for IV-72 (one piece per exact piece)
+ARITHMETIC = {'add': (2, ops.add), 'sub': (2, ops.sub), 'mul': (2, ops.mul), 'div': (2, ops.div)}
+ORACLE_OPS = {**OPS, **ARITHMETIC}
+
 mixed_tuples = cut_tuples(max_pieces=2)
 
 
@@ -251,7 +333,7 @@ def _old_mod(a, b, outward):
 
 def _before(name, operands, outward):
     """what the op gave before IV-62: the exact result, every finite end rounded once if a float is in"""
-    arity, fn = OPS[name]
+    arity, fn = ORACLE_OPS[name]
     if name == 'hypot':
         return _quiet(_old_hypot, *operands, outward)
     if name == 'mod' and any(has_finite_float(x) for x in operands):
@@ -264,7 +346,7 @@ def _cut_set(cuts):
     return {(cut.value, cut.side) for cut in cuts}
 
 
-@pytest.mark.parametrize('name', sorted(OPS))
+@pytest.mark.parametrize('name', sorted(ORACLE_OPS))
 @pytest.mark.parametrize('outward', [True, False])
 @settings(max_examples=120, deadline=None)
 @given(a=mixed_tuples, b=mixed_tuples, c=mixed_tuples)
@@ -279,8 +361,16 @@ def _cut_set(cuts):
 # from the float 0.0 dividend end's box) rounds to 0.0 (IV-68)
 @example(a=(Cut(0.0, Side.BELOW), Cut(F(1, 10 ** 400), Side.BELOW)),
          b=(Cut(-F(12, 11), Side.BELOW), Cut(1.65, Side.ABOVE)), c=())
+# IV-72: `(0.0, 1.0) + {0, 1 - 10**-20}` to nearest was `(0.0, 1.0) | (1.0, 2.0)`; the exact result is one piece
+@example(a=(Cut(0.0, Side.ABOVE), Cut(1.0, Side.BELOW)),
+         b=(Cut(0, Side.BELOW), Cut(0, Side.ABOVE), Cut(_NEAR_ONE, Side.BELOW), Cut(_NEAR_ONE, Side.ABOVE)), c=())
+# the same for `*` and `/`: (1.0, 2.0) scaled by 1 and by a hair under 2, or over 1/2
+@example(a=(Cut(1.0, Side.ABOVE), Cut(2.0, Side.BELOW)),
+         b=(Cut(1, Side.BELOW), Cut(1, Side.ABOVE), Cut(2 * _NEAR_ONE, Side.BELOW), Cut(2 * _NEAR_ONE, Side.ABOVE)), c=())
+@example(a=(Cut(1.0, Side.ABOVE), Cut(2.0, Side.BELOW)),
+         b=(Cut(F(1, 2) / _NEAR_ONE, Side.BELOW), Cut(F(1, 2) / _NEAR_ONE, Side.ABOVE), Cut(1, Side.BELOW), Cut(1, Side.ABOVE)), c=())
 def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
-    arity, fn = OPS[name]
+    arity, fn = ORACLE_OPS[name]
     operands = (a, b, c)[:arity]
     result = _quiet(fn, *operands, outward)
     exact = _quiet(fn, *(exact_cuts(x) for x in operands), outward)
@@ -292,10 +382,15 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
         if not is_float(cut.value) and not _inf(cut.value):  # an exact end: the exact result's own cut
             # (to nearest, a float piece rounded onto an exact end of another merges into it, and the kernel's tie
             # rule keeps the exact number with the union's flag: a flag to nearest is conservative, the value exact)
-            assert (cut.value, cut.side) in exact_cuts_set if outward else cut.value in {v for v, _ in exact_cuts_set}, why
-    if outward or name != 'mod' or ops.mixed(*operands):
+            if outward:
+                assert (cut.value, cut.side) in exact_cuts_set, why
+            elif name in ARITHMETIC:  # within one box, a float corner can round past an exact corner a hair inside it
+                assert round_rational(cut.value, NEAREST) in {v if _inf(v) else round_rational(v, NEAREST) for v, _ in exact_cuts_set}, why
+            else:
+                assert cut.value in {v for v, _ in exact_cuts_set}, why
+    if outward or name not in ('mod', *ARITHMETIC) or ops.mixed(*operands):
         # a gap only where the exact result has one: each exact piece is rounded to one piece, and some merge. all-float
-        # `%` to nearest rounds each box's piece before the union and can leave out a point (kept as is, D-134)
+        # `% + - * /` to nearest round each box's piece before the union and can leave out a point (kept as is, D-134)
         assert len(list(pieces(result))) <= len(list(pieces(exact))), why
     if outward:
         assert is_subset(exact, result), why  # containment: never lost
@@ -312,7 +407,8 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
                 assert got_closed == (closed and got == end), why  # a moved end is open, a kept one keeps its flag
             else:  # to nearest a piece's ends can cross, so a hull end is between the exact end and its nearest double
                 near = round_rational(end, NEAREST)
-                assert min(end, near) <= got <= max(end, near), why
+                assert (min(end, near) <= got <= max(end, near)
+                        or name in ARITHMETIC and not _inf(got) and round_rational(got, NEAREST) == near), why
 
 
 @pytest.mark.parametrize('name', sorted(OPS))

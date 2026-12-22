@@ -14,7 +14,8 @@ an op is an `OpDescriptor`; `apply_unary` and `apply_binary` take and return cut
    edge (`inf + y`, `0 * y`, `x / inf`, `x / 0`) whose fixed coordinate is inside the box. for a
    finite endpoint of an injective op only the corner can do it, which is the corner-flag rule;
    infinite endpoints and flat spots need the edges
-4. union the boxes and normalize
+4. union the boxes and normalize. a rounded box end can miss its neighbour, so to nearest with floats and
+   exact numbers mixed the descriptor's `settle` gives one piece per piece of the exact union (IV-72)
 
 attainment is decided per box, exactly, which gives the same union as deciding it against the full
 operands. the face rule assumes what holds for `+ - * /` once split at zero: along an edge the op is
@@ -69,6 +70,8 @@ class OpDescriptor(NamedTuple):
       through it
     * `pole(args, dirs)`: the value where `fn` has none but a limit from the piece's side does
       (`x / 0`); `dirs[i]` is +1 / -1 if piece i extends above / below `args[i]`, 0 if degenerate
+    * `settle(desc, operands, split, boxes, union)`: called when more than one box has a value, with the
+      operands' split pieces, the boxes' cut pairs and their union; it returns the op's result
     """
     name: str
     fn: Callable[..., Optional[Value]]
@@ -77,6 +80,7 @@ class OpDescriptor(NamedTuple):
     attained: Optional[Callable[[Value, Box], bool]] = None
     rounded: Optional[Tuple[Callable[..., Value], Callable[..., Value]]] = None
     pole: Optional[Callable[[tuple, tuple], Optional[Value]]] = None
+    settle: Optional[Callable[..., Cuts]] = None
 
 
 class Unbuilt:
@@ -141,7 +145,10 @@ def _apply(desc: OpDescriptor, operands: Tuple[Cuts, ...]) -> Cuts:
         warn(IndeterminateResultWarning,
              f'{desc.name}({shown}) has no value at any point (an indeterminate form, or a pole with '
              f'no side), so that part contributes nothing')
-    return kernel.normalize(out)
+    union = kernel.normalize(out)
+    if desc.settle is not None and len(out) > 1:
+        return desc.settle(desc, operands, split, out, union)
+    return union
 
 
 # SPLITTING

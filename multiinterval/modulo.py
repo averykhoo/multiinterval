@@ -65,7 +65,6 @@ again: the direction a value was approached from is lost at a degenerate point, 
 '[1]'
 """
 import math
-from bisect import bisect_right
 from fractions import Fraction
 from itertools import product
 from typing import Any
@@ -80,8 +79,6 @@ from multiinterval import steps
 from multiinterval.applicator import is_infinite
 from multiinterval.applicator import split_pieces
 from multiinterval.applicator import warn
-from multiinterval.cuts import Cut
-from multiinterval.cuts import Side
 from multiinterval.cuts import Value
 from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import EmptySetPropagationWarning
@@ -165,13 +162,8 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
 
 def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any]) -> Cuts:
     """
-    to nearest with floats and exact ends mixed: the boxes' exact union, each of its pieces rounded to one piece
-    (IV-68). rounding each box before the union lost a point where two boxes overlap by less than an ulp:
-    `(-2, 4e-257) % (-inf, -2)` is `(-2, 0)` from one box and `(-inf, -2 + 4e-257)` from the other, whose end
-    rounds onto -2, open on both sides.
-
-    an end of the union is kept or rounded as `_round_tagged` does it. a box's float end that rounds past it still
-    counts, as python's own answers do: `[-1e-20, 5.0] % 3` is `[0.0, 3]`, since `-1e-20 % 3` is 3.0 to nearest
+    to nearest with floats and exact ends mixed: one rounded piece per piece of the boxes' exact union
+    (`ops.nearest_union`, IV-68), an end kept or rounded as `_round_tagged` does it
     """
     exact_zeros = set()  # the 0 cuts a box with no float end gives: exact, as (is a start, closed)
     exact = []
@@ -186,31 +178,7 @@ def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any]) -> C
 
     def keep(v: Value, start: bool, closed: bool) -> bool:
         return (start, closed) in exact_zeros if v == 0 else v in exact_values
-
-    union = kernel.normalize(exact)
-    starts = union[::2]
-    out = []
-    for pair in zip(starts, union[1::2]):
-        low, high = ops.round_ends(pair, keep, outward=False)
-        out.append((low, high))
-    for (box_start, _), (box_low, box_high) in zip(exact, rounded):
-        i = bisect_right(starts, box_start) - 1  # the union's piece this box lies in
-        low, high = out[i]
-        out[i] = _further(low, box_low, box_low < low), _further(high, box_high, box_high > high)
-    return kernel.normalize(out)
-
-
-def _further(end: Cut, box_end: Cut, past: bool) -> Cut:
-    """
-    the union's rounded end, or a box's where that is further out (`past`): a float (or the infinity it overflowed
-    to), or the same value closed. a box's own exact end inside the union is not an end of the result, but it shows that
-    the union reaches past `end`'s value, which is then inside it: `end`, closed. at equal cuts the exact one (D32)
-    """
-    if past:
-        if isinstance(box_end.value, float) or box_end.value == end.value:
-            return box_end
-        return Cut(end.value, Side.BELOW if box_end < end else Side.ABOVE)
-    return box_end if box_end == end and isinstance(end.value, float) else end
+    return ops.nearest_union(exact, rounded, keep)
 
 
 def _mod_by_scalar(dividend_pieces: List[Piece], y: Piece) -> Cuts:
