@@ -465,7 +465,7 @@ showed on 3.12.3 (2026-12-22); those versions are not tested otherwise.
 ## tests
 
 ```
-C:/Users/user/anaconda3/envs/intervals/python.exe -m pytest -q
+python -m pytest -q
 ```
 
 needs `pytest`, `hypothesis`, `python-flint`, `gmpy2`, `numpy` and `pandas` (`pip install -e .[test]`);
