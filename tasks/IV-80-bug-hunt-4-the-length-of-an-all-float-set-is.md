@@ -4,12 +4,14 @@ id: IV-80
 title: 'Bug hunt 4: the length of an all-float set is not rounded once, X // 0 warns of an empty operand, TruthSet of a numpy bool'
 brief: three small ones, each confirmed with a tried fix
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the fourth bug hunt of session 2026-12-22a at 32a4c1b; the verdict under each is a second agent's.
@@ -97,3 +99,8 @@ Seriousness: very low. The library's own comparisons build TruthSets from real b
 Cause: multiinterval/relations.py, TruthSet.__init__: the check `values <= {True, False}` works by equality, so it lets 1, 0, 1.0 and np.bool through, and they are stored unconverted. TruthSet.__bool__ then returns the raw element with `return next(iter(self.values))`.
 
 Fix: Store real bools: in __init__, after the check, `object.__setattr__(self, 'values', frozenset(map(bool, values)))`. This also makes `.values` match its FrozenSet[bool] annotation. Tried on a scratch copy: bool() gives True, True, False, True for np.True_, 1, 0, 1.0, and tests/test_relations.py passes. Rejecting non-bools would also work but would break callers who pass numpy bools today.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: all three fixed, verified by another agent (PASS-WITH-NOTES), its speed note applied; size.length of all-float sets of several pieces changes visibly, in the close digest for the owner
+  residual risk: none
