@@ -4,12 +4,14 @@ id: IV-77
 title: 'Bug hunt 2: numpy ndigits in a decorated round, ints past 4300 digits in time sets and Size, the isotone promise is worded too strongly'
 brief: three small ones; D-29's wording is the owner's
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the second bug hunt of session 2026-12-22a at a1fbe37, each confirmed by a second agent.
@@ -71,3 +73,8 @@ Cause: multiinterval/time_interval.py formats exact values with plain f-strings:
 Fix tried or proposed: Make _fraction_text return `fmt.format_value(v)`, which already writes hex past the limit, and use _fraction_text(...) in the five error messages. For Size, add a __repr__ that formats `length` with cuts._value_repr (kernel already imports from cuts).
 
 The time part was tried on a scratch copy: .sup and .total_duration raise OverflowError naming the accessor, str() prints the end in hex, and test_time_interval passes. The Size part was not tried. The messages then carry thousands of hex digits, so shortening the number there would be kinder.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: all three done and independently checked (260,000 inclusion cases, 388,000 text lines unchanged but for shortened numbers); AC-15's wording is left to the owner, D-29 has an amendment for review
+  residual risk: none
