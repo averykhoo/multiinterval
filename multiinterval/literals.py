@@ -53,6 +53,7 @@ Traceback (most recent call last):
     ...
 multiinterval.errors.UndefinedOperationError: invalid 1788 interval literal '[2, 1]': the lower bound exceeds the upper
 """
+import contextlib
 import math
 import re
 import sys
@@ -482,6 +483,8 @@ def nums_to_interval(lo: Any, hi: Any) -> MultiInterval:
     try:
         lo, hi = normalize_value(lo), normalize_value(hi)
     except ValueError:  # the only one normalize_value raises is for nan
+        with contextlib.suppress(ValueError):
+            normalize_value(hi)  # beside a nan `lo`, a `hi` that is no number is still a TypeError
         raise UndefinedOperationError(f'invalid bounds for 1788 numsToInterval: {shown(lo)}, {shown(hi)}: '
                                       f'nan') from None
     if lo > hi or lo == INF or hi == -INF:

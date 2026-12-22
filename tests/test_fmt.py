@@ -737,7 +737,8 @@ def test_a_leading_separator_in_a_piece_is_refused(text):
 
 
 @pytest.mark.parametrize('text, cuts', [
-    ('', EMPTY), ('{}', EMPTY), ('{ }', EMPTY), ('[]', EMPTY), ('[ ]', EMPTY), ('()', EMPTY), ('( )', EMPTY),
+    ('', EMPTY), (' ', EMPTY), ('\n', EMPTY), ('\t \u00a0', EMPTY),  # white space only pads (IV-78)
+    ('{}', EMPTY), ('{ }', EMPTY), ('[]', EMPTY), ('[ ]', EMPTY), ('()', EMPTY), ('( )', EMPTY),
     ('(1)', EMPTY), ('(1, 1)', EMPTY), ('[1, 1)', EMPTY), ('{[],[]}', EMPTY), ('{ [] , () }', EMPTY),
     ('{[], [1]}', mi(1)), ('[] , [1]', mi(1)), ('{() ∪ (), [2]}', mi(2)), ('{(1), [2]}', mi(2)), ('{[1, 1), 2}', mi(2)),
     ('5', mi(5)), ('[1]', mi(1)), ('{1}', mi(1)), ('{ [1] }', mi(1)), ('[1, 2)', mi((1, 2, True, False))),

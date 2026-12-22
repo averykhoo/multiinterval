@@ -13,7 +13,9 @@ would make it a TypeError where python ran `A.__radd__` before. so every operato
 python's protocol **on our dunders only** (a numpy operand never re-enters numpy): `x.__op__(y)` if
 x is ours, then `y.__rop__(x)` if y is ours, both ours python's own operator (subclass first, so
 `np.add(M, O)` is `M + O`, an `OutwardMultiInterval`); `==` and `!=` fall back to identity, as
-python's do, so `np.float64(2) == M(2)` stays False. numpy hands a scalar on the left of a
+python's do, so `np.float64(2) == M(2)` stays False. an array's element whose class opts out of numpy
+(`__array_ufunc__ = None`: the time classes, the 1788 layer's `Interval`) meets ours by python's own operator
+too, its dunders included: nothing of numpy is there to re-enter. numpy hands a scalar on the left of a
 comparison over as a 0-d array, which is unwrapped first.
 
 **the other ufuncs** are the method that computes the set image of the ufunc's pointwise function
@@ -111,10 +113,15 @@ def _ours(x: Any) -> bool:
     return getattr(type(x), '__array_ufunc__', None) is array_ufunc
 
 
+def _plain(x: Any) -> bool:
+    """ours, or of a class that opts out of numpy (`__array_ufunc__ = None`): its operators run without numpy"""
+    return getattr(type(x), '__array_ufunc__', NotImplemented) in (None, array_ufunc)
+
+
 def _operator(name: str, x: Any, y: Any) -> Any:
-    """python's protocol for `x op y`, run on our dunders only"""
+    """python's protocol for `x op y`, run on our dunders only, or on both operands' where neither is numpy's"""
     forward, reflected, python = _OPERATORS[name]
-    if _ours(x) and _ours(y):
+    if _plain(x) and _plain(y):
         return python(x, y)
     result = NotImplemented
     if _ours(x) and _special(type(x), forward) is not None:

@@ -13,6 +13,7 @@ still run and the rest skip. every property names its oracle, and none is the ho
 * an ndarray meeting one of ours: the scalar path on each python element of `f.tolist()`
 * a foreign real: its exact value, from a stub that holds a `Fraction`
 """
+import datetime
 import math
 import numbers
 import operator
@@ -987,3 +988,40 @@ def test_the_layers_reductions_refuse_what_is_no_number_after_a_nan(np):
         with pytest.raises(TypeError):
             ieee1788.dot([nan, 1], [1, bad])
     assert ieee1788.sum_abs([nan, math.inf]) == math.inf and math.isnan(ieee1788.sum_([nan, 1]))
+
+
+def test_an_element_whose_class_opts_out_of_numpy_meets_ours_as_python_has_it(np):
+    """
+    IV-78: `a * M(2)` for an object array of `TimeDeltaInterval`s was a TypeError, though each element times M(2) is
+    a duration: only our own dunders were tried. every operator ufunc, both orders, against python's operator on
+    the scalars; `DateTimeInterval`, the 1788 layer's `Interval` and the infinite ends opt out of numpy too
+    """
+    from multiinterval import POS_INF, DateTimeInterval, TimeDeltaInterval, ieee1788
+    hour = datetime.timedelta(hours=1)
+    elements = [TimeDeltaInterval(hour, 2 * hour), DateTimeInterval(datetime.datetime(2024, 1, 1)), POS_INF,
+                ieee1788.Interval(1, 2), np.float64(2), np.int8(2), Fraction(1, 2), M(1, 2)]
+
+    def outcome(f):
+        try:
+            return f()
+        except TypeError:
+            return TypeError
+    answered = set()
+    for name, (_, _, op) in numpy_compat._OPERATORS.items():
+        ufunc = getattr(np, name)
+        for element in elements:
+            array = np.empty(1, dtype=object)
+            array[0] = element
+            for ours in (M(2, 3), O(2), D(M(2))):
+                for x, y, scalars in ((array, ours, (element, ours)), (ours, array, (ours, element))):
+                    got, expected = outcome(lambda: ufunc(x, y)), outcome(lambda: op(*scalars))
+                    if got is not TypeError:
+                        got = tuple(part[0] for part in got) if name == 'divmod' else got[0]
+                        if isinstance(element, TimeDeltaInterval) and name not in ('equal', 'not_equal'):
+                            answered.add((name, x is array))
+                    assert repr(got).replace('np.', '').rstrip('_') == repr(expected), (name, element, ours)
+    assert answered == {('multiply', True), ('multiply', False), ('divide', True)}
+    durations = np.empty(2, dtype=object)
+    durations[:] = [TimeDeltaInterval(hour), TimeDeltaInterval(2 * hour)]
+    assert list(durations * M(2)) == list(M(2) * durations) == [TimeDeltaInterval(k * hour) for k in (2, 4)]
+    assert list(durations / M(2)) == [TimeDeltaInterval(k * hour / 2) for k in (1, 2)]

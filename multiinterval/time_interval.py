@@ -84,8 +84,9 @@ subset; a datetime is a point.
 **pandas** stays optional: the library never imports it to read a value, it looks for it in
 `sys.modules` (a `Timestamp` exists only once its user has imported pandas); only `to_pandas()` imports
 it. `to_pandas()` of one bounded piece is a `pd.Interval` and `from_pandas()` takes it back; an empty
-set, several pieces, an unbounded end, an end that is no whole number of nanoseconds and one past
-pandas' range have no `pd.Interval` and raise `ValueError`.
+set, several pieces, an unbounded end, an end that is no whole number of nanoseconds, one past
+pandas' range and one pandas would move by a microsecond (in a display zone whose utc offset has a fraction of
+a second; none in use has) have no `pd.Interval` and raise `ValueError`.
 
 >>> import datetime
 >>> d = datetime.date(2024, 1, 1)
@@ -99,6 +100,7 @@ DateTimeInterval(datetime.datetime(2024, 1, 1, 0, 0), datetime.datetime(2024, 1,
 >>> DateTimeInterval(NEG_INF, datetime.datetime(2024, 1, 1, 12)).inf
 -inf
 """
+import contextlib
 import datetime as _dt
 import functools
 import math
@@ -327,6 +329,18 @@ def _shown(v: Value) -> str:
     return shortened(_fraction_text(v))
 
 
+def _read_bounds(read: Callable[[Any, bool], '_Bound'], start: Any, end: Any) -> Tuple['_Bound', '_Bound']:
+    """both bounds read by `read(x, is_start)`. a bound of a wrong type is a TypeError also beside a `NaT` start,
+    whose ValueError would hide it"""
+    try:
+        s = read(start, True)
+    except ValueError:
+        with contextlib.suppress(ValueError):
+            read(end, False)
+        raise
+    return s, read(end, False)
+
+
 class _Bound:
     """one constructor bound read: its cut, kind and zone"""
     __slots__ = ('cut', 'aware', 'tz')
@@ -414,22 +428,29 @@ class _TimeInterval:
             raise TypeError(f'expected a {type(self).__name__} or a scalar of it, got {type(other).__name__}')
         return coerced
 
+    def _operands(self, others: Any) -> list:
+        """several operands as this class, their kinds checked against self's and each other's: a self without a kind
+        (empty, `[-inf, inf]`) matches a naive and an aware operand alike, which do not match each other"""
+        coerced = [self._operand_or_raise(o) for o in others]
+        self._check_kinds(*coerced)
+        return coerced
+
     # SET ALGEBRA
 
     def union(self, *others: Any) -> Self:
-        os_ = [self._operand_or_raise(o) for o in others]
+        os_ = self._operands(others)
         return self._with(self._mi.union(*(o._mi for o in os_)), *os_)
 
     def intersection(self, *others: Any) -> Self:
-        os_ = [self._operand_or_raise(o) for o in others]
+        os_ = self._operands(others)
         return self._with(self._mi.intersection(*(o._mi for o in os_)), *os_)
 
     def difference(self, *others: Any) -> Self:
-        os_ = [self._operand_or_raise(o) for o in others]
+        os_ = self._operands(others)
         return self._with(self._mi.difference(*(o._mi for o in os_)), *os_)
 
     def symmetric_difference(self, *others: Any) -> Self:
-        os_ = [self._operand_or_raise(o) for o in others]
+        os_ = self._operands(others)
         return self._with(self._mi.symmetric_difference(*(o._mi for o in os_)), *os_)
 
     def complement(self) -> Self:
@@ -705,7 +726,8 @@ class _TimeInterval:
         """
         one bounded piece as a `pd.Interval` (imports pandas). an empty set, several pieces (`[p.to_pandas()
         for p in A]`), an infinite end (pandas has none), an end that is no whole number of
-        nanoseconds and one past pandas' range raise ValueError
+        nanoseconds, one past pandas' range and one pandas would move (a display zone whose utc offset has a
+        fraction of a second) raise ValueError
         """
         import pandas as pd
         if len(self._mi) != 1:
@@ -723,11 +745,18 @@ class _TimeInterval:
                              f'{self._pandas_name}; `seconds` gives it exactly')
         try:
             if ns % 1000 == 0:  # a whole microsecond: through datetime, unit 'us' (to year 9999)
-                return self._pandas_scalar(pd, self._out(v, 'seconds'))
-            return self._pandas_ns(pd, int(ns))  # unit 'ns': 1677 to 2262
+                scalar = self._pandas_scalar(pd, self._out(v, 'seconds'))
+            else:
+                scalar = self._pandas_ns(pd, int(ns))  # unit 'ns': 1677 to 2262
         except (OverflowError, pd.errors.OutOfBoundsDatetime, pd.errors.OutOfBoundsTimedelta):
             raise ValueError(f'{_shown(v)} s is past the range of a pandas {self._pandas_name}; `seconds` gives it '
                              f'exactly') from None
+        if _pandas_seconds(scalar) != v:
+            # pandas reads a utc offset with a fraction of a second as a double, at times a microsecond off (3.0.5). its
+            # `tz_convert` from UTC keeps the instant but drops that fraction from the wall time, so it is no way out
+            raise ValueError(f'pandas has no {self._pandas_name} of exactly {_shown(v)} s in the display zone; convert '
+                             f'first: `A.astimezone(datetime.timezone.utc).to_pandas()`')
+        return scalar
 
     # FORMATTING
 
@@ -828,8 +857,9 @@ class DateTimeInterval(_TimeInterval):
             if start_closed != end_closed:
                 raise ValueError(f'half-open degenerate interval at {start!r}')
             end = start
-        s = _datetime_bound(start, True, start_closed, tz)
-        e = _datetime_bound(end, False, end_closed, tz)
+        def read(x: Any, is_start: bool) -> _Bound:
+            return _datetime_bound(x, is_start, start_closed if is_start else end_closed, tz)
+        s, e = _read_bounds(read, start, end)
         if s.aware is not None and e.aware is not None and s.aware != e.aware:
             raise TypeError(f'cannot mix naive and aware ends: {start!r}, {end!r}')
         aware = s.aware if s.aware is not None else e.aware
@@ -1060,8 +1090,9 @@ class TimeDeltaInterval(_TimeInterval):
             if start_closed != end_closed:
                 raise ValueError(f'half-open degenerate interval at {start!r}')
             end = start
-        s = _timedelta_bound(start, True, start_closed)
-        e = _timedelta_bound(end, False, end_closed)
+        def read(x: Any, is_start: bool) -> _Bound:
+            return _timedelta_bound(x, is_start, start_closed if is_start else end_closed)
+        s, e = _read_bounds(read, start, end)
         object.__setattr__(self, '_mi', MultiInterval.from_cuts(_piece_cuts(s, e, start, end)))
 
     @classmethod

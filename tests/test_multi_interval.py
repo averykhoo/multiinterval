@@ -470,3 +470,23 @@ def test_degenerate_points_is_a_frozenset():
             points = mi.degenerate_points
             assert type(points) is frozenset and hash(points) == hash(frozenset(points))
     assert (MultiInterval(1) | MultiInterval(2, 3)).degenerate_points == {1}
+
+
+def test_every_constructor_types_a_tie_as_the_union_does():
+    """IV-78: `[2, 2.0]` is the exact point 2 (D-35), beside another piece too, so the shared end is exact and
+    stays so in later arithmetic; `parse` and `from_pieces` gave `[-4, 2.0]`, and 0.6666666666666666 after `/ 3`"""
+    union = P('[-4, 2.0]') | P('[2, 2.0]')
+    built = kernel.Builder().add_piece(-4, 2.0).add_piece(2, 2.0).build()
+    for x in (union, P('[-4, 2.0] | [2, 2.0]'), P('{[2.0, 2], [-4, 2.0]}'),
+              MultiInterval.from_pieces([(-4, 2.0), (2, 2.0)]), MultiInterval.from_cuts(built)):
+        assert repr(x) == "MultiInterval.parse('[-4, 2]')" and repr((x / 3).sup) == 'Fraction(2, 3)'
+
+
+@classes
+def test_a_bound_that_is_no_number_is_a_type_error_beside_a_nan(cls):
+    for lo, hi in ((math.nan, 'a'), ('a', math.nan)):
+        for make in (lambda a, b: cls(a, b), lambda a, b: cls.from_pieces([(a, b)]), lambda a, b: cls(0, 1)[a:b]):
+            with pytest.raises(TypeError, match='expected a real number'):
+                make(lo, hi)
+    with pytest.raises(ValueError, match='nan is not a point'):
+        cls(math.nan, 1)

@@ -6,6 +6,7 @@ a cut tuple is an immutable, even-length, strictly increasing tuple of `Cut`s, r
 the class. a piece is non-empty iff `start < end`, and two pieces merge iff
 `next.start <= current.end` -- there is no distance rule, because equal cuts are the same boundary.
 """
+import contextlib
 import math
 from bisect import bisect_right
 from fractions import Fraction
@@ -42,12 +43,19 @@ REALS: Cuts = (below(-math.inf), above(math.inf))  # [-inf, inf]
 
 def piece(lo: Value, hi: Value, lo_closed: bool = True, hi_closed: bool = True) -> Pair:
     """
-    the cut pair for one piece; reversed values are a ValueError, `[1, 1)` is an (empty) pair
+    the cut pair for one piece; reversed values and a nan are a ValueError, `[1, 1)` is an (empty) pair. an end
+    that is no number is a TypeError, also beside a nan
 
     >>> piece(1, 2, hi_closed=False)
     (Cut(1, Side.BELOW), Cut(2, Side.BELOW))
     """
-    start, end = start_cut(lo, lo_closed), end_cut(hi, hi_closed)
+    try:
+        start = start_cut(lo, lo_closed)
+    except ValueError:  # `lo` is nan
+        with contextlib.suppress(ValueError):
+            end_cut(hi, hi_closed)
+        raise
+    end = end_cut(hi, hi_closed)
     if start.value > end.value:
         raise ValueError(f'interval start {shown(lo)} is after end {shown(hi)}')
     return start, end
@@ -72,29 +80,32 @@ def normalize(pairs: Iterable[Pair]) -> Cuts:
     (Cut(-1, Side.BELOW), Cut(1, Side.ABOVE))
     >>> normalize([piece(0.0, 0)])
     (Cut(0, Side.BELOW), Cut(0, Side.ABOVE))
+    >>> normalize([piece(-4, 2.0), piece(2, 2.0)])  # the second is the exact point 2, before it is merged
+    (Cut(-4, Side.BELOW), Cut(2, Side.ABOVE))
     """
     # the hot path of every operation: a cut's value is read as `cut[0]`, and a type is compared before a value
     # (a tie costs about 1.2x the plain sweep's time, measured 2026-10-08)
     out: List[Cut] = []
+    first = last = None  # the piece being merged into, its cuts not in `out` yet
     for start, end in sorted(pairs):
         if start >= end:
             continue
-        if out and start <= out[-1]:
-            last = out[-1]
-            if end > last:
-                out[-1] = end
-            elif type(last[0]) is float and type(end[0]) is not float and end == last:
-                out[-1] = end
-                _exact_point(out)
-            first = out[-2]
+        if type(start[0]) is not type(end[0]) and start[0] == end[0] and float in (type(start[0]), type(end[0])):
+            start, end = _exact_point(start, end)  # before the merge, which may keep only one of its cuts (IV-78)
+        if last is None or first is None:
+            first, last = start, end
+        elif start <= last:
+            if end > last or type(last[0]) is float and type(end[0]) is not float and end == last:
+                last = end
             if type(first[0]) is float and type(start[0]) is not float and start == first:
-                out[-2] = start
-                _exact_point(out)
+                first = start
         else:
-            out.append(start)
-            out.append(end)
-            if type(start[0]) is not type(end[0]) and start[0] == end[0]:
-                _exact_point(out)
+            out.append(first)
+            out.append(last)
+            first, last = start, end
+    if first is not None and last is not None:
+        out.append(first)
+        out.append(last)
     return tuple(out)
 
 
@@ -103,12 +114,10 @@ def _tie(kept: Cut, other: Cut) -> Cut:
     return other if type(kept[0]) is float and type(other[0]) is not float else kept
 
 
-def _exact_point(out: list) -> None:
-    """the last piece of `out`, if a point of an exact and a float cut, made the exact point (D32)"""
-    start, end = out[-2], out[-1]
-    if start[0] == end[0] and (type(start[0]) is float) != (type(end[0]) is float):
-        value = end[0] if type(start[0]) is float else start[0]
-        out[-2], out[-1] = below(value), above(value)
+def _exact_point(start: Cut, end: Cut) -> Pair:
+    """a point's two cuts, of one number in two types, as the exact point's (D32)"""
+    value = end[0] if type(start[0]) is float else start[0]
+    return below(value), above(value)
 
 
 def _exact_points(out: list) -> Cuts:
@@ -116,8 +125,7 @@ def _exact_points(out: list) -> Cuts:
     for i in range(0, len(out), 2):
         start, end = out[i], out[i + 1]
         if type(start[0]) is not type(end[0]) and start[0] == end[0]:
-            value = end[0] if type(start[0]) is float else start[0]
-            out[i], out[i + 1] = below(value), above(value)
+            out[i], out[i + 1] = _exact_point(start, end)
     return tuple(out)
 
 
