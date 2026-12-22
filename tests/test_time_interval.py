@@ -1143,3 +1143,28 @@ def test_huge_seconds_print_and_read_out(kind):
 def test_an_ordinary_read_out_error_shows_the_whole_number():
     with pytest.raises(OverflowError, match=f'^{10 ** 30} s is outside the range of timedelta'):
         T.from_seconds(M(0, 10 ** 30)).sup
+
+
+@pytest.mark.parametrize('kindless', [D(), ~D()], ids=['empty', 'all'])
+@pytest.mark.parametrize('method', ['union', 'intersection', 'difference', 'symmetric_difference'])
+def test_operands_of_two_kinds_never_mix_through_a_self_without_one(method, kindless):
+    """IV-78: each operand was checked against self only, so `D().union(naive, aware)` read a wall clock as UTC, in
+    the kind of whichever came first. the operators and the constructor refused the same pair"""
+    naive, aware = dt(2024, 1, 1), dt(2024, 1, 2, tzinfo=UTC)
+    combine = getattr(kindless, method)
+    for operands in ((naive, aware), (aware, naive), (D(naive), D(aware)), (date(2024, 1, 1), aware),
+                     (D(), naive, POS_INF, ~D(), aware)):
+        with pytest.raises(TypeError, match='cannot mix naive and aware'):
+            combine(*operands)
+    for a, b in ((naive, naive + DAY), (aware, aware + DAY)):  # one kind, and operands without one: as the operators
+        op = {'union': operator.or_, 'intersection': operator.and_, 'symmetric_difference': operator.xor,
+              'difference': lambda x, y: x & ~y}[method]
+        assert combine(a, D(), b) == op(op(op(kindless, D(a)), D()), D(b))
+
+
+def test_a_slice_and_a_constructor_never_mix_kinds():
+    naive, aware = dt(2024, 1, 1), dt(2024, 1, 2, tzinfo=UTC)
+    for a, b in ((naive, aware), (aware, naive + 2 * DAY), (date(2024, 1, 1), aware)):
+        for make in (D, lambda x, y: D()[x:y], lambda x, y: (~D())[x:y]):
+            with pytest.raises(TypeError, match='cannot mix naive and aware'):
+                make(a, b)

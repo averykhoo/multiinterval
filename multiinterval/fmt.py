@@ -14,8 +14,8 @@ two items need a separator between them, and the two numbers of a piece a `,` or
 (`1 / 3`): `[1 2]`, `{1 2}`, `1 2`, `{[1, 2] [3]}` and `[1, 2)[3, 4)` are ValueErrors (owner, Q23, 2026-10-06).
 a separator stands between two items, or two numbers, and nowhere else: a leading, trailing or doubled one is a
 ValueError, padded or not and in any mix (`{,1}`, `{1,}`, `[1, 2],`, `[1,]`, `(1,)`, `{1,,2}`, `{1 | , 2}`,
-`[1,;2]`, `{[], }`; owner, Q24, 2026-10-06). the empty forms stay: the empty text, `{}`, `[]`, `()`, and empty
-pieces among a set's items (`{[], [1]}`).
+`[1,;2]`, `{[], }`; owner, Q24, 2026-10-06). the empty forms stay: the empty text (or only white
+space), `{}`, `[]`, `()`, and empty pieces among a set's items (`{[], [1]}`).
 
 a number is what python reads (owner, Q23, 2026-10-06): an int as `int` reads it (`5`, `-5`, `007`, `1_000`), a
 float as `float` does (`2.0`, `1.`, `.5`, `1e-05`, `1_0.5e1_0`, `inf` and `infinity` in any case, but not nan),
@@ -180,7 +180,9 @@ def _shown(text: str) -> str:
 
 
 def _tokenize(text: str) -> List[Tuple[str, str]]:
-    tokens = []
+    tokens: List[Tuple[str, str]] = []
+    if text.isspace():  # white space only pads: the empty text
+        return tokens
     pos = 0
     while pos < len(text):
         match = _TOKEN.match(text, pos)

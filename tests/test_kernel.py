@@ -328,10 +328,34 @@ def test_restrict_keeps_the_operands_own_cuts(a, region):
     ([(0.0, 1), (0, 0)], (below(0), above(1))),
     ([(1, 2.0, True, False), (2, 3)], (below(1), above(3))),  # tiling: the cut goes, nothing to type
     ([(1, 2, True, False), (2.0, 3, False, True)], (below(1), below(2), above(2.0), above(3))),  # different cuts
+    # a point of two types is the exact point before it is merged (IV-78): each end below was a float
+    ([(-4, 2.0), (2, 2.0)], (below(-4), above(2))),
+    ([(0.0, 2.0, True, False), (2, 2.0)], (below(0.0), above(2))),
+    ([(0.0, 2.0), (2.0, 2)], (below(0.0), above(2))),
+    ([(2.0, 2.0), (2.0, 2)], (below(2), above(2))),
+    ([(2.0, 3.0), (2.0, 2)], (below(2), above(3.0))),
 ])
 def test_normalize_tie_table(pieces_, expected):
-    result = normalize(piece(*p) for p in pieces_)
-    assert result == expected and types(result) == types(expected)
+    for given_ in (pieces_, pieces_[::-1]):
+        result = normalize(piece(*p) for p in given_)
+        assert result == expected and types(result) == types(expected)
+
+
+@given(st.lists(st.tuples(tie_values, tie_values, st.booleans(), st.booleans()), max_size=5))
+@example([(-4, 2.0, True, True), (2, 2.0, True, True)])
+@example([(0.0, 2.0, True, False), (2, 2.0, True, True)])
+def test_normalize_in_one_pass_types_each_end_as_the_unions_one_by_one(ends):
+    """IV-78: `parse('[-4, 2.0] | [2, 2.0]')` was `[-4, 2.0]`, the union of the two sets `[-4, 2]`. a cut of the
+    result is exact iff a piece has it as an exact cut, or is a point there with one exact cut"""
+    ps = [piece(*sorted((lo, hi)), lo_closed, hi_closed) for lo, hi, lo_closed, hi_closed in ends]
+    result, one_by_one = normalize(ps), EMPTY
+    for p in ps:
+        one_by_one = union(one_by_one, normalize([p]))
+    assert is_valid(result) and result == one_by_one and types(result) == types(one_by_one)
+    exact = {cut for start, end in ps if start < end for cut in (start, end)
+             if type(cut.value) is not float
+             or start.value == end.value and not type(start.value) is type(end.value) is float}
+    assert [type(cut.value) is not float for cut in result] == [cut in exact for cut in result]
 
 
 @pytest.mark.parametrize('s, text', [
@@ -361,3 +385,13 @@ def test_reversed_piece_names_a_huge_end_shortened():
         piece(10 ** 5000, 0)
     with pytest.raises(ValueError, match=r'^interval start Fraction\(1, 3\) is after end 0\.25$'):
         piece(Fraction(1, 3), 0.25)
+
+
+def test_a_piece_with_an_end_that_is_no_number_is_a_type_error_beside_a_nan():
+    """whichever end the nan is (IV-78): `(nan, 'a')` was the nan's ValueError, `('a', nan)` a TypeError"""
+    for ends in ((math.nan, 'a'), ('a', math.nan), (math.nan, None), (math.nan, True)):
+        with pytest.raises(TypeError, match='expected a real number'):
+            piece(*ends)
+    for ends in ((math.nan, 1), (1, math.nan), (math.nan, math.nan)):
+        with pytest.raises(ValueError, match='nan is not a point'):
+            piece(*ends)

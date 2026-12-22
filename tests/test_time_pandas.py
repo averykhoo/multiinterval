@@ -13,6 +13,7 @@ from fractions import Fraction
 import numpy as np
 import pandas as pd
 import pytest
+from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
@@ -299,3 +300,42 @@ def test_to_pandas_of_an_int_past_the_int_str_limit(kind, seconds, message):
     with pytest.raises(ValueError, match=message) as e:
         kind.from_seconds(seconds).to_pandas()
     assert len(str(e.value)) < 200
+
+
+SUB_SECOND = datetime.timezone(td(seconds=535, microseconds=587369))
+
+
+def test_to_pandas_never_moves_an_end():
+    """
+    IV-78: pandas (3.0.5) reads a datetime whose utc offset has a fraction of a second at times a microsecond off,
+    so `from_pandas(to_pandas(A))` was not A. such an end is refused; the way out the message names is exact. (its
+    `tz_convert` from UTC keeps the instant, but its wall time then drops the offset's fraction, 0.59 s here)
+    """
+    x = D(dt(2024, 1, 1, tzinfo=SUB_SECOND))
+    with pytest.raises(ValueError, match='in the display zone; convert first'):
+        x.to_pandas()
+    p = x.astimezone(datetime.timezone.utc).to_pandas()
+    assert D.from_pandas(p) == x and p.left.to_pydatetime() == dt(2024, 1, 1, tzinfo=SUB_SECOND)
+
+
+@given(st.datetimes(dt(2, 1, 1), dt(9998, 1, 1)), st.integers(-86399 * 10 ** 6, 86399 * 10 ** 6), st.booleans())
+@example(dt(2024, 1, 1), 535587369, False)
+def test_to_pandas_is_the_very_instant_or_refused(naive, us, whole):
+    offset = td(seconds=us // 10 ** 6) if whole else td(microseconds=us)
+    d = naive.replace(tzinfo=datetime.timezone(offset))
+    try:
+        p = D(d).to_pandas()
+    except ValueError:
+        assert offset.microseconds
+    else:
+        assert D.from_pandas(p) == D(d) and p.left.to_pydatetime() == d
+
+
+def test_a_bound_of_a_wrong_type_is_a_type_error_beside_nat():
+    """whichever bound the NaT is (IV-78): `(NaT, 'a')` was the NaT's ValueError, `('a', NaT)` a TypeError"""
+    for cls in (D, T):
+        for bounds in ((pd.NaT, 'a'), ('a', pd.NaT), (pd.NaT, 3)):
+            with pytest.raises(TypeError, match='expected a'):
+                cls(*bounds)
+        with pytest.raises(ValueError, match='NaT is not'):
+            cls(pd.NaT, pd.NaT)

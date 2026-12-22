@@ -406,3 +406,15 @@ def test_nums_to_interval_refuses_an_int_past_the_int_str_limit_as_any_other():
         with pytest.raises(UndefinedOperationError, match='invalid bounds for 1788 numsToInterval') as e:
             nums_to_interval(lo, hi)
         assert len(str(e.value)) < 200
+
+
+@pytest.mark.parametrize('make', [nums_to_interval, multiinterval.nums_to_decorated_interval])
+@pytest.mark.parametrize('bad', ['a', None, True, 1j])
+def test_a_bound_that_is_no_number_is_a_type_error_beside_a_nan(make, bad):
+    """IV-78: `(nan, 'a')` was an UndefinedOperationError, 1788's invalid input, which hid the type mistake"""
+    for bounds in ((math.nan, bad), (bad, math.nan)):
+        with pytest.raises(TypeError):
+            make(*bounds)
+    for bounds in ((math.nan, 1), (1, math.nan), (math.nan, math.nan)):
+        with pytest.raises(UndefinedOperationError):
+            make(*bounds)
