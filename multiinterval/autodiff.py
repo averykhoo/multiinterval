@@ -53,7 +53,9 @@ from multiinterval.applicator import silenced
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
 from multiinterval.errors import DomainClippedWarning
+from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IntervalWarning
+from multiinterval.errors import PowerLimitWarning
 from multiinterval.multi_interval import MultiInterval
 from multiinterval.multi_interval import _is_integral
 from multiinterval.rounding import exact_cuts
@@ -243,7 +245,7 @@ class Dual:
 
     def _chain(self, value: Any, factor: Any) -> 'Dual':
         """a function of self: `value`, and the derivative `factor * self'`"""
-        return Dual(value, factor * self._carried())
+        return Dual(value, _times(factor, self._carried(), self._value))
 
     # ARITHMETIC
 
@@ -361,15 +363,13 @@ class Dual:
             du = self._carried()
 
             def slope(u: Any) -> Any:
-                return u.rootn(n) * du / n / (0 if n % 2 == 0 and _set(u) and _set(u).sup <= 0 else u)
+                return _times(u.rootn(n), du, u) / n / (0 if n % 2 == 0 and _set(u) and _set(u).sup <= 0 else u)
             return Dual(r, _by_sides(u, slope))
         if n <= 3:
             return self._chain(r, 1 / (n * r ** (n - 1)))
-        # r ** (n - 1) would have n - 1 times r's rounding error; one power of u has its own alone
-        e = _constant(u, Fraction(n - 1, n))
         if n % 2:
-            return self._chain(r, 1 / (n * abs(u) ** e))
-        return self._chain(r, _within(u, 0, math.inf, lambda u: 1 / (n * u ** e)))
+            return self._chain(r, _root_slope(abs(u), abs(r), n))
+        return self._chain(r, _within(u, 0, math.inf, lambda u: _root_slope(u, r, n)))
 
     def exp(self) -> 'Dual':
         r = self._value.exp()
@@ -399,7 +399,7 @@ class Dual:
         u = self._value
         if base is None:
             return self._chain(u.log(), _within(u, 0, math.inf, lambda u: 1 / u))
-        return self._chain(u.log(base), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, base).log())))
+        return self._chain(u.log(base), _within(u, 0, math.inf, lambda u: _over_log(u, base)))
 
     def log2(self) -> 'Dual':
         u = self._value
@@ -407,7 +407,7 @@ class Dual:
 
     def log10(self) -> 'Dual':
         u = self._value
-        return self._chain(u.log10(), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, 10).log())))
+        return self._chain(u.log10(), _within(u, 0, math.inf, lambda u: _over_log(u, 10)))
 
     def log1p(self) -> 'Dual':
         return self._chain(self._value.log1p(), _within(self._value, -1, math.inf, lambda u: 1 / (1 + u)))
@@ -519,14 +519,66 @@ def _one_minus_square(u: Any) -> Any:
     s = _set(u)
     if not any(is_float(cut.value) and 0.5 < abs(cut.value) < 2 for cut in s.cuts):
         return 1 - u ** 2
+    if len(s.cuts) > 2:  # each piece by itself: an exact end of another one may be past the doubles
+        return _join([_one_minus_square(_like(u, piece)) for piece in s.pieces])
     exact = 1 - type(s).from_cuts(exact_cuts(s.cuts)) ** 2
     rounded = exact + 0.0
     kept = {1 - cut.value ** 2 for cut in s.cuts if not is_float(cut.value)}
+    if s.inf < 0 < s.sup:
+        kept.add(1)  # at 0, inside
     if kept and len(exact.cuts) == len(rounded.cuts):
         cuts = [e if e.value in kept else r for e, r in zip(exact.cuts, rounded.cuts)]
         if all(a < b for a, b in zip(cuts, cuts[1:])):
             rounded = type(s).from_cuts(cuts)
     return DecoratedInterval(rounded, (1 - u ** 2).decoration) if isinstance(u, DecoratedInterval) else rounded
+
+
+def _root_slope(u: Any, r: Any, n: int) -> Any:
+    """
+    `1 / (n u ** ((n - 1) / n))`, the derivative of the root `r` of `u >= 0`: `r ** (n - 1)` would have n - 1 times
+    r's rounding error, one power of u has its own alone. where that power, or n times it, leaves the normal doubles,
+    `1 / h / n / h` with h the power of half the exponent, on each piece by itself
+    """
+    e = Fraction(n - 1, n)
+    power = u ** _constant(u, e)
+    s, root = _set(power), _set(r)
+    if any(cut.value and _exact(cut.value) for cut in root.cuts) and any(is_float(cut.value) for cut in s.cuts):
+        # an exact end of the root beside a float one: the power of the two has rounded it
+        exact = root ** (n - 1)
+        if len(exact.cuts) == len(s.cuts) == len(root.cuts):
+            cuts = [b if _exact(of.value) else a for of, a, b in zip(root.cuts, s.cuts, exact.cuts)]
+            if all(a < b for a, b in zip(cuts, cuts[1:])):
+                power = _like(power, type(s).from_cuts(cuts))
+    product = n * power
+
+    def kept(s: Any, small: float, large: float) -> bool:
+        return all(cut.value == 0 or _exact(cut.value) or small <= cut.value <= large for cut in s.cuts)
+
+    if kept(s, _SMALL, math.inf) and (kept(_set(product), 0, _LARGE) or is_infinite(_set(u).sup)):
+        return 1 / product
+
+    def halves(u: Any) -> Any:
+        half = u ** _constant(u, e / 2)
+        return 1 / half / n / half
+    return _by_sides(u, halves)
+
+
+def _over_log(u: Any, base: Any) -> Any:
+    """
+    `1 / (u log base)`, the derivative of the log to a base; `1 / u / log base` where that product leaves the doubles,
+    for a u near the largest one or an exact u past it, and by a log below 1 for a small u
+    """
+    log = _constant(u, base).log()
+
+    def product(u: Any) -> Any:
+        return 1 / (u * log)
+
+    def quotients(u: Any) -> Any:
+        return 1 / u / log
+
+    def large(u: Any) -> Any:
+        return _by_magnitude(u, 2.0 ** 1000, product, quotients, exact=True)
+    return _by_magnitude(u, 1.0, quotients, large, exact=True) if _magnitude(_set(log).sup) < 1 else large(u)
 
 
 def _reciprocal_one_plus_square(u: Any) -> Any:
@@ -556,6 +608,21 @@ def _by_magnitude(u: Any, bound: float, near: Callable[[Any], Any], far: Callabl
         else:
             parts.append((near, piece))
     return _join([f(_like(u, part)) for f, part in parts if part])
+
+
+def _times(factor: Any, du: Any, *of: Any) -> Any:
+    """
+    `factor * du`, for the factor of an op at `of`. a zero du stays zero where the factor has overflowed: to nearest
+    that is `[inf]`, and `inf * 0` has no value. where an operand is itself infinite it has none here either
+    """
+    if isinstance(du, _Tangent):
+        return _Tangent((_times(factor, d, *of) for d in du.parts), du.owner)
+    if _set(du).cuts == _ZERO and any(is_infinite(cut.value) for cut in _set(factor).cuts) \
+            and not any(is_infinite(cut.value) for u in of for cut in _set(u).cuts):
+        if isinstance(du, DecoratedInterval):
+            return DecoratedInterval(du.interval, min(du.decoration, factor.decoration))
+        return du
+    return factor * du
 
 
 def _like(v: Any, part: Any) -> Any:
@@ -632,6 +699,11 @@ def _in_range(*products: Tuple[Any, ...], over: Any = None) -> bool:
     return True
 
 
+def _exact(v: Any) -> bool:
+    """whether an end is a finite int or Fraction (an inf may be a float lost to the range)"""
+    return not is_float(v) and not is_infinite(v)
+
+
 def _magnitude(v: Any) -> float:
     """`abs(v)` as a float, inf past the doubles"""
     try:
@@ -659,8 +731,9 @@ def _load(u: Any, v: Any, exact: bool = True) -> float:
 
 
 def _normal(power: Any) -> bool:
-    """whether every end of a power is well inside the normal doubles, so none was lost to the range"""
-    return all(_SMALL <= _magnitude(cut.value) <= _LARGE for cut in _set(power).cuts)
+    """whether every end of a power is exact or well inside the normal doubles, so none was lost to the range"""
+    return all(_SMALL <= _magnitude(cut.value) <= _LARGE or (cut.value != 0 and _exact(cut.value))
+               for cut in _set(power).cuts)
 
 
 def _less_one(u: Any, v: Any) -> Any:
@@ -699,7 +772,12 @@ def _power_slope(u: Any, v: Any) -> Any:
     """`v u ** (v - 1)`, the derivative of `u ** v` by u: v an int (pown) or a set of u's kind (pow)"""
     if isinstance(v, int):
         return _scaled_power(u, v, u ** (v - 1), lambda v: v - 1, lambda u, v: v, exact=False)
-    return _scaled_power(u, v, u ** _less_one(u, v), lambda v: _less_one(u, v), lambda u, v: v)
+    line = 1 in _set(v) and 0 in _set(u)  # `0 ** 0` has no value, so the slope at 0 lacks the 1 of `u ** 1`
+    # a float v's exact `v - 1` can pass the exact-result limit, which is no news of a float result
+    quiet = [PowerLimitWarning] if any(is_float(cut.value) for cut in _set(v).cuts) else []
+    with silenced(*quiet, *[EmptySetPropagationWarning] if line else []):
+        slope = _scaled_power(u, v, u ** _less_one(u, v), lambda v: _less_one(u, v), lambda u, v: v)
+    return _join([slope, _constant(u, 1)]) if line else slope
 
 
 def _exponent_slope(u: Any, v: Any, value: Any) -> Any:
@@ -730,9 +808,9 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
 
     def rule(du: Any, dv: Any) -> Any:
         if _set(dv).cuts == _ZERO:
-            return by_base() * du
+            return _times(by_base(), du, u, v)
         if _set(du).cuts == _ZERO:
-            return by_exponent() * dv
+            return _times(by_exponent(), dv, u, v)
         if not _in_range((v, du), over=u):
             return by_exponent() * dv + by_base() * du
         return _scaled_power(u, v, value, lambda v: v,
