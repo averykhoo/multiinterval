@@ -189,13 +189,16 @@ def process_token(pid):
         except OSError:
             return None
         return None if fields[0] in 'ZX' else fields[19]  # state; starttime is field 22
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return None
-    except PermissionError:
-        pass
-    return 'alive'  # no /proc (macOS): the PID alone
+    return _ps_token(pid)  # no /proc (macOS)
+
+
+def _ps_token(pid):
+    """`process_token` by ps: its start time, to the second. a killed process its parent has not reaped yet is a
+    zombie, which `os.kill(pid, 0)` takes for alive: `stop` said "survived the kill" on macOS (2026-12-22, IV-26)"""
+    got = subprocess.run(['ps', '-o', 'stat=,lstart=', '-p', str(pid)], capture_output=True, text=True,
+                         env={**os.environ, 'LC_ALL': 'C'})
+    fields = got.stdout.split()
+    return None if not fields or fields[0].startswith('Z') else '_'.join(fields[1:])
 
 
 def kill_tree(pid):

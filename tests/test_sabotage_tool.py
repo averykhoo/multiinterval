@@ -654,6 +654,24 @@ def test_stop_kills_the_run_by_its_pid_and_nothing_else(tmp_path):
             sabotage.kill_tree(grandchild)
 
 
+@pytest.mark.skipif(os.name == 'nt', reason='posix: ps')
+def test_the_ps_token_names_a_process_until_it_dies():
+    """what macOS, with no /proc, tells processes apart by: one token while it runs, none once it is a zombie"""
+    p = subprocess.Popen([sys.executable, '-c', 'import time; time.sleep(60)'])
+    try:
+        token = sabotage._ps_token(p.pid)
+        assert token and len(token.split()) == 1 and sabotage._ps_token(p.pid) == token
+        p.kill()
+        end = time.monotonic() + 15
+        while sabotage._ps_token(p.pid) and time.monotonic() < end:  # not reaped: poll() is not called
+            time.sleep(0.05)
+        assert sabotage._ps_token(p.pid) is None
+    finally:
+        p.kill()
+        p.wait()
+    assert sabotage._ps_token(p.pid) is None
+
+
 # ---- the finally in Run.pytest, and the kill paths (IV-18)
 
 class _Interrupt(Exception):
@@ -783,16 +801,16 @@ def test_process_token_calls_an_unreadable_proc_entry_gone(tmp_path, monkeypatch
     assert sabotage.process_token(77) is None
 
 
-@pytest.mark.parametrize('kill, token', [(None, 'alive'), (PermissionError(), 'alive'), (ProcessLookupError(), None)])
-def test_process_token_without_proc_probes_the_pid(tmp_path, monkeypatch, kill, token):
-    """no /proc (macOS): signal 0 says whether the PID is there; a refused probe means it is"""
+@pytest.mark.parametrize('out, token', [('S+   Tue Dec 22 16:15:02 2026\n', 'Tue_Dec_22_16:15:02_2026'),
+                                        ('Z+   Tue Dec 22 16:15:02 2026\n', None), ('', None)])
+def test_process_token_without_proc_asks_ps(tmp_path, monkeypatch, out, token):
+    """no /proc (macOS): ps gives the start time; a zombie, and a PID ps does not know, are gone"""
     _fake_proc(tmp_path, monkeypatch)
 
-    def probe(pid, sig):
-        assert (pid, sig) == (77, 0)
-        if kill:
-            raise kill
-    monkeypatch.setattr(sabotage.os, 'kill', probe)
+    def ps(command, **kwargs):
+        assert command[0] == 'ps' and command[-1] == '77'
+        return subprocess.CompletedProcess(command, 0 if out else 1, stdout=out, stderr='')
+    monkeypatch.setattr(sabotage.subprocess, 'run', ps)
     assert sabotage.process_token(77) == token
 
 

@@ -19,15 +19,19 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 sha=$(git rev-parse "${1:-origin/master}")
 want=${2:-2}
 # GH_TOKEN, when set, is used as is (tests, CI); else the git credential store, bounded in time
+# a call that hangs is cut off after 60 s: by coreutils' timeout, else (macOS has none) by perl's alarm
+limit() {
+    if command -v timeout >/dev/null; then timeout 60 "$@"; else perl -e 'alarm 60; exec @ARGV or exit 127' -- "$@"; fi
+}
 token() {
     if [ -n "${GH_TOKEN:-}" ]; then printf '%s\n' "$GH_TOKEN"; return; fi
     printf 'protocol=https\nhost=github.com\n\n' \
-        | GIT_TERMINAL_PROMPT=0 timeout 60 git credential fill | sed -n 's/^password=//p'
+        | GIT_TERMINAL_PROMPT=0 limit git credential fill | sed -n 's/^password=//p'
 }
 # one line per run: id, head sha, event, status, conclusion ("-" while none), workflow name (may hold spaces).
 # gh gives an in-progress run conclusion "" (not null), which jq's `//` keeps: hence the explicit test (found 2026-12-12)
 runs() {
-    GH_TOKEN=$(token) timeout 60 gh run list --commit "$sha" --limit 50 \
+    GH_TOKEN=$(token) limit gh run list --commit "$sha" --limit 50 \
         --json databaseId,headSha,event,status,conclusion,workflowName \
         --jq '.[] | "\(.databaseId) \(.headSha) \(.event) \(.status) \(if (.conclusion // "") == "" then "-" else .conclusion end) \(.workflowName)"'
 }
