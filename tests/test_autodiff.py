@@ -20,6 +20,7 @@ a ball that straddles an end of our set is undecided at that precision; it is re
 one, and past the last the example is rejected with `assume`
 """
 import math
+import warnings
 from fractions import Fraction
 
 import pytest
@@ -42,6 +43,7 @@ from multiinterval.autodiff import Dual
 from multiinterval.autodiff import _constant
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
+from multiinterval.errors import IndeterminateResultWarning
 
 O = OutwardMultiInterval
 INF = math.inf
@@ -350,6 +352,227 @@ def test_a_derivative_can_be_missing_where_an_op_has_none():
     assert derivative(f, 0) == MultiInterval(-1)
 
 
+# THE FORMULAS AT ANY MAGNITUDE (IV-82): no factor leaves the doubles, or cancels, where the derivative does not
+
+def _csch(x):
+    return 1 / x.sinh()
+
+
+# each op: f' as arb's own function of the point, and the domain where f is differentiable
+SLOPES = {
+    'sqrt': (lambda x: 1 / (2 * x.sqrt()), lambda x: x > 0),
+    'cbrt': (lambda x: (abs(x).log() * -2 / 3).exp() / 3, lambda x: x != 0),
+    'exp': (lambda x: x.exp(), lambda x: True),
+    'expm1': (lambda x: x.exp(), lambda x: True),
+    'exp2': (lambda x: (x * _ln(2)).exp() * _ln(2), lambda x: True),
+    'exp10': (lambda x: (x * _ln(10)).exp() * _ln(10), lambda x: True),
+    'log': (lambda x: 1 / x, lambda x: x > 0),
+    'log2': (lambda x: 1 / (x * _ln(2)), lambda x: x > 0),
+    'log10': (lambda x: 1 / (x * _ln(10)), lambda x: x > 0),
+    'log1p': (lambda x: 1 / (1 + x), lambda x: x > -1),
+    'sin': (lambda x: x.cos(), lambda x: True),
+    'cos': (lambda x: -x.sin(), lambda x: True),
+    'tan': (lambda x: 1 / x.cos() ** 2, lambda x: True),
+    'cot': (lambda x: -1 / x.sin() ** 2, lambda x: x != 0),
+    'sec': (lambda x: x.sin() / x.cos() ** 2, lambda x: True),
+    'csc': (lambda x: -x.cos() / x.sin() ** 2, lambda x: x != 0),
+    'asin': (lambda x: 1 / (1 - x * x).sqrt(), lambda x: abs(x) < 1),
+    'acos': (lambda x: -1 / (1 - x * x).sqrt(), lambda x: abs(x) < 1),
+    'atan': (lambda x: 1 / (1 + x * x), lambda x: True),
+    'acot': (lambda x: -1 / (1 + x * x), lambda x: True),
+    'sinh': (lambda x: x.cosh(), lambda x: True),
+    'cosh': (lambda x: x.sinh(), lambda x: True),
+    'tanh': (lambda x: 1 / x.cosh() ** 2, lambda x: True),
+    'coth': (lambda x: -_csch(x) ** 2, lambda x: x != 0),
+    'sech': (lambda x: -x.sinh() / x.cosh() ** 2, lambda x: True),
+    'csch': (lambda x: -x.cosh() * _csch(x) ** 2, lambda x: x != 0),
+    'asinh': (lambda x: 1 / (1 + x * x).sqrt(), lambda x: True),
+    'acosh': (lambda x: 1 / (x * x - 1).sqrt(), lambda x: x > 1),
+    'atanh': (lambda x: 1 / (1 - x * x), lambda x: abs(x) < 1),
+    'acoth': (lambda x: 1 / (1 - x * x), lambda x: abs(x) > 1),
+}
+near_one = st.builds(lambda s, t, k, m: s * (1 + t * m * 2.0 ** -k), st.sampled_from([1, -1]),
+                     st.sampled_from([1, -0.5]), st.integers(1, 52), st.floats(1, 2))
+magnitudes = st.builds(lambda s, m, k: s * math.ldexp(m, k), st.sampled_from([1, -1]),
+                       st.floats(1, 2, exclude_max=True), st.integers(-1074, 1023))
+anywhere = st.one_of(magnitudes, near_one, st.floats(-40, 40), st.floats(-800, 800))
+
+
+def _slope_is_accurate(f, x, true, what, ulps=5, wide=12):
+    """f' at the point x (one number, or several for a partial of a gradient): where it is a normal double, the nearest
+    class is within `ulps` of it, and the outward class holds it, at most `wide` ulps wide"""
+    old = ctx.prec
+    try:
+        ctx.prec = 2500
+        ball = true()
+        assume(ball.is_finite())
+        t = float(ball)
+        assume(2.3e-308 < abs(t) < 1.79e308)
+        d, out = f(MultiInterval, x), f(O, x)
+        assert d and all(abs(cut.value - t) <= ulps * math.ulp(t) for cut in d.cuts), (what, x, d, t)
+        assert _inside(out, ball) or any(_arb(cut.value).overlaps(ball) for cut in out.cuts), (what, x, out, t)
+        assert out.wid() <= wide * math.ulp(t), (what, x, out, t)
+    finally:
+        ctx.prec = old
+
+
+@pytest.mark.parametrize('name', SLOPES)
+@settings(max_examples=60, deadline=None)
+@given(x=anywhere)
+@example(x=20.0)
+@example(x=18.0)
+@example(x=-300.0)
+@example(x=1e200)
+@example(x=-1e200)
+@example(x=1e153)
+@example(x=1 - 2.0 ** -40)
+@example(x=-1 - 2.0 ** -40)
+@example(x=0.9999999992804505)
+@example(x=1024.3)
+@example(x=5e-324)
+def test_op_derivatives_at_any_magnitude(name, x):
+    true, inside = SLOPES[name]
+    assume(x != 0 and inside(x))
+    _slope_is_accurate(lambda cls, x: derivative(lambda u: getattr(u, name)(), cls(x)), x, lambda: true(_arb(x)), name)
+
+
+@settings(max_examples=100, deadline=None)
+@given(x=magnitudes, n=st.sampled_from([2, 3, 4, 5, 9, 17, 100, 1001, -1, -2, -5, -100]))
+@example(x=1e27, n=17)
+@example(x=16.61959095756118, n=1000)
+def test_root_derivatives_at_any_magnitude(x, n):
+    x = abs(x) if n % 2 == 0 else x
+    slope = lambda: (abs(_arb(x)).log() * (arb(1) / n - 1)).exp() / n  # noqa: E731
+    _slope_is_accurate(lambda cls, x: derivative(lambda u: u.rootn(n), cls(x)), x, slope, f'rootn {n}', ulps=7)
+
+
+exponents = st.one_of(st.sampled_from([2.0, 0.5, 3.0, -1.0, 0.1, -0.3, 1e-5, 1e-300, 300.7, -300.7, 1000.0, 1e17]),
+                      st.floats(-20, 20), st.floats(-1000, 1000), magnitudes)
+
+
+@settings(max_examples=300, deadline=None)
+@given(x=st.one_of(magnitudes, near_one).map(abs), r=exponents)
+@example(x=1e-170, r=2.0)
+@example(x=1e170, r=2.0)
+@example(x=1e-320, r=2.0)
+@example(x=1e-320, r=0.5)
+@example(x=1.6119151611880136e+286, r=0.1)
+@example(x=1e-107, r=4.0)            # x ** 3 is subnormal, 4 x ** 3 is not
+@example(x=0.9999999999999988, r=3.29904681027196e+16)  # r - 1 is no double
+def test_power_derivatives_at_any_magnitude(x, r):
+    """`x ** r` for a number, a set and a Dual as the exponent, and by the exponent"""
+    assume(r != 0)
+    by_x = lambda: _arb(r) * (_arb(x).log() * (_arb(r) - 1)).exp()  # noqa: E731
+    by_r = lambda: _arb(x).log() * (_arb(x).log() * _arb(r)).exp()  # noqa: E731
+    ops = [(lambda cls, x: derivative(lambda u: u ** r, cls(x)), by_x, 'number'),
+           (lambda cls, x: derivative(lambda u: u ** cls(r), cls(x)), by_x, 'set'),
+           (lambda cls, x: gradient(lambda u, v: u ** v, [cls(x), cls(r)])[0], by_x, 'partial by x'),
+           (lambda cls, x: gradient(lambda u, v: u ** v, [cls(x), cls(r)])[1], by_r, 'partial by r'),
+           (lambda cls, x: derivative(lambda v: x ** v, cls(r)), by_r, 'number base')]
+    f, true, what = ops[int(math.frexp(x)[0] * 2 ** 20) % len(ops)]
+    _slope_is_accurate(f, x, true, f'{what} {r}')
+
+
+def test_power_derivatives_that_left_the_doubles():
+    M = MultiInterval
+    for v in (1e-170, 1e170, 1e-320):
+        assert derivative(lambda x: x ** M(2.0), M(v)) == derivative(lambda x: x ** 2.0, M(v)) == M(2 * v)
+    assert derivative(lambda x: x ** M(0.5), M(1e-320)) == derivative(lambda x: x ** 0.5, M(1e-320))
+    assert gradient(lambda x, y: x ** y, [M(1e-170), M(2.0)]) == (M(2e-170), M(0.0))
+    assert repr(derivative(lambda x: x ** M(2), M(3))) == "MultiInterval.parse('[6]')"
+    # both vary: x ** (x + 1) at 1e-320 is about 0, its derivative about 1
+    assert abs(derivative(lambda x: x ** (x + 1), M(1e-320)).inf - 1) < 1e-15
+    # at 0 the derivative of a power is the one of the same number exponent, one-sided and proved
+    for r in (2, 3, 1.5):
+        a = derivative(lambda x: x ** DecoratedInterval(O(r)), DecoratedInterval(O(0, 1)))
+        b = derivative(lambda x: x ** r, DecoratedInterval(O(0, 1)))
+        assert a == b and a.decoration is Decoration.COM
+    # each piece of the base by itself, and each side of 0
+    d = derivative(lambda x: x ** 4, O(-1e-107) | O(1e-105) | O(1e100))
+    assert len(d.pieces) == 3 and all(p.wid() <= 8 * math.ulp(p.inf) for p in d.pieces)
+    d = derivative(lambda x: x ** 3.0, O(-1e-160, 1e-158))
+    assert d.inf == 0 and d.sup < 3.1e-316
+
+
+def test_exact_ends_give_exact_derivatives():
+    """an exact end stays exact, also beside a float end where the formula is another one"""
+    Q, M = Fraction, MultiInterval
+    exact = lambda s, *values: all(any(c.value == v and not isinstance(c.value, float) for c in s.cuts)  # noqa: E731
+                                   for v in values)
+    assert exact(derivative(lambda x: x.acosh(), M(Q(5, 3))), Q(3, 4))
+    assert exact(derivative(lambda x: x.asin(), M(Q(3, 5))), Q(5, 4))
+    assert exact(derivative(lambda x: x.asinh(), M(Q(3, 4))), Q(4, 5))
+    assert exact(derivative(lambda x: x.atan(), M(10 ** 200)), Q(1, 1 + 10 ** 400))
+    assert exact(derivative(lambda x: x.acoth(), M(10 ** 200)), Q(1, 1 - 10 ** 400))
+    assert exact(derivative(lambda x: x.atanh(), M(Q(1, 3), 0.9)), Q(9, 8))
+    assert exact(derivative(lambda x: x.atan(), M(Q(1, 3), 1e200)), Q(9, 10))
+    assert exact(derivative(lambda x: x.asinh(), M(Q(3, 4), 1e200)), Q(4, 5))
+    assert exact(derivative(lambda x: x.rootn(4), M(16)), Q(1, 32))
+    assert exact(derivative(lambda x: x ** 3, M(2, 1e200)), 12)
+
+
+# each op with a closed domain that its derivative's formula does not know: a set across the domain's end and the
+# derivative on it, and a point outside
+DOMAINS = {
+    'log': (lambda x: x.log(), (-2, 1), '[1, inf]', -1),
+    'log base 3': (lambda x: x.log(3), (-2.0, 1.0), None, -1.0),
+    'log2': (lambda x: x.log2(), (-2, 1), None, -1),
+    'log10': (lambda x: x.log10(), (-2, 1), None, -1),
+    'log1p': (lambda x: x.log1p(), (-3, 0), '[1, inf]', -3),
+    'acosh': (lambda x: x.acosh(), (-3, Fraction(5, 3)), '[3/4, inf]', -3),
+    'atanh': (lambda x: x.atanh(), (0, 3), '[1, inf]', 3),
+    'acoth': (lambda x: x.acoth(), (0, 2), '[-inf, -1/3]', 0),
+    'rootn 4': (lambda x: x.rootn(4), (-2, 1), '[1/4, inf]', -1),
+}
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.errors.IntervalWarning')  # the points outside are dropped
+@pytest.mark.parametrize('name', DOMAINS)
+def test_no_derivative_outside_the_domain(name):
+    f, across, expected, outside = DOMAINS[name]
+    for cls in (MultiInterval, O):
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            warnings.simplefilter('error', IndeterminateResultWarning)
+            d = derivative(f, cls(*across))
+            assert derivative(f, cls(outside)) == cls()
+        assert d and (d.inf >= 0 or d.sup <= 0)
+        assert expected is None or d == MultiInterval.parse(expected)
+        y = f(Dual.variable(DecoratedInterval(cls(*across))))
+        assert y.derivative.interval == d
+        assert y.value.decoration is y.derivative.decoration is Decoration.TRV
+
+
+def test_a_set_that_ends_at_a_pole_of_the_derivative_does_not_warn():
+    """the part of `(-1, 0]` in log's domain is `[0]`, where `1 / u` has no value: log has warned already"""
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        warnings.simplefilter('error', IndeterminateResultWarning)
+        assert derivative(lambda x: x.log(), MultiInterval.parse('(-1, 0]')) == MultiInterval()
+
+
+@pytest.mark.parametrize('name, x', [('asin', (0.25, 0.9)), ('acos', (-0.9, 0.9)), ('atanh', (-0.75, 0.9)),
+                                     ('acosh', (1.5, 1e200)), ('acoth', (1.5, 1e200)), ('atan', (-1e200, 3.0)),
+                                     ('asinh', (-1e200, 1e180)), ('tanh', (-20.0, 1.0)), ('coth', (1.0, 30.0))])
+def test_derivatives_over_a_set_are_tight(name, x):
+    """over an interval each of these is the range of f' to a few ulps, in one piece, and com"""
+    d = derivative(lambda u: getattr(u, name)(), DecoratedInterval(O(*x)))
+    points = [*x, 0.0] if x[0] < 0 < x[1] else x
+    ends = [derivative(lambda u: getattr(u, name)(), O(p)) for p in points]
+    hull = ends[0].union(*ends[1:]).hull
+    assert d.decoration is Decoration.COM and d.interval.is_contiguous
+    assert hull.issubset(d.interval)
+    for end, tight in ((d.interval.inf, hull.inf), (d.interval.sup, hull.sup)):
+        assert abs(end - tight) <= 4 * math.ulp(tight)
+
+
+def test_a_nested_derivative_is_not_supported():
+    """the documented limit (IV-82): the outer Dual's derivative counts as the inner's, so `[2]` for the true 1"""
+    assert derivative(lambda x: x * derivative(lambda y: x + y, 1), 1) == MultiInterval(2)
+    assert derivative(lambda x: x * derivative(lambda y: x.value + y, 1), 1) == MultiInterval(1)
+    assert derivative(lambda x: x * derivative(lambda y: x.value * y, 1), 1) == MultiInterval(1)  # x * x: truly 2
+
+
 def test_every_op_of_the_table_is_a_dual_method():
     """the table above covers every elementary method of Dual (so a new one needs a row)"""
     methods = {name for name in vars(Dual) if not name.startswith('_')} - {'variable', 'constant', 'value', 'derivative'}
@@ -522,10 +745,10 @@ _BIG = '1.7976931348623157e+308'
     (O(2), f'({_BIG}, inf)', f'({_BIG}, inf)'),  # an exact int base saturates the same way (IV-16)
     (O(2.0), f'({_BIG}, inf)', f'({_BIG}, inf)'),
     (O(1e300), f'({_BIG}, inf)', f'({_BIG}, inf)'),
-    (O(1e-300), '(0.0, 5e-324)', '(0.0, 5.696189077778436e-306)'),
+    (O(1e-300), '(0.0, 5e-324)', '(0.0, 5e-324)'),  # the power by halves (IV-82): no 2 ** 60 * 5e-324
     # these tell `n - 1` from `n`: the parity flips the sign, or the power is in range
     (O(-2.0), f'({_BIG}, inf)', f'(-inf, -{_BIG})'),
-    (O(-1e-300), '(0.0, 5e-324)', '(-5.696189077778436e-306, 0.0)'),
+    (O(-1e-300), '(0.0, 5e-324)', '(-5e-324, 0.0)'),
     (O(1.0000000000000002), '(1.5114276650040605e+111, 1.5114276650040608e+111)',
      '(1.7425574576408943e+129, 1.7425574576408946e+129)'),  # MPFR's, 2026-09-29
 ])
