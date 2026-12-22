@@ -44,6 +44,7 @@ from multiinterval.cuts import below
 from multiinterval.cuts import flag
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import normalize_value
+from multiinterval.cuts import shown
 from multiinterval.kernel import Cuts
 from multiinterval.kernel import Size
 from multiinterval.relations import Allen
@@ -111,7 +112,7 @@ class MultiInterval:
             cuts = kernel.EMPTY
         elif end is None:
             if start_closed != end_closed:
-                raise ValueError(f'half-open degenerate interval at {start!r}')
+                raise ValueError(f'half-open degenerate interval at {shown(start)}')
             cuts = kernel.normalize([kernel.piece(start, start, start_closed, end_closed)])
         else:
             cuts = kernel.normalize([kernel.piece(start, end, start_closed, end_closed)])
@@ -1081,8 +1082,8 @@ class OutwardMultiInterval(MultiInterval):
     is an OutwardMultiInterval, whichever side it is on: of an operator, or of a method taking
     another set (`M.hypot(O)`, `M.union(O)`)
 
-    inclusion: for an f that works point by point (the ops and functions, not `finite` or the
-    complement), `A ⊆ B` gives f(A) within the tightest double cover of f(B) (`f(B).rounded()`), and
+    inclusion: for an f that works point by point (the ops and functions, not `finite`, the
+    complement, `^`, or the set that `difference`, `cancel_minus` or `cancel_plus` takes away), `A ⊆ B` gives f(A) within the tightest double cover of f(B) (`f(B).rounded()`), and
     within f(B) itself when every finite end of every operand is a float (`rounded()` makes them so,
     outward; an exact constant is an operand too), or when no end of f(A) was rounded (an overflow to
     `inf` is a rounding). otherwise it may not be: f(B) can keep an exact end where f(A) has a rounded
@@ -1128,7 +1129,7 @@ class OutwardMultiInterval(MultiInterval):
         the same set with every finite end on the double grid, outward: a low end down and a high end
         up to a double, an end that moved open, so the tightest set with double ends holding this one
         (an exact end past the doubles goes to `inf`, open, as an overflow does). the class keeps an
-        exact end exact, so it is isotone within one grid only (the class docstring): round the inputs
+        exact end exact, so f(A) may lie only within `f(B).rounded()` (the class docstring): round the inputs
         first, and an op's results on them are on the grid too, where `A ⊆ B` gives `f(A) ⊆ f(B)`
 
         >>> from fractions import Fraction

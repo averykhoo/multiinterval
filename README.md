@@ -300,7 +300,7 @@ Interval(float('-inf'), float('inf'))
   set (`MI(0.1).hypot(OMI(0.1))` is outward, as `OMI(0.1).hypot(MI(0.1))`). an end that only exact
   numbers give stays exact where it is rational, and a rounded end can lie an ulp past it. so in the
   outward class `A ⊆ B` gives, for an `f` that works point by point (the ops and functions, not
-  `finite` or the complement), `f(A)` within `f(B).rounded()`, the tightest double cover of `f(B)`,
+  `finite`, the complement, `^`, or the set that `difference` or `cancel_minus` takes away), `f(A)` within `f(B).rounded()`, the tightest double cover of `f(B)`,
   and within `f(B)` itself only when every finite end of every operand is a float (`A.rounded()`
   makes them so, outward: round the inputs first, an exact constant too), or when no end of `f(A)`
   was rounded (an overflow to `inf` is a rounding). a result with a `HullWarning` or a

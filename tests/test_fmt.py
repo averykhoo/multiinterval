@@ -860,3 +860,5 @@ def test_half_open_point_past_the_int_str_limit_is_refused_with_its_reason():
     """`[0x..., )` of one huge number: not python's `Exceeds the limit (4300 digits)` (IV-77)"""
     with pytest.raises(ValueError, match=r'half-open degenerate interval at 0x31e2\w+\.\.\.0000000000$'):
         parse(f'[{hex(10 ** 5000)})')
+    with pytest.raises(ValueError, match=r'half-open degenerate interval at 0x31e2\w+\.\.\.0000000000$'):
+        MultiInterval(10 ** 5000, start_closed=False)
