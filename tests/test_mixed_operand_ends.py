@@ -12,7 +12,7 @@ and with every finite end a float it is the exact result rounded once, both unch
   before IV-62 (`float_cuts` of the exact result: tighten only)
 * all-float and all-exact operands give what they gave before, types included
 * `+ - * /` run under the same oracle since IV-72: with a mix, a gap to nearest only where the exact result has one;
-  `**` and `expand` have their own tests of that
+  `**`, `expand` and the even functions (IV-75) have their own tests of that
 """
 import math
 import warnings
@@ -267,6 +267,21 @@ def test_an_even_power_has_a_gap_only_where_the_exact_result_has_one():
     a = _set((-1.1, -1.0, False, False), (1.0, math.nextafter(1.1, 0.0), False, False), (1.1, 2.0, False, False))
     assert _ends(a ** 2) == [((1.0, float, False), (1.2100000000000002, float, False)),
                              ((1.2100000000000002, float, False), (4.0, float, False))]
+
+
+@pytest.mark.parametrize('name, v, high', [('cosh', 1.1, 9), ('sech', 1.2, 9), ('cos', 1.1, Fraction(5, 4)),
+                                           ('sec', 0.9712880809378350, Fraction(5, 4))])
+def test_an_even_function_has_a_gap_only_where_the_exact_result_has_one(name, v, high):
+    """IV-75: as the even power, `{(-v, 0], (v - 10**-20, high)}` has no gap in |x|, and f had one at the double that
+    both its ends round to (for a v whose f(v) rounds away from the exact piece's open enclosure)"""
+    def f(low, first=(-v, 0, False, True)):
+        return _ends(getattr(_set(first, (low, high, False, False)), name)())
+    got = f(F(v) - _HAIR)
+    assert len(got) == 1
+    assert (1, int, True) in got[0]  # f(0)
+    assert len(f(F(v))) == len(f(F(v) + _HAIR)) == 2  # a gap the exact result has stays
+    a = _set((-v, 0, False, True), (F(v) - _HAIR, high, False, False))
+    assert len(_ends(getattr(O.from_cuts(a.cuts), name)())) == 1  # outward never had one
 
 
 def test_an_even_power_too_long_to_build_fills_its_false_gap():

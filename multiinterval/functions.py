@@ -26,6 +26,11 @@ inverses, roots, and the two-argument atan2, pow and hypot
   because neither double is attained. a float end gives a float, rounded to nearest (flags kept: a
   conservative reading, not a promise), or outward with `outward=True` (`OutwardMultiInterval`),
   where an end that rounding moved is open as well
+* **gaps**: each piece is rounded by itself, so to nearest two pieces whose images overlap by less than an ulp can
+  leave out the double between them. with floats and exact numbers mixed that gap is filled where the pieces overlap
+  in |x| (cosh, sech, cos, sec: `_settle_even`, IV-75). it stays between pieces a periodic function maps onto each
+  other by its period or its other symmetries, which turns on pi. every other function is one-to-one, so its gaps are
+  the operand's
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(apply('sqrt', parse('[1/4, 9]')))
@@ -38,6 +43,7 @@ inverses, roots, and the two-argument atan2, pow and hypot
 '(-0.7568024953079283, 1]'
 """
 import math
+from bisect import bisect_right
 from fractions import Fraction
 from itertools import product
 from numbers import Integral
@@ -65,6 +71,7 @@ from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.kernel import Cuts
+from multiinterval.kernel import Pair
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
@@ -116,6 +123,8 @@ PERIODIC = ('sin', 'cos', 'tan')
 RECIPROCAL_TRIG: Dict[str, Tuple[Fraction, Optional[Fraction]]] = {'cot': (Fraction(0), None), 'csc': (Fraction(0), Fraction(1, 2)), 'sec': (Fraction(1, 2), Fraction(0))}
 # falling on each side of a pole at 0 with a side each way: -inf just below 0, +inf just above
 POLE_AT_ZERO = ('coth', 'csch')
+# f(-x) = f(x), so pieces of the operand on the two sides of 0 can overlap in f (in cos and sec, others can too)
+EVEN = ('cosh', 'sech', 'cos', 'sec')
 NAMES = tuple(MONOTONE) + PERIODIC + tuple(RECIPROCAL_TRIG) + POLE_AT_ZERO
 
 
@@ -169,18 +178,20 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
     out: List[Piece] = []
     pieces: Sequence[Piece] = list(kernel.pieces(inside))
     held = None
+    sources, images = pieces, []  # the operand's pieces, and the pieces each is mapped to
     if periodic.EARLY_EXIT and (name in PERIODIC or name == 'cot') and len(pieces) > 1:
         out, held, per_piece = _periodic_early_exit(fn, list(pieces))
-        pieces = ()
+        sources, images, pieces = sorted(pieces, key=periodic.cost_key), per_piece, ()
     for p in pieces:
         if name in PERIODIC:
-            out.extend(fn.periodic(p))
+            images.append(fn.periodic(p))
         elif name in RECIPROCAL_TRIG:
-            out.extend(fn.reciprocal_trig(p))
+            images.append(fn.reciprocal_trig(p))
         elif fn.where == 'pole':
-            out.extend(fn.pole_at_zero(p))
+            images.append(fn.pole_at_zero(p))
         else:
-            out.extend(fn.monotone(p))
+            images.append(fn.monotone(p))
+        out.extend(images[-1])
     if fn.poles_hit:
         warn(IndeterminateResultWarning, f'{name}([0]) has no value (a pole with a side each way), so that part '
                                          f'contributes nothing')
@@ -190,7 +201,26 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
     if held:
         periodic.emit_held(held, per_piece)
+    if name in EVEN and not outward and len(result) > 2 and ops.mixed(a):
+        return _settle_even(a, sources, images, result)
     return result
+
+
+def _settle_even(a: Cuts, sources: Sequence[Piece], images: Sequence[Sequence[Piece]], result: Cuts) -> Cuts:
+    """
+    the nearest result of an even function of floats and exact numbers mixed, without the false gaps between pieces that
+    overlap in |x| (`ops.settle_even`, IV-75): `{(-1.1, 0], (Fraction(1.1) - 10**-20, 9)}.cosh()` left out a sliver just
+    above cosh 1.1. a piece holding a pole of sec has an image in two parts, so |x| does not tell which of them
+    meets another piece's, and it is left out
+    """
+    split, boxes = [], []
+    for source, image in zip(sources, images):
+        cuts = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in image)
+        if len(cuts) == 2:
+            for half in split_pieces([source], (0,)):
+                split.append(half)
+                boxes.append((cuts[0], cuts[1]))
+    return ops.settle_even(ops.ABS, (a,), [split], [], boxes, result)
 
 
 def _check_base(base: Any) -> Value:
@@ -600,7 +630,9 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
     to nearest, a pair of pieces with a finite float end rounds as float in every one of its boxes (IV-74): a
     part's own ends do not say it (`(0, inf)` beside [0], cut from `[-1.0, 1.0]`), and the open enclosure an
     exact box gives, beside boxes rounded to nearest, left a hole at pi/2. directed rounding is the same for
-    float and exact, so outward keeps each box's own ends, which only decide whether a 0 is typed float there
+    float and exact, so outward keeps each box's own ends, which only decide whether a 0 is typed float there.
+    an exact pair beside a float one can still leave out the one double their angles share: with floats and exact
+    numbers mixed that gap is filled where the exact result has none (`ops.fill_false_gaps`, IV-75)
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(atan2(parse('[0, 1]'), parse('[1]')))
@@ -610,19 +642,43 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
         warn(EmptySetPropagationWarning, 'atan2: an operand is empty, so the result is empty')
         return kernel.EMPTY
     out, indeterminate = [], []
+    boxes = []  # the sign parts each piece of `out` comes from
     for box in product(kernel.pieces(y), kernel.pieces(x)):
         as_float = not outward and any(is_float(p[i]) for p in box for i in (0, 2))
         # a box warns only if no point of it has an angle: (0, 0) or (±inf, ±inf) itself
-        found = [p for py in _sign_parts(_cuts(box[0])) for px in _sign_parts(_cuts(box[1]))
-                 for p in (_angle_box(py, px, as_float, outward),) if p is not None]
+        found = False
+        for py, px in product(_sign_parts(_cuts(box[0])), _sign_parts(_cuts(box[1]))):
+            p = _angle_box(py, px, as_float, outward)
+            if p is not None:
+                found = True
+                out.append(p)
+                boxes.append((py, px))
         if not found:
             indeterminate.append(box)
-        out.extend(found)
     if indeterminate:
         shown = ', '.join(fmt.format_piece(*kernel.piece(lo, hi, lo_closed, hi_closed))
                           for lo, lo_closed, hi, hi_closed in indeterminate[0])
         warn(IndeterminateResultWarning, f'atan2({shown}) has no value at any point, so that part contributes nothing')
-    return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
+    pairs = [kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out]
+    result = kernel.normalize(pairs)
+    if not outward and len(result) > 2 and ops.mixed(y, x) and ops._touching(result):
+        starts = result[::2]
+        return ops.fill_false_gaps(result, [bisect_right(starts, start) - 1 for start, _ in pairs],
+                                   [_ordered_angles(py, px) for py, px in boxes])
+    return result
+
+
+def _ordered_angles(py: Piece, px: Piece) -> Pair:
+    """
+    the exact angles of one box that has some, each `atan(q) + m pi/2` given as the rational `m + q / (1 + |q|)`,
+    which rises with it: atan q and q / (1 + |q|) both rise with q and share the sign, the first within pi/2 and
+    the second within 1
+    """
+    ends = _angle_ends(py, px)
+    assert ends is not None
+    (low, low_attained), (high, high_attained) = ends
+    lo, hi = (m + Fraction(q) / (1 + abs(q)) for q, m in (low, high))
+    return kernel.piece(lo, hi, low_attained, high_attained)
 
 
 _NEGATIVE = kernel.normalize([kernel.piece(-INF, 0, True, False)])
@@ -701,15 +757,22 @@ def _angle_value(a: Any) -> float:
 def _angle_box(py: Piece, px: Piece, as_float: bool, outward: bool) -> Any:
     """the angles of one box (one quadrant or half-axis) as a piece, as float if `as_float` (the pieces the box
     was cut from have a float end) or an end of its own is one; None if no point has one"""
-    sv, su = _side(py), _side(px)
     as_float = as_float or any(is_float(v) for v in (py[0], py[2], px[0], px[2]))
+    ends = _angle_ends(py, px)
+    if ends is None:
+        return None
+    (low, low_attained), (high, high_attained) = ends
+    lo, lo_moved = _rounded_angle(low, DOWN, as_float, outward)
+    hi, hi_moved = _rounded_angle(high, UP, as_float, outward)
+    return _settled(lo, low_attained and not lo_moved, hi, high_attained and not hi_moved)
+
+
+def _angle_ends(py: Piece, px: Piece) -> Any:
+    """the least and the greatest angle of one box, each as `(_angle, attained)`; None if no point has one"""
+    sv, su = _side(py), _side(px)
     if sv == 0 or su == 0:  # on an axis: the same angle at every point
         a = _angle(0 if sv == 0 else py[0], 0 if su == 0 else px[0], sv, su)
-        if a is None:
-            return None
-        lo, lo_moved = _rounded_angle(a, DOWN, as_float, outward)
-        hi, hi_moved = _rounded_angle(a, UP, as_float, outward)
-        return _settled(lo, not lo_moved, hi, not hi_moved)
+        return None if a is None else [(a, True), (a, True)]
     ends = []
     for index, (y_end, x_end) in enumerate(_EXTREMES[sv, su]):
         yv, y_closed = (py[0], py[1]) if y_end == 0 else (py[2], py[3])
@@ -730,10 +793,7 @@ def _angle_box(py: Piece, px: Piece, as_float: bool, outward: bool) -> Any:
             pick = min if index == 0 else max
             a, attained = pick(limits, key=lambda item: _angle_value(item[0]))
         ends.append((a, attained))
-    (low, low_attained), (high, high_attained) = ends
-    lo, lo_moved = _rounded_angle(low, DOWN, as_float, outward)
-    hi, hi_moved = _rounded_angle(high, UP, as_float, outward)
-    return _settled(lo, low_attained and not lo_moved, hi, high_attained and not hi_moved)
+    return ends
 
 
 def _rounded_angle(a: Any, want: int, as_float: bool, outward: bool) -> Tuple[Value, bool]:
@@ -751,6 +811,8 @@ _ZERO_BASE = kernel.normalize([kernel.piece(0, 0)])
 _BELOW_ONE = kernel.normalize([kernel.piece(0, 1, False, False)])
 _ONE = kernel.normalize([kernel.piece(1, 1)])
 _ABOVE_ONE = kernel.normalize([kernel.piece(1, INF, False, True)])
+_BASE_PARTS = ((0, _ZERO_BASE), (-1, _BELOW_ONE), (None, _ONE), (1, _ABOVE_ONE))  # by the side of 1
+_EXPONENT_PARTS = ((-1, _NEGATIVE), (0, _ZERO), (1, _POSITIVE))  # by sign
 
 # the corners holding the least and the greatest power in a box, by (the base's side of 1, the
 # exponent's sign), as (x end, y end) with 0 for a piece's low end and 1 for its high end: x ** y
@@ -802,8 +864,8 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     parts: List[Any] = []  # the split box each piece of `out` comes from
     for box in product(kernel.pieces(inside), kernel.pieces(b)):
         found, undefined = 0, False
-        for sx, px in _tagged_parts(box[0], ((0, _ZERO_BASE), (-1, _BELOW_ONE), (None, _ONE), (1, _ABOVE_ONE))):
-            for sy, py in _tagged_parts(box[1], ((-1, _NEGATIVE), (0, _ZERO), (1, _POSITIVE))):
+        for sx, px in _tagged_parts(box[0], _BASE_PARTS):
+            for sy, py in _tagged_parts(box[1], _EXPONENT_PARTS):
                 p = _power_box(px, py, sx, sy, as_float, outward, too_long)
                 if p is _OUTSIDE:
                     clipped = True
@@ -826,16 +888,16 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
                                 f'bits, so its tightest float enclosure was returned')
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
     if not outward and len(result) > 2 and ops.mixed(a, b):
-        return _without_false_gaps(result, out, parts)
+        return without_false_gaps(result, out, parts)
     return result
 
 
-def _without_false_gaps(result: Cuts, pieces: List[Piece], parts: List[Any]) -> Cuts:
+def without_false_gaps(result: Cuts, pieces: List[Piece], parts: List[Any]) -> Cuts:
     """
-    pow's nearest result with floats and exact numbers mixed, without the one-double gaps the exact result does
-    not have (IV-72, as `ops._settle_nearest`): two boxes that overlap by less than an ulp can both end open at
-    one double. every end is a double here, so such a gap lies between two open ends of one value, and it is false
-    where a box below it ends, exactly, above the start of a box above it
+    the nearest result of pow (and of `pow_rev1`, a power too) with floats and exact numbers mixed, without the
+    one-double gaps the exact result does not have (IV-72, as `ops._settle_nearest`): two boxes that overlap by less
+    than an ulp can both end open at one double. every end is a double here, so such a gap lies between two open ends
+    of one value, and it is false where a box below it ends, exactly, above the start of a box above it
 
     only a rational power that `exact_pow` builds is compared (within its limit); the exact end of any other box is
     not known, so a gap that turns on an irrational one stays
@@ -878,15 +940,22 @@ def _power_box(px: Piece, py: Piece, sx: Any, sy: int, as_float: bool, outward: 
         return _point(1, as_float) if _has_finite(py) else None
     if sy == 0:  # x ** 0
         return _point(1, as_float) if _has_finite(px) else None
-    ends = []
-    for want, (x_end, y_end) in zip((DOWN, UP), _POW_EXTREMES[sx, sy]):
+    (lo, lo_closed), (hi, hi_closed) = (
+        _power_corner(x, y, sx, sy, want, attained, as_float, outward, too_long)
+        for want, (x, y, attained) in zip((DOWN, UP), _power_extremes(px, py, sx, sy)))
+    return _settled(lo, lo_closed, hi, hi_closed)
+
+
+def _power_extremes(px: Piece, py: Piece, sx: int, sy: int) -> List[Tuple[Value, Value, bool]]:
+    """the corners `(x, y, attained)` of the least and the greatest power of a box on one side of 1 and of 0"""
+    out = []
+    for x_end, y_end in _POW_EXTREMES[sx, sy]:
         xv, x_closed = (px[0], px[1]) if x_end == 0 else (px[2], px[3])
         yv, y_closed = (py[0], py[1]) if y_end == 0 else (py[2], py[3])
         # along a closed infinite edge the power is constant, so any point of it attains the corner's value
         attained = (x_closed and y_closed) or (xv == INF and x_closed) or (is_infinite(yv) and y_closed)
-        ends.append(_power_corner(xv, yv, sx, sy, want, attained, as_float, outward, too_long))
-    (lo, lo_closed), (hi, hi_closed) = ends
-    return _settled(lo, lo_closed, hi, hi_closed)
+        out.append((xv, yv, attained))
+    return out
 
 
 def _point(v: Value, as_float: bool) -> Piece:

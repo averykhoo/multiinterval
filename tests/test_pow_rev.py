@@ -669,3 +669,32 @@ def test_pow_rev_sound_at_sampled_points(b, c, x, seed, which):
     for p in sample(exact.cuts, 20, rng):
         p = _exact(p)
         assert image(p) & C or in_slack(p, exact), p
+
+
+def test_pow_rev_keeps_a_solution_between_two_exact_ends():
+    """IV-75: a solution between exact ends of x that are no doubles was lost; the pieces beside it still give {}"""
+    hair = Fraction(1, 10 ** 20)
+    for rev, below, want in (
+            (lambda x: pow_rev1(M(2.0), M(2.0), x), '1.41421356237309504880', 1.4142135623730951),
+            (lambda x: pow_rev1(M(-2.0), M(2.0), x), '0.70710678118654752440', 0.7071067811865476),
+            (lambda x: pow_rev2(M(3.0), M(2.0), x), '0.63092975357145743709', 0.6309297535714574),
+            (lambda x: pow_rev2(M(3), M(0.5), x), '-0.63092975357145743710', -0.6309297535714574),
+            (lambda x: pow_rev2(M(0.5), M(3.0), x), '-1.58496250072115618146', -1.584962500721156)):
+        low = Fraction(below)
+        assert rev(M(low, low + hair)) == M(want)
+        assert rev(M(low - hair, low)) == rev(M(low + hair, low + 2 * hair)) == EMPTY
+    x = M(Fraction('1.41421356237309504880'), Fraction('1.41421356237309504881'))
+    assert pow_rev1(O(2.0), O(2.0), O.from_cuts(x.cuts)).issubset(O.from_cuts(x.cuts))
+
+
+def test_pow_rev1_has_a_gap_only_where_the_exact_result_has_one():
+    """IV-75: c and its square roots, rounded one by one: `(1.5, 2.0)` and the root of `(2 - 10**-20)**2` overlap below
+    2, and both were open at 2.0"""
+    hair = Fraction(1, 10 ** 20)
+
+    def got(root):
+        low, high = (1.5, 2.0), (root ** 2, 5)
+        c = M(*low, start_closed=False, end_closed=False) | M(*high, start_closed=False, end_closed=False)
+        return pow_rev1(M(1) | M(2), c)
+    assert 2.0 in got(2 - hair)
+    assert 2.0 not in got(Fraction(2)) and 2.0 not in got(2 + hair)  # a gap the exact result has stays
