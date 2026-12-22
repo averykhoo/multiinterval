@@ -7,13 +7,17 @@ and with every finite end a float it is the exact result rounded once, both unch
 * examples, one or more per op, in both classes: type, value and flag of each end
 * the oracle on mixed operands: each op applied to the operands read exactly (each float as the Fraction it
   denotes). an exact-typed end of the result is one of the exact result's own cuts; a float end is the exact
-  end rounded (outward: down at a start, up at an end, open where it moved; to nearest: the nearest double).
+  end rounded (outward: down at a start, up at an end, open where it moved; to nearest: the nearest double,
+  or an exact corner a hair inside that end which lies further out than its double, IV-83).
   outward, the exact result is inside the result (containment), and the result is inside what the op gave
   before IV-62 (`float_cuts` of the exact result: tighten only)
 * all-float and all-exact operands give what they gave before, types included
+* to nearest, each end of fma and hypot is the outermost of all corners, each rounded by its own rule, and the op at
+  closed ends lies in the op over the pieces, for `%` and `//` too (IV-83): corners and roots are computed here
 * `+ - * /` run under the same oracle since IV-72: with a mix, a gap to nearest only where the exact result has one;
   `**`, `expand` and the even functions (IV-75) have their own tests of that
 """
+import itertools
 import math
 import warnings
 from fractions import Fraction
@@ -477,6 +481,27 @@ def _before(name, operands, outward):
     return float_cuts(exact, outward) if any(has_finite_float(x) for x in operands) else exact
 
 
+def _exact_corner_values(name, operands):
+    """the op's rational values at one exact end of each operand; none for cancel_minus, which has no such value"""
+    if name == 'fma':
+        return {q for q, _, from_float in _quiet(_fma_corners, *operands) if not from_float}
+    if name == 'hypot':
+        return {_root_candidate(q, True, False, True)[0] for q, _, from_float in _hypot_corners(*operands)
+                if not from_float}
+    if name in ('mod', 'floordiv'):
+        ends = [[kernel.normalize([kernel.piece(q, q)]) for q, _, from_float in _finite_ends(x) if not from_float]
+                for x in operands]
+        return {cut.value for pair in itertools.product(*ends) for cut in _quiet(ORACLE_OPS[name][1], *pair)}
+    return set()
+
+
+def _pieces_of_the_exact_result(name, operands, exact):
+    """how many there are; for hypot of the squares, since the enclosures of two irrational roots can run together"""
+    if name == 'hypot' and exact:
+        exact = ops.add(*(ops.power(exact_cuts(x), 2) for x in operands))
+    return len(list(pieces(exact)))
+
+
 def _cut_set(cuts):
     return {(cut.value, cut.side) for cut in cuts}
 
@@ -529,12 +554,17 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
                 assert (cut.value, cut.side) in exact_cuts_set, why
             elif name in ARITHMETIC:  # within one box, a float corner can round past an exact corner a hair inside it
                 assert round_rational(cut.value, NEAREST) in {v if _inf(v) else round_rational(v, NEAREST) for v, _ in exact_cuts_set}, why
-            else:
-                assert cut.value in {v for v, _ in exact_cuts_set}, why
+            elif cut.value not in {v for v, _ in exact_cuts_set}:  # the same for these at a corner's value (IV-83)
+                assert cut.value in _exact_corner_values(name, operands), why
+                near = round_rational(cut.value, NEAREST)
+                ends = {v if _inf(v) else round_rational(v, NEAREST) for v, _ in exact_cuts_set}
+                if name == 'hypot':  # an irrational end of the exact result is given as the double beyond it
+                    ends |= {math.nextafter(v, to) for v in ends for to in (-math.inf, math.inf)}
+                assert near in ends, why
     if outward or name not in ('mod', *ARITHMETIC) or ops.mixed(*operands):
         # a gap only where the exact result has one: each exact piece is rounded to one piece, and some merge. all-float
         # `% + - * /` to nearest round each box's piece before the union and can leave out a point (kept as is, D-134)
-        assert len(list(pieces(result))) <= len(list(pieces(exact))), why
+        assert len(list(pieces(result))) <= _pieces_of_the_exact_result(name, operands, exact), why
     if outward:
         assert is_subset(exact, result), why  # containment: never lost
         assert is_subset(result, before), why  # tighten only: never wider than before
@@ -613,3 +643,282 @@ def test_a_hypot_point_an_exact_corner_gives_stays_the_point(cls):
     tiny = F(1, 10 ** 400)
     b = cls.from_cuts(kernel.union(cls(0).cuts, cls(4.2e-257, 7.0).cuts))
     assert _ends(cls(tiny).hypot(b))[0] == ((tiny, F, True), (tiny, F, True))
+
+
+# IV-83: TO NEAREST, THE OP AT CLOSED ENDS LIES IN THE OP OVER THE PIECES
+
+def test_fma_reaches_an_exact_corner_beside_a_float_one():
+    """a float corner a hair outside an exact one rounds inward past it: the exact one is the end then"""
+    a, b, c = M(-3.1, F(-31, 10)), M(F(-9, 2), F(-23, 50)), M(F(1, 10))
+    assert F(-3.1) < F(-31, 10)
+    got = a.fma(b, c)
+    assert _ends(got) == [((F(763, 500), F, True), (14.05, float, True))]
+    assert M(F(-31, 10)).fma(M(F(-23, 50)), c) in got
+    # the end is open in the exact result, but python's float answer at a closed corner is that very double
+    half = F(1, 2) - F(1, 10 ** 20)
+    assert _ends(_set((half, 0.5, False, True)).fma(1, 0)) == [((half, F, False), (0.5, float, True))]
+
+
+def test_fma_with_a_zero_factor():
+    """`{0} * b + c`: the exact 0 keeps c's exact ends; a float 0.0 does not; an infinite end of b times 0 is the 0"""
+    # python's 0.2 * 0 - F(4, 5) is -0.8, a hair below -4/5
+    assert _ends(M(0.2, 1).fma(M(0), M(F(-4, 5), 8))) == [((-0.8, float, True), (8, int, True))]
+    beyond = _set((10.0, math.inf, True, False))
+    assert _ends(beyond.fma(M(0, 5), M(5, 7.0)))[0][0] == (5, int, True)
+    assert _ends(M(0).fma(M(1.5, 2), M(THIRD))) == [((THIRD, F, True),) * 2]
+    assert _ends(M(0.0).fma(M(1, 2), M(THIRD))) == [((float(THIRD), float, True),) * 2]
+
+
+def test_ends_past_the_doubles_and_below_them():
+    """the corners that count are those with the end's own double, inf and the subnormals too: no tolerance"""
+    top, big = 1.7976931348623157e308, 10 ** 309
+    assert _ends(M(top, big).fma(M(1, 2.0), M(0))) == [((top, float, True), (math.inf, float, True))]
+    assert M(big).fma(M(1), M(0)) in M(top, big).fma(M(1, 2.0), M(0))
+    third = F(5e-324) / 3
+    got = M(F(6, 5), 1.7).fma(M(third, 5e-323), M(0))  # both low corners round to 0.0 or are below it
+    assert _ends(got) == [((third * F(6, 5), F, True), (8.4e-323, float, True))]
+    least, a = 5e-324, F(5e-324) * F(4, 3)
+    got = _set((a, 2 * least)).fma(M(1), M(0))  # 4/3 of the least double, which is its double
+    assert _ends(got) == [((a, F, True), (2 * least, float, True))]
+    assert _ends(M(a).fma(M(1.0, 2), M(0))) == [((least, float, True), (2 * a, F, True))]  # rounded a quarter down
+
+
+def test_mod_keeps_the_dividends_own_exact_end():
+    """D-31: with quotient 0 the end is the dividend's own, the float in the divisor only says that it is"""
+    a, b = M(F(34, 25), 1.7), M(F(5, 2), 3.0)
+    assert _ends(a % b) == _ends(divmod(a, b)[1]) == [((F(34, 25), F, True), (1.7, float, True))]
+    assert _ends(-a % -b) == [((-1.7, float, True), (F(-34, 25), F, True))]
+    # -9/10 is above -0.9, so it is its own remainder and rounds to -0.9, the open end of the exact result
+    assert _ends(M(F(-9, 10)) % M(-0.9)) == [((-0.9, float, True),) * 2]
+    assert _ends(M(F(-9, 10), 7) % _set((-0.9, 0.0, True, False))) == [((-0.9, float, True), (0.0, float, True))]
+    # with float divisors alone the end is python's float, and it counts beside an exact one where it lies further out
+    assert _ends(M(F(1, 7)) % 2.0) == [((1 / 7, float, True),) * 2]
+    assert F(1 / 7) < F(1, 7) and F(1 / 3) < THIRD
+    assert _ends(M(F(1, 7), THIRD) % M(2, 3.0)) == [((1 / 7, float, True), (THIRD, F, True))]
+
+
+def test_floordiv_past_the_integers_a_double_holds():
+    """an exact quotient past 2**53 lies in the result where a float one rounds inward past it"""
+    third = F(5e-324) / 3
+    got = _quiet(lambda: M(0.1, 1) // M(0, third))  # 0.1 / third is inf as a float, 1 / third an int below it
+    assert _ends(got) == [((1 / third, int, True), (math.inf, float, True))]
+    n = 2 ** 60 + 1
+    a = _set((float(2 ** 60), n))
+    got = _quiet(lambda: a // 1)
+    assert float(2 ** 60) in got and n in got
+    a = _set((n, float(2 ** 61)), (F(n) + F(1, 3), F(n) + 5))
+    assert n in _quiet(lambda: a // M(1, 1.0))
+
+
+def test_floordiv_types_a_near_tie_by_the_exact_quotient():
+    """D-134: -1/10 / 7/5 is the exact high end of the quotient; -0.1 / 7/5, a hair away, hid it from the probe"""
+    assert _ends(M(-0.1, F(-1, 10)) // M(1, F(7, 5))) == [((-1, int, True),) * 2]
+    assert _ends(M(F(11, 5), 2.2) // M(F(13, 5), F(29, 10))) == [((0, int, True),) * 2]
+
+
+def test_hypot_reaches_an_exact_corner_beside_a_float_one():
+    """2.9 is a hair below 29/10: both roots lie between the same two doubles, the exact one is enclosed by them"""
+    a, b = M(F(-29, 10), 2.9), M(F(-8, 5))
+    got = a.hypot(b)
+    assert F(2.9) < F(29, 10)
+    assert _ends(got) == [((F(8, 5), F, True), (3.3120990323358392, float, False))]
+    assert M(F(-29, 10)).hypot(b) in got and M(2.9).hypot(b) in got
+    # the exact -3 gives sqrt(10) open below its upper double, the float 3.0 that very double: the end is closed
+    assert _ends(M(-3).hypot(M(1)))[0][1] == (3.1622776601683795, float, False)
+    assert _ends(M(-3, 3.0).hypot(M(1))) == [((1, int, True), (3.1622776601683795, float, True))]
+
+
+def test_cancel_minus_keeps_an_exact_end_beside_another_piece():
+    """the exact end of the second piece is an ulp above the first piece's float end: a probe rounded outward ran the
+    two together and the exact end was rounded"""
+    assert F(0.3) < F(3, 10)
+    a, tiny = _set((-8, 0.3), (F(3, 10), 2.1)), F(-1, 10 ** 17)  # 0.3 - tiny, rounded up, is past 3/10 - tiny
+    wanted = [((-8 - tiny, F, True), (0.3, float, True)), ((F(3, 10) - tiny, F, True), (2.1, float, True))]
+    assert _ends(a.cancel_minus(M(tiny))) == wanted
+    assert _ends(a.cancel_plus(M(-tiny))) == wanted
+
+
+def _to_nearest(q):
+    """the double nearest to the rational q, by its own arithmetic: `float` of a Fraction, inf past the doubles"""
+    try:
+        return float(q)
+    except OverflowError:
+        return math.inf if q > 0 else -math.inf
+
+
+def _root_below(q):
+    """the largest double whose square is at most the rational q >= 0, by integers alone"""
+    if q == 0:
+        return 0.0
+    shift = max(0, 1100 - (q.numerator.bit_length() - q.denominator.bit_length()) // 2)
+    root = F(math.isqrt((q.numerator << 2 * shift) // q.denominator), 1 << shift)
+    low = min(_to_nearest(root), 1.7976931348623157e308)
+    while F(low) ** 2 > q:
+        low = math.nextafter(low, 0.0)
+    while (up := math.nextafter(low, math.inf)) != math.inf and F(up) ** 2 <= q:
+        low = up
+    return low
+
+
+def _root_candidate(q, closed, from_float, start):
+    """the root of one corner by its own rule: exact if rational and exact operands gave it, the open enclosing double
+    if irrational, and the nearest double for a float"""
+    q = F(q)
+    root = F(math.isqrt(q.numerator), math.isqrt(q.denominator))
+    rational = root ** 2 == q
+    if not from_float:
+        if rational:
+            return root, closed
+        low = _root_below(q)
+        return (low if start else math.nextafter(low, math.inf)), False
+    if rational:
+        return _to_nearest(root), closed
+    low = _root_below(q)
+    up = math.nextafter(low, math.inf)
+    if up == math.inf:  # the next double would be 2**1024
+        return (low if q < F(2 ** 1024 - 2 ** 970) ** 2 else up), closed
+    return (low if q < ((F(low) + F(up)) / 2) ** 2 else up), closed  # an irrational root is no midpoint
+
+
+def _corner_value(q, closed, from_float, start):
+    return (_to_nearest(q) if from_float else q), closed
+
+
+def _finite_ends(cuts):
+    return [(F(v), closed, isinstance(v, float)) for lo, lo_closed, hi, hi_closed in pieces(cuts)
+            for v, closed in ((lo, lo_closed), (hi, hi_closed)) if not _inf(v)]
+
+
+def _fma_corners(a, b, c):
+    products = [(x * y, (xc and yc) or (x == 0 and xc) or (y == 0 and yc), xf or yf)
+                for x, xc, xf in _finite_ends(a) for y, yc, yf in _finite_ends(b)]
+    for one, other in ((a, b), (b, a)):
+        if any(_inf(cut.value) for cut in other):  # 0 times an infinite end is the limit 0
+            products += [end for end in _finite_ends(one) if end[0] == 0]
+    exact_product = ops.mul(exact_cuts(a), exact_cuts(b))
+    if exact_product and exact_product[0].value == exact_product[-1].value == 0:
+        products += _finite_ends(ops.mul(a, b))  # {0} times a set: the type `*` gives
+    return [(p + z, pc and zc, pf or zf) for p, pc, pf in products for z, zc, zf in _finite_ends(c)]
+
+
+def _hypot_corners(a, b):
+    def squares(x):
+        out = [(v * v, closed, from_float and not (v == 0 and closed)) for v, closed, from_float in _finite_ends(x)]
+        return out + [(F(0), True, False) for lo, _, hi, _ in pieces(x) if lo < 0 < hi]
+    return [(x + y, xc and yc, xf or yf) for x, xc, xf in squares(a) for y, yc, yf in squares(b)]
+
+
+def _outermost(v, closed, start, corners, rule):
+    """the wanted end at the end v of an exact piece: the outermost candidate, closed if one of them is, and an exact
+    number only if it is v itself (or no float is there)"""
+    candidates = [(v, closed, 0)] if _inf(v) else []
+    for q, q_closed, from_float in corners:
+        same = q == v and not from_float
+        value, value_closed = rule(q, closed if same else q_closed, from_float, start)
+        candidates.append((value, value_closed, 1 if isinstance(value, float) else 0 if same else 2))
+    best = (min if start else max)(value for value, _, _ in candidates)
+    ties = [candidate for candidate in candidates if candidate[0] == best]
+    return min(ties, key=lambda candidate: candidate[2])[0], any(tie[1] for tie in ties)
+
+
+def _wanted(exact, corners, rule):
+    """`exact`, each piece's two ends decided by all the corners in it, with no notion of `near`"""
+    out = []
+    for lo, lo_closed, hi, hi_closed in pieces(exact):
+        inside = [corner for corner in corners if lo <= corner[0] <= hi]
+        point = [rule(*corner, True)[0] for corner in inside if not corner[2]] if lo == hi else []
+        if point and not isinstance(point[0], float):
+            out.append(kernel.piece(point[0], point[0]))
+            continue
+        low, low_closed = _outermost(lo, lo_closed, True, inside, rule)
+        high, high_closed = _outermost(hi, hi_closed, False, inside, rule)
+        squeezed = low == high
+        out.append(kernel.piece(low, high, low_closed or squeezed, high_closed or squeezed))
+    return kernel.normalize(out)
+
+
+@st.composite
+def _close_operands(draw, arity):
+    """operands whose ends repeat, mirror and nearly repeat each other: floats beside the exact number they stand for,
+    or a hair from it, at ordinary, subnormal and huge sizes"""
+    base = draw(st.sampled_from([
+        st.one_of(st.integers(-40, 40).map(lambda n: n / 10), st.fractions(-5, 5, max_denominator=10),
+                  st.integers(-5, 5)),
+        st.one_of(st.integers(-6, 6).map(lambda n: n * 5e-324), st.sampled_from([0.5, 1.0, 1, 3, F(1, 7)]),
+                  st.integers(-30, 30).map(lambda n: F(n, 7) * F(5e-324))),
+        st.one_of(st.floats(-1.7e308, 1.7e308), st.integers(-9, 9).map(lambda n: n * 10 ** 308), st.integers(-3, 3))]))
+    pool = draw(st.lists(base, min_size=1, max_size=3))
+
+    def near(v):
+        exact = F(v)
+        return [v, -v, exact, _to_nearest(exact), exact * (1 + _HAIR), exact * (1 - _HAIR), -exact * (1 + _HAIR)]
+    values = st.one_of(st.sampled_from([w for v in pool for w in near(v)]), base, infinities)
+    return tuple(draw(cut_tuples(values=values, max_pieces=2)) for _ in range(arity))
+
+
+def _typed(cuts):
+    return [(isinstance(cut.value, float), cut.value, cut.side) for cut in cuts]
+
+
+@pytest.mark.parametrize('name', ['fma', 'hypot'])
+@settings(max_examples=300, deadline=None)
+@given(data=st.data())
+def test_each_end_to_nearest_is_the_outermost_corner(name, data):
+    """IV-83: value, type and flag of every end, against each corner rounded by its own rule, none left out as far"""
+    operands = data.draw(_close_operands(OPS[name][0]))
+    if not ops.mixed(*operands):
+        return
+    if name == 'fma':
+        exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
+        wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
+    else:
+        exact = _quiet(ops.add, *(_quiet(ops.power, exact_cuts(x), 2) for x in operands))
+        wanted = _wanted(exact, _hypot_corners(*operands), _root_candidate)
+    result = _quiet(OPS[name][1], *operands)
+    assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
+    assert len(list(pieces(result))) <= len(list(pieces(exact)))
+
+
+def _is_its_own_remainder(x, y, divisor):
+    """IV-69: an exact x that `% y` leaves as it is stays exact below a piece of the divisor that runs to infinity"""
+    return not isinstance(x, float) and y != 0 and F(x) % F(y) == x and any(
+        kernel.contains_point(p, y) and (_inf(p[0].value) or _inf(p[1].value))
+        for p in kernel.pairs(_quiet(kernel.restrict, divisor, modulo._NONZERO)))
+
+
+@pytest.mark.parametrize('name', ['fma', 'mod', 'floordiv', 'hypot', 'cancel_minus', 'cancel_plus'])
+@settings(max_examples=300, deadline=None)
+@given(data=st.data())
+def test_the_op_at_closed_ends_lies_in_the_op_over_the_pieces(name, data):
+    """IV-83: and no gap the exact result lacks. a point of the exact result that an exact operand gives stays that one
+    number (D-31, D-150), so python's double of it is no member. `cancel_*` solve `x + b = a`: no value at ends, so
+    there an end two exact ends give is exact, and every other one is the exact end rounded"""
+    arity, fn = OPS['cancel_minus' if name == 'cancel_plus' else name]
+    fn = ops.cancel_plus if name == 'cancel_plus' else fn
+    operands = data.draw(_close_operands(arity))
+    if not ops.mixed(*operands):
+        return
+    result, exact = _quiet(fn, *operands), _quiet(fn, *(exact_cuts(x) for x in operands))
+    why = (name, [list(pieces(x)) for x in operands], list(pieces(result)), list(pieces(exact)))
+    if name != 'floordiv':  # past 2**53 two of its integers can be one double
+        assert len(list(pieces(result))) <= _pieces_of_the_exact_result(name, operands, exact), why
+    if name.startswith('cancel'):
+        a, b = operands if name == 'cancel_minus' else (operands[0], _quiet(ops.neg, operands[1]))
+        allowed = set()
+        for side in (0, 1):  # a start is a start less a start, an end an end less an end
+            given_exact = {F(x.value) - F(y.value) for x in a[side::2] for y in b[side::2]
+                           if not (isinstance(x.value, float) or isinstance(y.value, float))}
+            allowed |= {(False, cut.value) if cut.value in given_exact else (True, _to_nearest(cut.value))
+                        for cut in exact[side::2]}
+        assert {(isinstance(cut.value, float), cut.value) for cut in result} <= allowed, why
+        return
+    points = [kernel.normalize([p]) for p, (lo, _, hi, _) in zip(kernel.pairs(exact), pieces(exact)) if lo == hi]
+    for ends in itertools.product(*([v for lo, lo_closed, hi, hi_closed in pieces(x)
+                                     for v, closed in ((lo, lo_closed), (hi, hi_closed)) if closed and not _inf(v)]
+                                    for x in operands)):
+        single = [kernel.normalize([kernel.piece(v, v)]) for v in ends]
+        image = _quiet(fn, *single)
+        if name == 'mod' and _is_its_own_remainder(*ends, operands[1]):
+            image = single[0]
+        if not is_subset(image, result):
+            assert _quiet(fn, *(exact_cuts(x) for x in single)) in points, (why, ends, image)

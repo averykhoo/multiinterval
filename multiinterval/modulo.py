@@ -33,9 +33,10 @@ result float, rounded once at the end (to nearest, or outward with `outward=True
 end's flag is conservative, not a promise. with operands that mix floats and exact ends, only an end
 whose value was computed from a float end is rounded (IV-62): `[1/7, 0.25] % 3/7` is `[1/7, 0.25]`, and
 `[0, 5.5] % 3/7` is `[0.0, 3/7)`: a value computed from exact ends alone stays exact, and the 0 a box
-reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). to nearest such a mix gives one
-piece per piece of the exact result, so it has a gap only where the exact one has (IV-68); all-float operands
-still round each box's piece before the union (D-134). `//` likewise keeps an
+reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). to nearest the value at two closed
+ends lies in the result, exact if both are (IV-83): `[34/25, 1.7] % [5/2, 3.0]` is `[34/25, 1.7]`. to nearest such a
+mix gives one piece per piece of the exact result, so it has a gap only where the exact one has (IV-68);
+all-float operands still round each box's piece before the union (D-134). `//` likewise keeps an
 integer an exact quotient end gives.
 
 `floor` enumerates the integers a set holds, up to `FLOOR_ENUMERATION_CAP` of them; above that, or
@@ -69,6 +70,7 @@ from bisect import bisect_right
 from fractions import Fraction
 from itertools import product
 from typing import Any
+from typing import Callable
 from typing import List
 from typing import Set
 from typing import Tuple
@@ -87,6 +89,7 @@ from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.kernel import Cuts
+from multiinterval.kernel import Pair
 from multiinterval.applicator import silenced
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
@@ -154,7 +157,12 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     exact_values = {v for p, _ in boxes for v in (p[0], p[2])
                     if per_end and not isinstance(v, _FromFloat) and v != 0 and not is_infinite(v)}
     if per_end and not outward:
-        return _nearest_union(boxes, exact_values)
+        corners = _remainders(dividend, divisor)
+        # a box can locate an end by the divisor's float end where an exact end gives the same value (quotient 0):
+        # `[34/25, 1.7] % [5/2, 3.0]` starts at 34/25 % 5/2, exact (IV-83). an open corner counts too: where `x % y`
+        # is not 0, x / y is no integer, so % is continuous there and the value is a limit
+        exact_values |= {v for v, _, from_float in corners if not from_float and v != 0}
+        return _nearest_union(boxes, exact_values, corners)
     out = []
     for p, box_float in boxes:
         lo, lo_closed, hi, hi_closed = (_round_tagged(p, outward, box_float, exact_values) if per_end
@@ -163,7 +171,24 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     return kernel.normalize(out)
 
 
-def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any]) -> Cuts:
+def _remainders(a: Cuts, b: Cuts) -> List[ops.Corner]:
+    """
+    `x % y` at each finite end of a's pieces with each one of b's (which holds no 0), computed exactly. below a piece of
+    b that runs to infinity, x is its own remainder whatever y is, so an exact x stays exact beside a float y (IV-69);
+    with a bounded one the pair is python's `x % y`, a float if either is
+    """
+    xs = ops.finite_ends(a)
+    out: List[ops.Corner] = []
+    for pair in kernel.pairs(b):
+        unbounded = is_infinite(pair[0].value) or is_infinite(pair[1].value)
+        for (x, x_closed, x_float), (y, y_closed, y_float) in product(xs, ops.finite_ends(pair)):
+            if y != 0:  # an open end of the divisor
+                v = x % y
+                out.append((v, x_closed and y_closed, x_float or (y_float and not (unbounded and v == x != 0))))
+    return out
+
+
+def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any], corners: List[ops.Corner]) -> Cuts:
     """
     to nearest with floats and exact ends mixed: the boxes' exact union, each of its pieces rounded to one piece
     (IV-68). rounding each box before the union lost a point where two boxes overlap by less than an ulp:
@@ -171,7 +196,8 @@ def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any]) -> C
     rounds onto -2, open on both sides.
 
     an end of the union is kept or rounded as `_round_tagged` does it. a box's float end that rounds past it still
-    counts, as python's own answers do: `[-1e-20, 5.0] % 3` is `[0.0, 3]`, since `-1e-20 % 3` is 3.0 to nearest
+    counts, as python's own answers do: `[-1e-20, 5.0] % 3` is `[0.0, 3]`, since `-1e-20 % 3` is 3.0 to nearest.
+    so does the value at a closed end of both operands, the closed `corners`, an exact one too (IV-83)
     """
     exact_zeros = set()  # the 0 cuts a box with no float end gives: exact, as (is a start, closed)
     exact = []
@@ -197,7 +223,22 @@ def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any]) -> C
         i = bisect_right(starts, box_start) - 1  # the union's piece this box lies in
         low, high = out[i]
         out[i] = _further(low, box_low, box_low < low), _further(high, box_high, box_high > high)
+    near = ops.by_double(union, [corner for corner in corners if corner[1]])
+    for i, (start, end) in enumerate(kernel.pairs(union)):
+        if start.value != end.value or is_float(out[i][0].value):  # an exact point stays that one point (D-31)
+            out[i] = _with_corners(start.value, end.value, out[i], near)
     return kernel.normalize(out)
+
+
+def _with_corners(lo: Value, hi: Value, rounded: Pair, near: ops.Near) -> Pair:
+    """`rounded`, the piece `lo` to `hi` of the exact result as it was rounded, out to the corners in that piece"""
+    starts, ends = ([corner for corner in near(v) if lo <= corner[0] <= hi] for v in (lo, hi))
+    if not starts and not ends:
+        return rounded
+    low, high = rounded
+    start, start_closed = ops.outer_end(lo, False, True, starts, found=(low.value, low.side is Side.BELOW))
+    end, end_closed = ops.outer_end(hi, False, False, ends, found=(high.value, high.side is Side.ABOVE))
+    return kernel.piece(start, end, start_closed, end_closed)
 
 
 def _further(end: Cut, box_end: Cut, past: bool) -> Cut:
@@ -524,10 +565,13 @@ def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         quotient = ops.div(a, finite_divisor)
         if not quotient:
             pass  # div has warned of the true reason (`5 // 0`); floor would warn of an empty operand
+        elif per_end and not outward:
+            parts.append(_nearest_floor(quotient, typed_a, kernel.intersection(typed_b, _FINITE)))
         elif per_end:
             with silenced(Warning):  # the exact call has warned already
                 probe = ops.div(typed_a, kernel.intersection(typed_b, _FINITE), outward=True)
-            parts.append(_typed_floor(quotient, ops.exact_ends(probe), outward))
+            floored, exact = _typed_floor(quotient, ops.exact_ends(probe))
+            parts.append(ops.round_ends(floored, lambda v, start, closed: exact(v), outward))
         else:
             parts.append(floor(quotient))
     finite_dividend = kernel.intersection(a, _FINITE)
@@ -544,9 +588,37 @@ def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     return float_cuts(out, outward) if as_float and not per_end else out
 
 
-def _typed_floor(quotient: Cuts, keep: ops.ExactEnd, outward: bool) -> Cuts:
+def _nearest_floor(quotient: Cuts, a: Cuts, b: Cuts) -> Cuts:
     """
-    `floor(quotient)`, each integer made float unless an exact end of the quotient gives it (IV-62): the
+    `floor(quotient)` to nearest, for the typed operands a and b (finite). an end of the quotient is exact if two exact
+    ends have that very quotient (the probe rounded outward can miss it beside a float one an ulp away, IV-83); a 0 can
+    be the limit at an infinite divisor instead, no quotient of two ends, so there the probe decides, which cannot miss
+    it: no quotient is rounded across 0
+
+    an integer past 2**53 may be no double, so there the floors at the operands' own ends count as ends too
+    (`ops.outer_ends`): `x // y` of two closed ends lies in the result. below that a float is the same number,
+    and the types stay as D-134 has them
+    """
+    corners: List[ops.Corner] = [(Fraction(x) / y, x_closed and y_closed, x_float or y_float)
+                                 for (x, x_closed, x_float), (y, y_closed, y_float)
+                                 in product(ops.finite_ends(a), ops.finite_ends(b)) if y != 0]
+    quotients = {v for v, _, from_float in corners if not from_float and v != 0}
+    zeros: ops.ExactEnd = ops.exact_ends(kernel.EMPTY)
+    if any(cut.value == 0 for cut in quotient):
+        with silenced(Warning):  # the exact call has warned already
+            zeros = ops.exact_ends(ops.div(a, b, outward=True))
+    floored, exact = _typed_floor(
+        quotient, lambda v, start, closed: v in quotients or (v == 0 and zeros(v, start, closed)))
+    if all(-2 ** 53 <= v <= 2 ** 53 for v, _, _ in corners):
+        return ops.round_ends(floored, lambda v, start, closed: exact(v), outward=False)
+    floors: List[ops.Corner] = [(math.floor(v), closed, from_float) for v, closed, from_float in corners if closed]
+    floors += [(cut.value, True, not exact(cut.value)) for cut in floored if not is_infinite(cut.value)]
+    return ops.outer_ends(floored, ops.by_double(floored, floors))
+
+
+def _typed_floor(quotient: Cuts, keep: ops.ExactEnd) -> Tuple[Cuts, Callable[[Any], bool]]:
+    """
+    `floor(quotient)`, and which of its integers stay exact: those an exact end of the quotient gives (IV-62). the
     first integer of a piece is its start's, the last its end's, and one between them is exact only when
     both ends are (D31: a value inside a piece takes the piece's type); the hull past the enumeration
     cap takes its ends the same way. `keep` says which quotient ends are exact
@@ -562,7 +634,7 @@ def _typed_floor(quotient: Cuts, keep: ops.ExactEnd, outward: bool) -> Cuts:
         return is_infinite(n) or any(
             first <= n <= last and ((n == first and lo_exact) or (n == last and hi_exact) or (lo_exact and hi_exact))
             for first, last, lo_exact, hi_exact in spans)
-    return ops.round_ends(floor(quotient), lambda v, start, closed: exact(v), outward)
+    return floor(quotient), exact
 
 
 def _floordiv_by_infinity(finite_dividend: Cuts, y: Any) -> Cuts:

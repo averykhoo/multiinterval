@@ -1017,7 +1017,8 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     rational it is), then one square root, exact where rational for exact operands and else the
     tightest float enclosure; with a float operand it is rounded once, to nearest or (outward) outward.
     with operands that mix floats and exact ends, an end of the squares only exact ends give keeps the
-    exact rules (IV-62): `hypot([3/7, 1.5], [4/7])` starts at the exact `5/7`
+    exact rules (IV-62): `hypot([3/7, 1.5], [4/7])` starts at the exact `5/7`. to nearest each corner is
+    rounded by its own rule and the outermost is the end (`ops.outer_ends`, IV-83)
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(hypot(parse('[3, 5]'), parse('[-4, 0]')))
@@ -1034,9 +1035,15 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     if not (float_operands and ops.mixed(a, b)):
         out = [q for p in kernel.pieces(squares) for q in fn.monotone(p)]
         return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
-    with silenced(Warning):  # the probe: which ends of the squares come from exact ends alone
-        keep = ops.exact_ends(ops.add(ops.power(a, 2, outward=True), ops.power(b, 2, outward=True), outward=True))
     exact_fn = _Function('sqrt', outward, None, float_operands=False)
+    if not outward:
+        def end(v: Any, closed: bool, from_float: bool, start: bool) -> Tuple[Value, bool]:
+            return (fn if from_float else exact_fn).end(v, closed, DOWN if start else UP)
+        ys = _square_ends(b)
+        corners = [(x + y, xc and yc, xf or yf) for x, xc, xf in _square_ends(a) for y, yc, yf in ys]
+        return ops.outer_ends(squares, _near_squares(corners), end)
+    with silenced(Warning):  # outward, the probe: which ends of the squares come from exact ends alone
+        keep = ops.exact_ends(ops.add(ops.power(a, 2, outward=True), ops.power(b, 2, outward=True), outward=True))
     pieces = []
     for lo, lo_closed, hi, hi_closed in kernel.pieces(squares):  # sqrt rises on the squares, all >= 0
         keep_lo, keep_hi = keep(lo, True, lo_closed), keep(hi, False, hi_closed)
@@ -1046,3 +1053,34 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         high = (exact_fn if keep_hi else fn).end(hi, hi_closed, UP)
         pieces.append(_settled(*low, *high))
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in pieces)
+
+
+def _square_ends(a: Cuts) -> List[ops.Corner]:
+    """the ends of the squares of a's pieces; the 0 a piece reaches is the exact 0, from a float 0.0 too (D-35 (c))"""
+    out: List[ops.Corner] = [(0, True, False) for lo, _, hi, _ in kernel.pieces(a) if lo < 0 < hi]
+    return out + [(v * v, closed, from_float and not (closed and v == 0))
+                  for v, closed, from_float in ops.finite_ends(a)]
+
+
+def _near_squares(corners: List[ops.Corner]) -> ops.Near:
+    """
+    the corners whose root can round onto or past the root of an end v of the squares: those within a share 2**-40 of v,
+    with every one asked where v is outside [2**-900, 2**1000].
+
+    a root is kept, rounded to nearest, or (exact and irrational) moved to the double before or after it, so by less
+    than the one gap between doubles it lies in. in that range of v the roots are normal doubles and nowhere near an
+    overflow, where a gap is at most 2**-52 of the value: two roots that meet differ by a share below 2**-50 and their
+    squares by one below 2**-48, and the doubles of v and of the corner add 2**-52. a corner let in for nothing is only
+    rounded for nothing. outside the range the share means nothing: v as a double can be 0, subnormal or inf
+    """
+    doubles = [round_rational(corner[0], NEAREST) for corner in corners]
+
+    def near(v: Value) -> List[ops.Corner]:
+        if is_infinite(v) or not _LEAST_SQUARE <= v <= _GREATEST_SQUARE:
+            return corners
+        double = round_rational(v, NEAREST)
+        return [corner for corner, other in zip(corners, doubles) if abs(other - double) <= double * 2.0 ** -40]
+    return near
+
+
+_LEAST_SQUARE, _GREATEST_SQUARE = 2.0 ** -900, 2.0 ** 1000
