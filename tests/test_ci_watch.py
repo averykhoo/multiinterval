@@ -9,6 +9,7 @@ import os
 import shutil
 import stat
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -79,17 +80,38 @@ def _make(tmp_path, files):
     return repo, stub
 
 
-def _run(repo, stub, runs, args=('HEAD',), timeout=25, **env):
-    runs = runs.replace('@SHA@', _git_out(repo, 'rev-parse', 'HEAD'))
-    (stub / 'runs').write_text(runs, encoding='utf-8', newline='\n')
+def _start(repo, stub, runs, args=('HEAD',), **env):
+    """the watch, started, its output going to files: with pipes, a bash that outlives a kill keeps them open and
+    the wait for their end never returns (both windows CI jobs hung an hour here, 2026-12-22: IV-26)"""
+    (stub / 'runs').write_text(runs.replace('@SHA@', _git_out(repo, 'rev-parse', 'HEAD')), encoding='utf-8',
+                               newline='\n')
     e = dict(os.environ, STUB=str(stub), PATH=str(stub) + os.pathsep + os.environ['PATH'], GH_TOKEN='t',
              CI_WATCH_POLL='0.2', **{'CI_WATCH_GRACE': '1', **env})
+    with open(stub / 'out', 'wb') as out, open(stub / 'err', 'wb') as err:
+        return subprocess.Popen([BASH, str(SCRIPT), *args], cwd=repo, env=e, stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=err)
+
+
+def _text(stub, name):
+    return (stub / name).read_text(encoding='utf-8', errors='replace')
+
+
+def _end(p, stub, timeout):
+    """its result once it ends by itself. one that does not is told to by the stub: every later poll fails"""
     try:
-        p = subprocess.run([BASH, str(SCRIPT), *args], cwd=repo, env=e, capture_output=True, text=True,
-                           timeout=timeout)
-    except subprocess.TimeoutExpired as ex:
-        pytest.fail(f'ci_watch did not end within {timeout}s: {(ex.stdout or b"")[-400:]!r}')
-    return p
+        p.wait(timeout)
+    except subprocess.TimeoutExpired:
+        (stub / 'fail').write_text('', encoding='utf-8')
+        try:
+            p.wait(15)
+        except subprocess.TimeoutExpired:
+            p.kill()
+        pytest.fail(f'ci_watch did not end within {timeout}s: {_text(stub, "out")[-400:]!r}')
+    return subprocess.CompletedProcess(p.args, p.returncode, _text(stub, 'out'), _text(stub, 'err'))
+
+
+def _run(repo, stub, runs, args=('HEAD',), timeout=25, **env):
+    return _end(_start(repo, stub, runs, args, **env), stub, timeout)
 
 
 def L(id_, name, status, conclusion='-', event='push', sha='@SHA@'):
@@ -136,13 +158,27 @@ def test_paths_ignored_commit_does_not_wait_for_fuzz(tmp_path, files):
 
 def test_a_source_file_still_waits_for_fuzz(tmp_path):
     repo, stub = _make(tmp_path, ['README.md', 'multiinterval/a.py'])
-    # fuzz still open: the watch must keep polling, so it outlives a short timeout
-    e = dict(os.environ, STUB=str(stub), PATH=str(stub) + os.pathsep + os.environ['PATH'], GH_TOKEN='t',
-             CI_WATCH_POLL='0.2', CI_WATCH_GRACE='1')
-    sha = _git_out(repo, 'rev-parse', 'HEAD')
-    (stub / 'runs').write_text((CI_OK + FUZZ_OPEN).replace('@SHA@', sha), encoding='utf-8', newline='\n')
-    with pytest.raises(subprocess.TimeoutExpired):
-        subprocess.run([BASH, str(SCRIPT), 'HEAD'], cwd=repo, env=e, capture_output=True, text=True, timeout=5)
+    # fuzz still open: the watch keeps polling, well past the 1 s grace, and ends once fuzz has
+    p = _start(repo, stub, CI_OK + FUZZ_OPEN)
+    end = time.monotonic() + 60
+    try:
+        start = time.monotonic()
+        while p.poll() is None and time.monotonic() < end and (
+                _text(stub, 'out').count('2 run(s) seen, 1 open') < 5 or time.monotonic() - start < 3):
+            time.sleep(0.1)
+        seen, code = _text(stub, 'out'), p.poll()
+    finally:
+        (stub / 'runs.tmp').write_text(DONE.replace('@SHA@', _git_out(repo, 'rev-parse', 'HEAD')), encoding='utf-8',
+                                       newline='\n')
+        for _ in range(50):  # windows refuses to replace a file the stub has open
+            try:
+                os.replace(stub / 'runs.tmp', stub / 'runs')
+                break
+            except PermissionError:
+                time.sleep(0.05)
+        done = _end(p, stub, 25)
+    assert code is None and seen.count('2 run(s) seen, 1 open') >= 5, seen
+    assert done.returncode == 0 and 'fuzz run 12: success' in done.stdout, done.stdout + done.stderr
 
 
 def test_missing_fuzz_run_is_given_up_after_the_grace(tmp_path):

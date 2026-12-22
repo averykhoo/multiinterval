@@ -89,6 +89,9 @@ pythonpath = ["."]
 # the library's own warnings are errors inside the suite; a test that provokes one on purpose
 # opts out with a filterwarnings mark or pins it with pytest.warns
 filterwarnings = ["error::multiinterval.errors.IntervalWarning"]
+# a test that runs this many seconds gets every thread's stack printed (it is not stopped): a CI job that hangs until
+# its time limit then says where (IV-26: two windows jobs hung an hour with nothing but dots in the log)
+faulthandler_timeout = 600
 
 # pyrefly (IV-60, S-1): run by tools/lint.sh beside mypy, against a recorded baseline of 9 findings (tools/pyrefly-baseline.json:
 # annotation-level disagreements with mypy, none a runtime bug; see D-* in docs/decisions/), so a NEW finding fails.
