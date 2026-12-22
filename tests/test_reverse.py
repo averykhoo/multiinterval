@@ -1689,7 +1689,7 @@ def test_trig_rev_exact_x_between_two_doubles(monkeypatch):
 def test_trig_rev_far_exact_x_keeps_the_doubles_solutions_round_to(data, name, exponent, sign):
     """x with exact ends inside one far gap: a double is in the result if more than two periods of x round to it,
     and only if some of x does; the class outward holds x"""
-    lo = data.draw(st.integers(0, 2 ** 53 - 1), 'mantissa') * 2 ** (exponent - 52) + 2 ** exponent
+    lo = data.draw(st.integers(0, 2 ** 52 - 1), 'mantissa') * 2 ** (exponent - 52) + 2 ** exponent  # one binade
     ulp = 2 ** (exponent - 52)
     a, b = sorted(data.draw(st.lists(st.integers(1, ulp - 1), min_size=2, max_size=2), 'x'))
     x = M(sign * (lo + a), sign * (lo + b)) if sign > 0 else M(sign * (lo + b), sign * (lo + a))
