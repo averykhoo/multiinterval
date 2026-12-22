@@ -440,3 +440,16 @@ def test_a_numpy_float32_tol_on_exact_ends():
         return v * v - 2 * 10 ** 40
     tol = np.float32(1e-3)
     assert newton(f, x, tol=tol) == newton(f, x, tol=float(tol))
+
+
+@pytest.mark.parametrize('f', [lambda x: x.asinh() - 461, lambda x: x.acosh() - 461])
+def test_a_simple_zero_far_out_is_proved(f):
+    """asinh' and acosh' squared x, which overflows, so they were 0 there and proved nothing (IV-82)"""
+    root, = newton(f, MultiInterval(1e199, 1e201))
+    assert root.unique and root.interval.inf < 8.104498789632489e199 and root.interval.wid() < 1e185
+
+
+def test_a_zero_of_tanh_near_one_is_proved():
+    """`1 - tanh ** 2` had no digits left there (IV-82)"""
+    root, = newton(lambda x: x.tanh() - (1 - 2.0 ** -50), MultiInterval(0, 30))
+    assert root.unique

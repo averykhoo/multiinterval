@@ -16,9 +16,17 @@ derivative. the parts may be `DecoratedInterval`s, and then the two decorations 
 value and a derivative both decorated dac or better say that every op, and every op of the chain
 rule's formula, was defined and continuous on the input, so `f` is C¹ there and no derivative is
 missing (`multiinterval.solver` relies on it). an isolated point of the input is the exception: every
-function is continuous on it, so `abs` over `[0]` alone has a dac derivative, and proves nothing. a derivative formula is undefined exactly where its op is
-not differentiable (`sqrt` at 0 divides by 0; `abs` at 0 gives `sign`, not continuous there), so on a
-set around it that is trv or def
+function is continuous on it, so `abs` over `[0]` alone has a dac derivative, and proves nothing. a derivative
+formula is undefined, or not continuous, where its op is not differentiable (`sqrt` at 0 divides by 0; `abs` at 0
+gives `sign`), so on a set around it that is trv or def. points outside an op's domain give no derivative, as they
+give no value: `log` over `[-2, 1]` has the derivative `[1, inf]`, trv, though `1 / u` has values below 0 too
+
+derivatives do not nest: in `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)` the inner function uses
+the outer `Dual` x, whose derivative (`[1]`, by x) is added to y's as if it were by y, and the inner result is a
+bare set, so what of it depends on x is lost. the answer is wrong, not an enclosure (`[2]`; the function is x, its
+derivative 1), and `newton` or `solve` over such a function can lose zeros. `x.value` in the inner function gives the
+right inner derivative, but its dependence on x is still lost: `x * derivative(lambda y: x.value * y, 1)` is x * x,
+and its derivative at 1 comes out as `[1]`, not 2
 
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
 numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this)
@@ -32,6 +40,8 @@ numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and 
 [-inf, -1]
 """
 import math
+from fractions import Fraction
+from functools import lru_cache
 from numbers import Real
 from typing import Any
 from typing import Callable
@@ -41,13 +51,18 @@ from typing import Tuple
 from multiinterval import numpy_compat
 from multiinterval.applicator import silenced
 from multiinterval.decorated import DecoratedInterval
+from multiinterval.decorated import Decoration
+from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import IntervalWarning
 from multiinterval.multi_interval import MultiInterval
 from multiinterval.multi_interval import _is_integral
+from multiinterval.rounding import exact_cuts
+from multiinterval.rounding import is_float
 from multiinterval.rounding import is_infinite
 
 _PART = (MultiInterval, DecoratedInterval)
 _ZERO = MultiInterval(0).cuts
+_SQUARE = 2.0 ** 500  # up to it `1 + u ** 2` stays in the doubles, and at it `u ** 2` is that sum to rounding
 _SMALL, _LARGE = 2.0 ** -1021, 2.0 ** 1022  # a product between them has all its bits, and a sum of two is finite
 
 
@@ -284,7 +299,7 @@ class Dual:
         if _in_range((u, u)):
             return self._chain(r, -1 / u ** 2)
         du = self._carried()
-        return Dual(r, _by_sides(u, r, lambda u: r, lambda u, r: -du / u / u))
+        return Dual(r, _by_sides(u, lambda u: -du / u / u))
 
     def __neg__(self) -> 'Dual':
         return Dual(-self._value, -self._carried())
@@ -304,7 +319,7 @@ class Dual:
         `2.0 ** 60`, and a rounded `0.1 - 1` let an outward derivative miss its true value, M15): an
         integral `r` is the int `n`, so `n - 1` is exact, and any other `r` is a point set `e` of
         u's kind, so `e - 1` is the library's own subtraction, exact or outward (M16d, 2026-09-28).
-        a `Dual` or set exponent `v`: `u ** v (v' log u + v u' / u)`, pow over `u > 0`
+        a `Dual` or set exponent `v`: `u ** v (v' log u + v u' / u)`, pow over `u > 0` (see `_pow`)
         """
         if modulo is not None or isinstance(exponent, bool):
             return NotImplemented
@@ -314,9 +329,8 @@ class Dual:
                 n = int(exponent)  # type: ignore[call-overload]  # a foreign real, integral by `_is_integral`
                 if n == 0:
                     return Dual(value, _constant(self._value, 0))
-                return self._chain(value, n * self._value ** (n - 1))
-            e = _constant(self._value, exponent)
-            return self._chain(value, e * self._value ** (e - 1))
+                return self._chain(value, _power_slope(self._value, n))
+            return self._chain(value, _power_slope(self._value, _constant(self._value, exponent)))
         exponent = self._coerce(exponent)
         if exponent is NotImplemented:
             return NotImplemented
@@ -339,17 +353,23 @@ class Dual:
         return self._chain(r, 1 / (3 * r ** 2))
 
     def rootn(self, n: int) -> 'Dual':
-        r = self._value.rootn(n)  # the core checks n: any Integral but bool
+        u, r = self._value, self._value.rootn(n)  # the core checks n: any Integral but bool
         n = int(n)  # so `n - 1` is exact, never an int64 that wraps (M16d)
         if n < 0:
             # `r u' / (n u)`: `r ** (n - 1)` is out of the doubles for a tiny or huge u (at n = -1 it is `u ** 2`).
             # an even root has no value below 0, so a side `u <= 0` has no derivative, not one of the wrong sign at 0
             du = self._carried()
 
-            def slope(u: Any, r: Any) -> Any:
-                return r * du / n / (0 if n % 2 == 0 and _set(u) and _set(u).sup <= 0 else u)
-            return Dual(r, _by_sides(self._value, r, lambda u: u.rootn(n), slope))
-        return self._chain(r, 1 / (n * r ** (n - 1)))
+            def slope(u: Any) -> Any:
+                return u.rootn(n) * du / n / (0 if n % 2 == 0 and _set(u) and _set(u).sup <= 0 else u)
+            return Dual(r, _by_sides(u, slope))
+        if n <= 3:
+            return self._chain(r, 1 / (n * r ** (n - 1)))
+        # r ** (n - 1) would have n - 1 times r's rounding error; one power of u has its own alone
+        e = _constant(u, Fraction(n - 1, n))
+        if n % 2:
+            return self._chain(r, 1 / (n * abs(u) ** e))
+        return self._chain(r, _within(u, 0, math.inf, lambda u: 1 / (n * u ** e)))
 
     def exp(self) -> 'Dual':
         r = self._value.exp()
@@ -359,8 +379,16 @@ class Dual:
         return self._chain(self._value.expm1(), self._value.exp())
 
     def exp2(self) -> 'Dual':
-        r = self._value.exp2()
-        return self._chain(r, r * _constant(self._value, 2).log())
+        """`2 ** u log 2`; past 1000 as `2 ** (u / 2) log 2 * 2 ** (u / 2)`, since `2 ** u` overflows first"""
+        r, log2 = self._value.exp2(), _constant(self._value, 2).log()
+
+        def near(u: Any) -> Any:
+            return (r if u is self._value else u.exp2()) * log2
+
+        def far(u: Any) -> Any:
+            half = (u / 2).exp2()
+            return half * log2 * half
+        return self._chain(r, _by_magnitude(self._value, 1000.0, near, far, exact=True))
 
     def exp10(self) -> 'Dual':
         r = self._value.exp10()
@@ -370,17 +398,19 @@ class Dual:
         """the natural log, or to a number `base`: `u' / (u log base)`"""
         u = self._value
         if base is None:
-            return self._chain(u.log(), 1 / u)
-        return self._chain(u.log(base), 1 / (u * _constant(u, base).log()))
+            return self._chain(u.log(), _within(u, 0, math.inf, lambda u: 1 / u))
+        return self._chain(u.log(base), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, base).log())))
 
     def log2(self) -> 'Dual':
-        return self._chain(self._value.log2(), 1 / (self._value * _constant(self._value, 2).log()))
+        u = self._value
+        return self._chain(u.log2(), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, 2).log())))
 
     def log10(self) -> 'Dual':
-        return self._chain(self._value.log10(), 1 / (self._value * _constant(self._value, 10).log()))
+        u = self._value
+        return self._chain(u.log10(), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, 10).log())))
 
     def log1p(self) -> 'Dual':
-        return self._chain(self._value.log1p(), 1 / (1 + self._value))
+        return self._chain(self._value.log1p(), _within(self._value, -1, math.inf, lambda u: 1 / (1 + u)))
 
     def sin(self) -> 'Dual':
         return self._chain(self._value.sin(), self._value.cos())
@@ -405,16 +435,16 @@ class Dual:
         return self._chain(r, -(r * self._value.cot()))
 
     def asin(self) -> 'Dual':
-        return self._chain(self._value.asin(), 1 / (1 - self._value ** 2).sqrt())
+        return self._chain(self._value.asin(), 1 / _one_minus_square(self._value).sqrt())
 
     def acos(self) -> 'Dual':
-        return self._chain(self._value.acos(), -1 / (1 - self._value ** 2).sqrt())
+        return self._chain(self._value.acos(), -1 / _one_minus_square(self._value).sqrt())
 
     def atan(self) -> 'Dual':
-        return self._chain(self._value.atan(), 1 / (1 + self._value ** 2))
+        return self._chain(self._value.atan(), _reciprocal_one_plus_square(self._value))
 
     def acot(self) -> 'Dual':
-        return self._chain(self._value.acot(), -1 / (1 + self._value ** 2))
+        return self._chain(self._value.acot(), -_reciprocal_one_plus_square(self._value))
 
     def sinh(self) -> 'Dual':
         return self._chain(self._value.sinh(), self._value.cosh())
@@ -423,12 +453,12 @@ class Dual:
         return self._chain(self._value.cosh(), self._value.sinh())
 
     def tanh(self) -> 'Dual':
-        r = self._value.tanh()
-        return self._chain(r, 1 - r ** 2)
+        """`sech(u) ** 2`: `1 - tanh(u) ** 2` cancels, to 0 from about 19 on"""
+        return self._chain(self._value.tanh(), self._value.sech() ** 2)
 
     def coth(self) -> 'Dual':
-        r = self._value.coth()
-        return self._chain(r, 1 - r ** 2)
+        """`-csch(u) ** 2`: `1 - coth(u) ** 2` cancels, as tanh's"""
+        return self._chain(self._value.coth(), -self._value.csch() ** 2)
 
     def sech(self) -> 'Dual':
         r = self._value.sech()
@@ -439,16 +469,25 @@ class Dual:
         return self._chain(r, -(r * self._value.coth()))
 
     def asinh(self) -> 'Dual':
-        return self._chain(self._value.asinh(), 1 / (self._value ** 2 + 1).sqrt())
+        """`1 / sqrt(u ** 2 + 1)`; where the square leaves the doubles, `1 / hypot(u, 1)`"""
+        return self._chain(self._value.asinh(), _by_magnitude(self._value, _SQUARE, lambda u: 1 / (u ** 2 + 1).sqrt(),
+                                                              lambda u: 1 / u.hypot(_constant(u, 1))))
 
     def acosh(self) -> 'Dual':
-        return self._chain(self._value.acosh(), 1 / (self._value ** 2 - 1).sqrt())
+        """`1 / sqrt(u ** 2 - 1)`; where the square leaves the doubles, `1 / sqrt(u - 1) / sqrt(u + 1)`"""
+        def factor(u: Any) -> Any:
+            return _by_magnitude(u, _SQUARE, lambda u: 1 / (-_one_minus_square(u)).sqrt(),
+                                 lambda u: 1 / (u - 1).sqrt() / (u + 1).sqrt())
+        return self._chain(self._value.acosh(), _within(self._value, 1, math.inf, factor))
 
     def atanh(self) -> 'Dual':
-        return self._chain(self._value.atanh(), 1 / (1 - self._value ** 2))
+        return self._chain(self._value.atanh(), _within(self._value, -1, 1, lambda u: 1 / _one_minus_square(u)))
 
     def acoth(self) -> 'Dual':
-        return self._chain(self._value.acoth(), 1 / (1 - self._value ** 2))
+        """`1 / (1 - u ** 2)`; where the square leaves the doubles, `1 / (1 - u) / (1 + u)`"""
+        def factor(u: Any) -> Any:
+            return _by_magnitude(u, _SQUARE, lambda u: 1 / _one_minus_square(u), lambda u: 1 / (1 - u) / (1 + u))
+        return self._chain(self._value.acoth(), _within(self._value, 1, -1, factor))
 
 
 def _set(part: Any) -> Any:
@@ -456,23 +495,89 @@ def _set(part: Any) -> Any:
     return part.interval if isinstance(part, DecoratedInterval) else part
 
 
-def _by_sides(v: Any, q: Any, value: Callable[[Any], Any], slope: Callable[[Any, Any], Any]) -> Any:
+def _within(u: Any, lo: Any, hi: Any, factor: Callable[[Any], Any]) -> Any:
     """
-    `slope(v, q)` for `q = value(v)`, taken on each piece of v, and on each side of 0, by itself and joined, for a
-    slope that names v twice, as `(1 / v) / v`: over `[-1, 1]` at once the two would take opposite signs, and over
-    `{ [1] , [3] }` different pieces. a piece across 0 is split into two that both hold it, so 0 gives each side
-    its own limit, and its decoration trv
+    `factor(u)` for u's points in the closed domain `[lo, hi]` of an op, or off `(hi, lo)` where `hi < lo` (acoth's),
+    trv if any was cut off (the op's value is trv there too): a formula such as `1 / u` for log has values past it
+    """
+    s = _set(u)
+    if not s or (lo <= s.inf and s.sup <= hi):
+        return factor(u)
+    cls = type(s)
+    inside = s & (cls(lo, hi) if lo <= hi else cls(-math.inf, hi) | cls(lo, math.inf))
+    if inside == s:
+        return factor(u)
+    with silenced(IntervalWarning):  # the op's value over all of u has warned
+        return factor(DecoratedInterval(inside, Decoration.TRV) if isinstance(u, DecoratedInterval) else inside)
+
+
+def _one_minus_square(u: Any) -> Any:
+    """
+    `1 - u ** 2`. where a float end is near ±1 the rounded square would cancel, so there it is computed on the exact
+    values of the ends and rounded once; what comes from an exact end stays exact
+    """
+    s = _set(u)
+    if not any(is_float(cut.value) and 0.5 < abs(cut.value) < 2 for cut in s.cuts):
+        return 1 - u ** 2
+    exact = 1 - type(s).from_cuts(exact_cuts(s.cuts)) ** 2
+    rounded = exact + 0.0
+    kept = {1 - cut.value ** 2 for cut in s.cuts if not is_float(cut.value)}
+    if kept and len(exact.cuts) == len(rounded.cuts):
+        cuts = [e if e.value in kept else r for e, r in zip(exact.cuts, rounded.cuts)]
+        if all(a < b for a, b in zip(cuts, cuts[1:])):
+            rounded = type(s).from_cuts(cuts)
+    return DecoratedInterval(rounded, (1 - u ** 2).decoration) if isinstance(u, DecoratedInterval) else rounded
+
+
+def _reciprocal_one_plus_square(u: Any) -> Any:
+    """`1 / (1 + u ** 2)`; where the square leaves the doubles, `(1 / hypot(u, 1)) ** 2`"""
+    return _by_magnitude(u, _SQUARE, lambda u: 1 / (1 + u ** 2), lambda u: (1 / u.hypot(_constant(u, 1))) ** 2)
+
+
+def _by_magnitude(u: Any, bound: float, near: Callable[[Any], Any], far: Callable[[Any], Any],
+                  exact: bool = False) -> Any:
+    """
+    `near(u)`, but `far` on the part of a piece past ±bound where the piece has a finite end there, which `near` would
+    take out of the doubles: a float one, or any if `exact`. the two agree at `bound`, so they join there
+    """
+    def beyond(s: Any) -> bool:
+        return any(abs(cut.value) > bound and not is_infinite(cut.value) and (exact or is_float(cut.value))
+                   for cut in s.cuts)
+
+    s = _set(u)
+    if not beyond(s):
+        return near(u)
+    cls = type(s)
+    parts = []
+    for piece in s.pieces:
+        if beyond(piece):
+            parts += [(far, piece & cls(-math.inf, -bound)), (near, piece & cls(-bound, bound)),
+                      (far, piece & cls(bound, math.inf))]
+        else:
+            parts.append((near, piece))
+    return _join([f(_like(u, part)) for f, part in parts if part])
+
+
+def _like(v: Any, part: Any) -> Any:
+    """a part of v's set as v's kind, with v's decoration"""
+    return DecoratedInterval(part, v.decoration) if isinstance(v, DecoratedInterval) else part
+
+
+def _by_sides(v: Any, slope: Callable[[Any], Any]) -> Any:
+    """
+    `slope(v)`, taken on each piece of v, and on each side of 0, by itself and joined, for a slope that names v
+    twice, as `(1 / v) / v`: over `[-1, 1]` at once the two would take opposite signs, and over `{ [1] , [3] }`
+    different pieces. a piece across 0 is split into two that both hold it, so 0 gives each side its own limit,
+    and its decoration trv
     """
     s = _set(v)
     if len(s.cuts) <= 2 and not (s and s.inf < 0 < s.sup):
-        return slope(v, q)
+        return slope(v)
     cls = type(s)
-    parts = [p for piece in s.pieces for p in
+    parts = [_like(v, p) for piece in s.pieces for p in
              ((piece & cls(-math.inf, 0), piece & cls(0, math.inf)) if piece.inf < 0 < piece.sup else (piece,))]
-    if isinstance(v, DecoratedInterval):
-        parts = [DecoratedInterval(p, v.decoration) for p in parts]
     with silenced(IntervalWarning):  # the value over all of v has warned
-        slopes = [slope(p, value(p)) for p in parts]
+        slopes = [slope(p) for p in parts]
     if isinstance(slopes[0], _Tangent):
         return _Tangent((_join(ds) for ds in zip(*(d.parts for d in slopes))), slopes[0].owner)
     return _join(slopes)
@@ -501,23 +606,28 @@ def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
     if _in_range((v, v), (du, v), (u, dv)):
         return (du * v - u * dv) / v ** 2
 
-    def slope(v: Any, q: Any) -> Any:
+    def slope(v: Any) -> Any:
+        q = u / v
         # an end of q that is infinite, 0.0 or subnormal may be lost to the range: `u dv / v` is the same set
         kept = all(not isinstance(cut.value, float) or _SMALL <= abs(cut.value) < math.inf for cut in _set(q).cuts)
         return (du - (q * dv if kept else u * dv / v)) / v
-    return _by_sides(v, q, lambda v: u / v, slope)
+    return _by_sides(v, slope)
 
 
-def _in_range(*products: Tuple[Any, ...]) -> bool:
-    """whether the ends of each product of sets, nonzero and finite ones, stay well inside the normal doubles. by
-    the factors' ends: a 0.0 or inf in the product itself may be exact or lost to the range"""
+def _in_range(*products: Tuple[Any, ...], over: Any = None) -> bool:
+    """whether the ends of each product of sets, nonzero and finite ones, stay well inside the normal doubles, and
+    those of each product divided by the set `over`. by the factors' ends: a 0.0 or inf in the product itself may be
+    exact or lost to the range"""
+    ends = [] if over is None else [max(_magnitude(cut.value), 5e-324) for cut in _set(over).cuts
+                                    if cut.value != 0 and not is_infinite(cut.value)]
+    small, large = min(ends, default=1.0), max(ends, default=1.0)
     for factors in products:
         least = most = 1.0
         for s in factors:
             ends = [_magnitude(cut.value) for cut in _set(s).cuts if cut.value != 0 and not is_infinite(cut.value)]
             if ends:
                 least, most = least * min(ends), most * max(ends)
-        if least < _SMALL or most > _LARGE:
+        if min(least, least / large) < _SMALL or max(most, most / small) > _LARGE:
             return False
     return True
 
@@ -530,17 +640,117 @@ def _magnitude(v: Any) -> float:
         return math.inf
 
 
+def _log2(v: Any) -> float:
+    """`abs(log2 abs(v))`, roughly, of a number of any size; 0 for 0 and ±inf"""
+    if v == 0 or is_infinite(v):
+        return 0.0
+    if is_float(v):
+        return abs(math.log2(abs(v)))
+    return abs(math.log2(abs(v.numerator)) - math.log2(v.denominator))
+
+
+def _load(u: Any, v: Any, exact: bool = True) -> float:
+    """about the most `abs(log2(u ** v))` is at the ends of u and v (v a number too): past 1000 the power may leave
+    the doubles. without `exact`, only u's float ends count"""
+    exponents = [_magnitude(cut.value) for cut in _set(v).cuts if not is_infinite(cut.value)] \
+        if isinstance(v, _PART) else [_magnitude(v)]
+    return max((_log2(cut.value) for cut in _set(u).cuts if exact or is_float(cut.value)), default=0.0) \
+        * max(exponents, default=0.0)
+
+
+def _normal(power: Any) -> bool:
+    """whether every end of a power is well inside the normal doubles, so none was lost to the range"""
+    return all(_SMALL <= _magnitude(cut.value) <= _LARGE for cut in _set(power).cuts)
+
+
+def _less_one(u: Any, v: Any) -> Any:
+    """`v - 1` for an exponent of u: exact where its rounding, times `log u`, would be some ulps of the power"""
+    w = v - 1
+    if all(0.5 <= cut.value <= 2 ** 53 for cut in _set(v).cuts) or _load(u, w) <= 4:  # in floats `v - 1` is exact there
+        return w
+    exact = _like(v, type(_set(v)).from_cuts(exact_cuts(_set(v).cuts))) - 1
+    return w if w == exact else exact
+
+
+def _scaled_power(u: Any, v: Any, power: Any, exponent: Callable[[Any], Any], factor: Callable[[Any, Any], Any],
+                  exact: bool = True) -> Any:
+    """
+    `factor(u, v) * power` for `power = u ** exponent(v)`. where the power leaves the doubles, though times the factor
+    it may not, it is taken as two powers of half the exponent with the factor between them, on each piece and side of
+    0 by itself. without `exact`, an exact end's power is exact, whatever its size
+    """
+    def fits(u: Any, v: Any, power: Any) -> bool:
+        return _load(u, exponent(v), exact) <= 1000 or _normal(power)
+
+    def part(u: Any, v: Any) -> Any:
+        w = exponent(v)
+        power = u ** w
+        if fits(u, v, power):
+            return factor(u, v) * power
+        half, rest = (w // 2, w - w // 2) if isinstance(w, int) else (w / 2, w / 2)
+        return u ** half * factor(u, v) * u ** rest
+
+    if fits(u, v, power):
+        return factor(u, v) * power
+    return _by_sides(u, lambda u: part(u, v) if isinstance(v, int) else _by_sides(v, lambda v: part(u, v)))
+
+
+def _power_slope(u: Any, v: Any) -> Any:
+    """`v u ** (v - 1)`, the derivative of `u ** v` by u: v an int (pown) or a set of u's kind (pow)"""
+    if isinstance(v, int):
+        return _scaled_power(u, v, u ** (v - 1), lambda v: v - 1, lambda u, v: v, exact=False)
+    return _scaled_power(u, v, u ** _less_one(u, v), lambda v: _less_one(u, v), lambda u, v: v)
+
+
+def _exponent_slope(u: Any, v: Any, value: Any) -> Any:
+    """`u ** v log u`, the derivative of `value = u ** v` by v"""
+    return _scaled_power(u, v, value, lambda v: v, lambda u, v: u.log())
+
+
 def _pow(base: Dual, exponent: Dual) -> Dual:
-    """`u ** v`, pow: `(u ** v)' = u ** v (v' log u + v u' / u)`"""
-    u, v = base.value, exponent.value
+    """
+    `u ** v`, pow: `(u ** v)' = u ** v (v' log u + v u' / u)`, or the simpler `v u ** (v - 1) u'` for a constant v and
+    `u ** v log u v'` for a constant u, and the sum of those two where `v u' / u` may leave the doubles
+    """
+    u, v = base._value, exponent._value
     value = u ** v
-    return Dual(value, value * (exponent._carried() * u.log() + v * base._carried() / u))
+
+    @lru_cache(None)  # each once, for all the parts of a tangent
+    def by_base() -> Any:
+        with silenced(DomainClippedWarning):  # u = 0, in the domain of the value, not of its derivative
+            return _power_slope(u, v)
+
+    @lru_cache(None)
+    def by_exponent() -> Any:
+        return _exponent_slope(u, v, value)
+
+    @lru_cache(None)
+    def log() -> Any:
+        return u.log()
+
+    def rule(du: Any, dv: Any) -> Any:
+        if _set(dv).cuts == _ZERO:
+            return by_base() * du
+        if _set(du).cuts == _ZERO:
+            return by_exponent() * dv
+        if not _in_range((v, du), over=u):
+            return by_exponent() * dv + by_base() * du
+        return _scaled_power(u, v, value, lambda v: v,
+                             lambda x, v: dv * (log() if x is u else x.log()) + v * du / x)
+
+    du, dv = base._carried(), exponent._carried()
+    if not isinstance(du, _Tangent) and not isinstance(dv, _Tangent):
+        return Dual(value, rule(du, dv))
+    like = du if isinstance(du, _Tangent) else dv
+    return Dual(value, _Tangent((rule(a, b) for a, b in zip(like._with(du), like._with(dv))), like.owner))
 
 
 def derivative(f: Callable[..., Any], x: Any) -> Any:
     """
     `f'` over `x` (a set or a number): `f(Dual.variable(x)).derivative`, the set that encloses the
-    derivative's values where every op of f is differentiable (see the module docstring); `[0]` if `f` returns a number
+    derivative's values where every op of f is differentiable (see the module docstring); `[0]` if `f` returns a number.
+    not for use inside another derivative's `f` on that one's `Dual`: the outer derivative would count as the inner's
+    ("derivatives do not nest", there)
     """
     variable = Dual.variable(x)
     y = f(variable)
@@ -647,8 +857,9 @@ def gradient(f: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     bare or every set decorated): one pass of `f`, on Duals that carry the n derivatives side by side,
     each computed as if alone: partial j is the derivative of `f(c_1, ..., Dual.variable(x_j), ...,
     c_n)` with `c_k = Dual.constant(x_k)`. an `f` that looks at a Dual's derivative (reads
-    `.derivative`, prints, hashes, copies or compares the Dual), or uses the Dual inside another
-    gradient's function, gets those n calls instead, after a first one that is thrown away. `f` takes n
+    `.derivative`, prints, hashes, copies or compares the Dual) gets those n calls instead, after a first
+    one that is thrown away; so does one that uses the Dual inside another gradient's function, but its
+    result is wrong, no enclosure ("derivatives do not nest" in the module docstring). `f` takes n
     positional arguments and returns a `Dual` or a number (a constant, whose partials are `[0]`). at
     n == 1 it is `(derivative(f, x),)`, the same pass
 

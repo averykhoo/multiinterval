@@ -322,6 +322,34 @@ def test_the_one_pass_is_the_n_passes(outer, inner, other, kind, bs):
     assert repr(J) == repr(_n_passes(F, xs)), (outer, inner, other, xs)
 
 
+POWERS = {
+    'x ** y': lambda x, y: x ** y,
+    'x ** (y + 1)': lambda x, y: x ** (y + 1),
+    '(x * y) ** (x + y)': lambda x, y: (x * y) ** (x + y),
+    'x ** x * y': lambda x, y: x ** x * y,
+    '(x ** y).tanh()': lambda x, y: (x ** y).tanh(),
+    'x.rootn(5) * y.acosh()': lambda x, y: x.rootn(5) * y.acosh(),
+}
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.IntervalWarning')
+@pytest.mark.parametrize('name', sorted(POWERS))
+@pytest.mark.parametrize('kind', [*sorted(KINDS), 'nearest'])
+@pytest.mark.parametrize('bs', [((1e-170, 1e-170), (2.0, 2.0)), ((1e170, 1e170), (2.0, 2.0)),
+                                ((1e-320, 1e-300), (0.5, 3.0)), ((0.0, 2.0), (-1.0, 300.0)),
+                                ((2.0, 1e200), (1.5, 1e180))])
+def test_the_one_pass_is_the_n_passes_where_a_factor_leaves_the_doubles(name, kind, bs):
+    """the powers' formula is picked per part of the tangent, as each of the n passes picks it (IV-82)"""
+    make = KINDS.get(kind, M)
+    xs = [make(*b) for b in bs]
+    f = POWERS[name]
+    one = gradient(f, xs)
+    for j, d in enumerate(one):
+        y = f(*(Dual.variable(x) if j == k else Dual.constant(x) for k, x in enumerate(xs)))
+        assert d == y.derivative
+        assert getattr(d, 'decoration', None) is getattr(y.derivative, 'decoration', None)
+
+
 def _swallowed(d):
     try:
         return d().sup
