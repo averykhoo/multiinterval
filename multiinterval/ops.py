@@ -26,7 +26,8 @@ nearest, or with `outward=True` computed exactly and rounded down for a low end 
 one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the exact result.
 to nearest with floats and exact numbers mixed, `+ - * /` and an even power have a gap only where the exact
 result has one (`_settle_nearest`, IV-72); all-float operands round each box before the union and can lose a
-point (D-134).
+point (D-134). `fma` of such a mix takes at each end the outermost of its corners, each rounded by its own type
+(`outer_ends`, IV-83; `hypot`, `%` and `//` use it too).
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(reciprocal(parse('[-1, 0]')))
@@ -51,6 +52,8 @@ from itertools import product
 from numbers import Integral
 from typing import Any
 from typing import Callable
+from typing import Dict
+from typing import Iterable
 from typing import List
 from typing import Optional
 from typing import Set
@@ -653,7 +656,8 @@ def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     `{x * y + z}`: `add(mul(a, b), c)` computed exactly, then each end a float operand produced rounded
     once. an end only exact operand ends produce stays exact, as `a * b + c` keeps it (IV-62): every
     end exact is exact, every end a float is the exact result rounded once (`float_cuts`), and a mix
-    rounds only the ends a float reached (`round_ends`, typed by the same op on the typed operands)
+    rounds only the ends a float reached: outward `round_ends`, typed by the same op on the typed operands,
+    to nearest `outer_ends`, so that `x * y + z` of the operands' closed ends lies in the result (IV-83)
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(fma(parse('[0.1]'), parse('[10]'), parse('[-1]')))  # 0.1 is a hair above 1/10
@@ -673,8 +677,14 @@ def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     if not mixed(a, b, c):
         return float_cuts(result, outward)
     with silenced(Warning):  # the exact call above has warned already
-        probe = add(mul(a, b, outward=True), c, outward=True)
-    return round_ends(result, exact_ends(probe), outward)
+        if outward:
+            return round_ends(result, exact_ends(add(mul(a, b, outward=True), c, outward=True)), outward)
+        products = _product_corners(a, b)
+        if product[0].value == product[-1].value == 0:  # a or b is {0}, and the other can hold an exact 0 inside
+            products += finite_ends(mul(a, b))
+    addends = finite_ends(c)
+    corners = ((p + z, pc and zc, pf or zf) for p, pc, pf in products for z, zc, zf in addends)
+    return outer_ends(result, by_double(result, corners))
 
 
 # ONE END AT A TIME (IV-62): an op whose exact result is computed once and rounded after
@@ -688,6 +698,106 @@ def mixed(*operands: Cuts) -> bool:
     kinds = {is_float(cut.value) for cuts in operands for cut in cuts if not is_infinite(cut.value)}
     return kinds == {True, False}
 
+
+# to nearest: each corner rounded by its own type, and the outermost taken (IV-83)
+
+# the op's exact value at one end of each operand, closed (attained), a float among those ends
+Corner = Tuple[Value, bool, bool]
+# an end of the exact result -> the corners that can round onto or past that end
+Near = Callable[[Value], List[Corner]]
+# (*corner, is a start) -> its rounded value, closed
+CornerEnd = Callable[[Value, bool, bool, bool], Tuple[Value, bool]]
+
+
+def finite_ends(cuts: Cuts) -> List[Corner]:
+    """the finite ends of the pieces, each at its exact value, a point's once"""
+    return [(_exactly_valued(v), closed, is_float(v)) for lo, lo_closed, hi, hi_closed in kernel.pieces(cuts)
+            for v, closed in (((lo, lo_closed),) if lo == hi else ((lo, lo_closed), (hi, hi_closed)))
+            if not is_infinite(v)]
+
+
+def _product_corners(a: Cuts, b: Cuts) -> List[Corner]:
+    """the finite products of an end of a and one of b, an infinite end times 0 (the limit, typed by the 0) too"""
+    xs, ys = finite_ends(a), finite_ends(b)
+    out = [(x * y, (xc and yc) or (xc and x == 0) or (yc and y == 0), xf or yf) for x, xc, xf in xs for y, yc, yf in ys]
+    for ends, other in ((xs, b), (ys, a)):
+        if is_infinite(other[0].value) or is_infinite(other[-1].value):
+            out += [corner for corner in ends if corner[0] == 0]
+    return out
+
+
+def by_double(exact: Cuts, corners: Iterable[Corner]) -> Near:
+    """
+    the corners that count at an end v of the exact result, for a corner that is kept, if exact, or rounded to nearest:
+    those with v's own double, and no others. say v is a start, so a corner w of its piece has w >= v. w counts
+    if its end e(w), w or rd(w), is at or before v's, e(v). rd is monotone and rd(rd(x)) = rd(x), so
+    rd(w) = rd(e(w)) <= rd(e(v)) = rd(v) <= rd(w): one double. there is no tolerance in it, so it holds as it is for
+    subnormals, where a rounding moves a value by a large part of itself, and past the largest double (rd is inf)
+    """
+    groups: Dict[float, List[Corner]] = {_double(cut.value): [] for cut in exact}
+    for corner in corners:
+        group = groups.get(_double(corner[0]))
+        if group is not None:
+            group.append(corner)
+    return lambda v: groups[_double(v)]
+
+
+def _rounded_corner(v: Value, closed: bool, from_float: bool, start: bool) -> Tuple[Value, bool]:
+    return (_double(v) if from_float else v), closed
+
+
+def outer_ends(exact: Cuts, near: Near, end: CornerEnd = _rounded_corner) -> Cuts:
+    """
+    the exact result of an op of mixed operands, to nearest: each end is the outermost of the corners, each rounded by
+    its own type (`outer_end`). rounding only the exact result's own end is not enough: an exact corner a hair
+    inside a float one is lost where the float one rounds inward past it (`-3.1 * -4.5 + 1/10` is a hair above 14.05,
+    beside an exact one). a point an exact corner gives as an exact number is that number alone (D-31, D-150)
+
+    every finite end of `exact` is a corner's value, and all corners near an end are asked
+    """
+    out = []
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(exact):
+        starts = [corner for corner in near(lo) if lo <= corner[0] <= hi]
+        if lo == hi and any(not from_float for _, _, from_float in starts):
+            value, _ = end(lo, True, False, True)
+            if not isinstance(value, float):
+                out.append(kernel.piece(value, value))
+                continue
+        ends = [corner for corner in near(hi) if lo <= corner[0] <= hi]
+        low, low_closed = outer_end(lo, lo_closed, True, starts, end)
+        high, high_closed = outer_end(hi, hi_closed, False, ends, end)
+        if low == high:  # rounding squeezed the piece to one point: it keeps it (`round_piece`)
+            low_closed = high_closed = True
+        out.append(kernel.piece(low, high, low_closed, high_closed))
+    return kernel.normalize(out)
+
+
+def outer_end(v: Value, closed: bool, start: bool, corners: Iterable[Corner], end: CornerEnd = _rounded_corner,
+              found: Optional[Tuple[Value, bool]] = None) -> Tuple[Value, bool]:
+    """
+    the outermost end the corners give at the end v of an exact piece, all of them in that piece; `found`, an end
+    already known, counts with them, and an infinite v is itself one. of equal ends closed wins, and the type is exact
+    only if the end is v, the same number, not where another number rounds onto an exact one (D-31)
+    """
+    if found is None and is_infinite(v):
+        found = v, closed
+    best, best_closed = found or (v, False)
+    rank = 0 if found else 3  # of equal ends: 0 the number v itself, 1 a float, 2 another exact number, 3 none yet
+    for value, corner_closed, from_float in corners:
+        at_end = not from_float and value == v
+        # v is one number whichever corner attains it
+        got, got_closed = end(value, closed if at_end else corner_closed, from_float, start)
+        got_rank = 1 if isinstance(got, float) else 0 if at_end else 2
+        if rank == 3 or (got < best if start else got > best):
+            best, best_closed, rank = got, got_closed, got_rank
+        elif got == best:
+            best_closed = best_closed or got_closed
+            if got_rank < rank:
+                best, rank = got, got_rank
+    return best, best_closed
+
+
+# outward, and where an end has one corner
 
 ExactEnd = Callable[[Value, bool, bool], bool]  # (value, is a start, closed) -> keep it exact?
 
@@ -814,7 +924,7 @@ def cancel_minus(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
       `inf` fits iff `inf ∈ a` or `b = [-inf]`. `x = -inf` mirrors it
 
     **rounding.** the difference is computed exactly (each float as the Fraction it denotes) and, if
-    an operand has a finite float end, rounded once like `fma`: to nearest, or with `outward=True`
+    an operand has a finite float end, rounded once: to nearest, or with `outward=True`
     down at a low end and up at a high one, an end that moved open. an end `p1 - q1` (or `p2 - q2`) of
     two exact ends is not rounded, a float operand elsewhere or not (IV-62). outward is the tightest float
     enclosure of the exact `X`, which is ieee 1788's answer (`cancelMinus` of `[0x1.FFFFFFFFFFFFP+0]`
@@ -842,9 +952,18 @@ def cancel_minus(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         return x
     if not mixed(a, b):
         return float_cuts(x, outward)
-    # an end `p1 - q1` of two exact ends stays exact (IV-62): the probe runs on the typed operands, each
-    # difference with a float rounded outward
-    return round_ends(x, exact_ends(_fitting(a, b, probe=True)), outward)
+    # an end `p1 - q1` of two exact ends stays exact (IV-62)
+    if outward:  # the probe runs on the typed operands, each difference with a float rounded outward
+        return round_ends(x, exact_ends(_fitting(a, b, probe=True)), outward)
+    # no probe to nearest: a float end rounded outward can run into the piece beside it, whose exact end then reads as
+    # none (IV-83). `x + q` starts where p does for one pair of pieces alone, so an equal difference is that pair's
+    starts, ends = _exact_differences(a[::2], b[::2]), _exact_differences(a[1::2], b[1::2])
+    return round_ends(x, lambda v, start, closed: v in (starts if start else ends), outward)
+
+
+def _exact_differences(a: Cuts, b: Cuts) -> Set[Value]:
+    xs, ys = ([cut.value for cut in cuts if not is_float(cut.value) and not is_infinite(cut.value)] for cuts in (a, b))
+    return {x - y for x in xs for y in ys}
 
 
 def cancel_plus(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
