@@ -52,7 +52,8 @@ class TruthSet:
         values = frozenset(values)
         if not values <= {True, False}:
             raise ValueError(values)
-        object.__setattr__(self, 'values', values)
+        # real bools: 1, 0, 1.0 and numpy's bools pass the check too, and `__bool__` returns the element
+        object.__setattr__(self, 'values', frozenset(map(bool, values)))
 
     def __setattr__(self, name: str, value: Any) -> None:
         raise AttributeError('TruthSet is immutable')

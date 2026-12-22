@@ -522,7 +522,9 @@ def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     finite_divisor = kernel.intersection(b, _FINITE)
     if finite_divisor:
         quotient = ops.div(a, finite_divisor)
-        if per_end:
+        if not quotient:
+            pass  # div has warned of the true reason (`5 // 0`); floor would warn of an empty operand
+        elif per_end:
             with silenced(Warning):  # the exact call has warned already
                 probe = ops.div(typed_a, kernel.intersection(typed_b, _FINITE), outward=True)
             parts.append(_typed_floor(quotient, ops.exact_ends(probe), outward))
