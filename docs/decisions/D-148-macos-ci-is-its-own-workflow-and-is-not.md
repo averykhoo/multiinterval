@@ -15,3 +15,7 @@ macOS leaves `ci.yml` for its own workflow, `macos.yml` (pushes of `master` and 
 Why: GitHub cancels a job that got no runner within 15 minutes; on 2026-12-22 that was 3 of 6 macOS jobs. Inside `ci` it makes the run red with nothing wrong, which blocks a push to `master` and every Dependabot auto-merge. The job is still watched: a `failure` is a real failure and is fixed before `master`.
 
 Measured the same day: Windows 9 to 11 minutes, macOS 7 to 8 when it gets a runner. Every library test passed on both from the first run; what failed was `tools/ci_watch.sh` and `tools/sabotage.py` (no `timeout`, no `/proc` on macOS) and a test of `ci_watch.sh` that hung on Windows. The agent's call.
+
+## Amendments
+
+- **2026-12-22a (claude-code/claude-opus-5-6):** the count above is 4 of 6, not 3 of 6: both jobs of the first run, one of the second, one of the third.

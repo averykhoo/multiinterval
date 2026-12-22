@@ -3,7 +3,7 @@ type: Task
 id: IV-73
 title: 'Bug hunt 2026-12-22: reductions, expand, size, numpy time arrays, TruthSet del'
 brief: Correctness fixes only; no change where a decision record makes the behaviour intended
-pri: NEXT
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-22a
