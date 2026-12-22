@@ -216,7 +216,7 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
     """
     if len(result) == 2 or not mixed(*operands):
         return result
-    gaps = [i for i in range(len(result) // 2 - 1) if _double(result[2 * i + 1][0]) == _double(result[2 * i + 2][0])]
+    gaps = _touching(result)
     if not gaps:
         return result
     doubles = {_double(result[2 * i + 1][0]) for i in gaps}
@@ -273,6 +273,11 @@ def _settle_even_power(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: Li
     built, whatever n is. an odd power is one-to-one in x, so its pieces are as many as the exact result's already
     """
     return _settle_nearest(ABS, operands, split, empty_boxes, boxes, result)
+
+
+def _touching(cuts: Cuts) -> List[int]:
+    """the gaps (i: the one after piece i) whose two ends round to one double"""
+    return [i for i in range(len(cuts) // 2 - 1) if _double(cuts[2 * i + 1][0]) == _double(cuts[2 * i + 2][0])]
 
 
 def _double(v: Value) -> float:

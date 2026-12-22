@@ -308,6 +308,11 @@ def test_mod_end_that_rounds_to_an_exact_number_is_a_float():
     assert exact[0][1] == (F(1, 2) + _HAIR, F, False)
     assert _ends(a % b)[0] == ((0.0, float, True), (0.5, float, False))
     assert _ends(divmod(a, b)[1]) == _ends(a % b)
+    # the exact result is [0, 1) and an exact operand gives its 1, so that is exact; the 1.0 the float 2.0 gives closes it
+    b = _set((0, 1 + _HAIR, False, True))
+    for a, closed in ((_points(-2, 2.0), True), (_points(-2.0, 2), False)):
+        (_, (value, kind, flag)), = _ends(a % b)
+        assert value == 1 and kind is not float and flag is closed
 
 
 def test_floordiv_keeps_the_integer_an_exact_corner_gives():
