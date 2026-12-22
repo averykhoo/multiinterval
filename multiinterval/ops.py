@@ -240,6 +240,15 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
             lo, lo_closed, hi, hi_closed = image
             places.append(place)
             exact.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+    return fill_false_gaps(result, places, exact)
+
+
+def fill_false_gaps(result: Cuts, places: List[int], exact: List[Pair]) -> Cuts:
+    """
+    `result`, with the pieces that one piece of the exact result has boxes in made one (`_settle_nearest`): box i lies
+    in piece `places[i]` of the result and has the exact image `exact[i]`, or any image that keeps the order of the
+    values (`atan2`'s): only which of them overlap is read, and which piece is a point
+    """
     union = kernel.normalize(exact)
     union_starts = union[::2]
     members: List[Set[int]] = [set() for _ in union_starts]  # the result pieces each exact piece has boxes in
@@ -265,12 +274,13 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
     return tuple(out)
 
 
-def _settle_even_power(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]],
-                       empty_boxes: List[Box], boxes: List[Pair], result: Cuts) -> Cuts:
+def settle_even(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]], empty_boxes: List[Box],
+                boxes: List[Pair], result: Cuts) -> Cuts:
     """
-    `_settle_nearest` for `x ** n`, n even. it reads the exact images only to see which boxes share a piece and
-    which piece is a point, and `x ** n` is one-to-one in |x|, so the images under abs answer both: no power is
-    built, whatever n is. an odd power is one-to-one in x, so its pieces are as many as the exact result's already
+    `_settle_nearest` for `x ** n`, n even, and for the even functions of `functions.apply` (IV-75). it reads the
+    exact images only to see which boxes share a piece and which piece is a point, and such an f is one-to-one in
+    |x|, so the images under abs answer both: no power is built, whatever n is. an odd power is one-to-one in x, so its
+    pieces are as many as the exact result's already
     """
     return _settle_nearest(ABS, operands, split, empty_boxes, boxes, result)
 
@@ -532,7 +542,7 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
                 return rounded(x, exact(x), NEAREST if is_float(x) else direction)
             return rounding
         return base._replace(fn=nearest, rounded=(nearest_hook(DOWN), nearest_hook(UP)),
-                             settle=_settle_even_power if n % 2 == 0 else None)
+                             settle=settle_even if n % 2 == 0 else None)
 
     def hook(direction: int) -> Callable[..., Any]:
         def rounding(x: Value) -> Any:  # a finite corner with a value: a float, or an exact one past the limit

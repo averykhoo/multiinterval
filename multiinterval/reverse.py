@@ -43,7 +43,9 @@ ordinary answer (no solution there), with no warning
   (D26, `_keep_squeezed`): a part of the preimage inside `x` that rounds wholly onto one double is
   that double, as a point, as 1788's order (`x` first, then the rounding) gives it, where
   intersecting after the rounding lost the part; when the double is one `x` does not hold, the
-  result leaves `x` by that point
+  result leaves `x` by that point. where such a part ends at an int or Fraction that is no double, the
+  op itself, exact on the exact part, says which doubles have a solution that rounds to them (`solves`: IV-74 for
+  the periodic ops, IV-75 for the others)
 * the four ops here are even or odd functions of one monotone branch on `[0, inf]`: an even one's
   preimage is `P ∪ -P` and an odd one's `P(c) ∪ -P(-c)`, P being the branch's (`_even`, `_odd`)
 * D12's cap (1000 pieces, then the hull and a `HullWarning`) is for the periodic ones, which have
@@ -83,6 +85,8 @@ MultiInterval.parse('{ [-inf] , [inf] }')
 """
 import math
 from fractions import Fraction
+from functools import partial
+from itertools import product
 from numbers import Integral
 from numbers import Real
 from typing import Any
@@ -229,12 +233,13 @@ def _operands(name: str, *operands: Any) -> Tuple[Any, Any]:
     return out, cls
 
 
-def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any] = (), periodic: str = '') -> Union[MultiInterval, DecoratedInterval]:
+def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., bool],
+             given: Sequence[Any] = (), periodic: bool = False) -> Union[MultiInterval, DecoratedInterval]:
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
-    b), or `x` itself for the periodic ops, which list their branches from it (`periodic`,
-    the function's name)"""
+    b), or `x` itself for the `periodic` ops, which list their branches from it. `solves(*given, c, s)` says
+    whether the exact preimage has a point in s, a set of exact numbers (`_keep_squeezed`)"""
     if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
-        return _decorated(name, c, x, preimage, given, periodic)
+        return _decorated(name, c, x, preimage, solves, given, periodic)
     (*given, c, x), cls = _operands(name, *given, c, x)
     if not c or not x or not all(given):
         warn(EmptySetPropagationWarning, f'{name}: an operand is empty, so the result is empty')
@@ -247,7 +252,7 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Se
                 return raw
             return preimage(*(g.cuts for g in given[:-1]), _around(x.cuts), c.cuts, False)
         result = _keep_squeezed(result, x.cuts, lambda: preimage(*(g.cuts for g in given), c.cuts, True), rounded,
-                                _solver(periodic, c.cuts) if periodic else None)
+                                lambda s: solves(*(g.cuts for g in given), c.cuts, exact_cuts(s)))
     return cls.from_cuts(result)
 
 
@@ -262,7 +267,7 @@ def _around(x: Cuts) -> Cuts:
 
 
 def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded: Callable[[], Cuts],
-                   solves: Optional[Callable[[Cuts], bool]] = None) -> Cuts:
+                   solves: Callable[[Cuts], bool]) -> Cuts:
     """
     to nearest, `x` meets the exact preimage before it is rounded (D26, owner 2026-09-30, found as
     fuzz-rev-inf): a part of the preimage inside x that rounds wholly onto one double `d` is the point
@@ -280,20 +285,21 @@ def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded
     kept, one of them possibly a double no point of it rounds to (still within one double of it). the
     default x, `[-inf, inf]`, loses nothing to the rounding, so it costs nothing
 
-    the periodic ops give `solves(s)`, whether the exact preimage has a point in the set s, and are exact for
-    any other end of x too (an int or Fraction that is no double, IV-74): the enclosure cut by such an end may
-    hold no point of the exact preimage, and the end is not a double to round onto. there the doubles are the ones
-    the ends round to, and each is kept iff a point of the piece that rounds to it is a solution
+    beside any other end of x (an int or Fraction that is no double, IV-74, IV-75) `solves(s)` decides, whether the
+    exact preimage has a point in the set s: the enclosure cut by such an end may hold no point of the exact
+    preimage, and the end is not a double to round onto. there the doubles are the ones the ends round to, and each
+    is kept iff a point of the piece that rounds to it is a solution
     """
     inside = kernel.intersection(_quietly(enclosure), x)  # its warnings were given by the rounded pass
     missed = [p for p in kernel.pieces(inside) if not kernel.intersection(result, _one(p[0], p[2]))]
     points, between_doubles = [], []
     for p in missed:
-        if solves is None or all(_is_double(d) for d in (p[0], p[2])):
+        if all(_is_double(d) for d in (p[0], p[2])):
             between_doubles.append(p)
             continue
         for d in {round_value(p[0], NEAREST), round_value(p[2], NEAREST)}:
-            if solves(kernel.intersection(_one(p[0], p[2], p[1], p[3]), _rounding_to(d))):
+            near = kernel.intersection(_one(p[0], p[2], p[1], p[3]), _rounding_to(d))
+            if near and solves(near):  # empty at an open end that is a tie, and an op in `solves` would warn of it
                 points.append(_one(d, d))
     if between_doubles:
         reach = kernel.normalize([kernel.piece(lo, hi) for lo, _, hi, _ in kernel.pieces(_quietly(rounded))])
@@ -307,34 +313,74 @@ def _is_double(v: Any) -> bool:
 
 def _rounding_to(d: float) -> Cuts:
     """
-    the reals that round to the double (or ±inf) `d` to nearest, closed at the two ties (a tie is a rational, which
-    is never a solution of a periodic op but for 0, itself a double): halfway to each neighbour, where ±inf
-    stands for ±2**1024, as IEEE 754 rounds past ±MAX
+    the reals that round to the double (or ±inf) `d` to nearest: up to halfway to each neighbour, where ±inf
+    stands for ±2**1024, as IEEE 754 rounds past ±MAX. a tie rounds to the even one of the two, ±inf among them
+
+    >>> _rounding_to(1.7976931348623157e308)[0].side.name, _rounding_to(INF)[0].side.name  # MAX is odd
+    ('ABOVE', 'BELOW')
     """
+    even = elementary._even_mantissa(d)
+
     def halfway(e: float) -> Any:
         if d == e:  # d is ±inf, and e the side with nothing beyond it
             return e
         a, b = (Fraction(v) if not is_infinite(v) else Fraction(2) ** 1024 * (1 if v > 0 else -1) for v in (d, e))
         return (a + b) / 2
-    return _one(halfway(math.nextafter(d, -INF)), halfway(math.nextafter(d, INF)))
+    return _one(halfway(math.nextafter(d, -INF)), halfway(math.nextafter(d, INF)), even, even)
 
 
-def _solver(name: str, c: Cuts) -> Callable[[Cuts], bool]:
+def _trig_solves(name: str, c: Cuts, s: Cuts) -> bool:
     """
-    whether `f(t) in c` for some t of a set of exact numbers, f being sin, cos or tan by `name`: whether f's outward
+    whether `f(t) in c` for some t of a set s of exact numbers, f being sin, cos or tan by `name`: whether f's outward
     image meets c (only its finite values: a pole is no solution). f is irrational but at 0 and at an extremum, which
     the image holds exactly, so its other ends are the open neighbouring doubles and it holds a double iff f takes it: the
     answer is exact for a c with double ends, and for another exact end of c it is so but within one double of it
     """
-    c = kernel.intersection(c, _REAL_LINE)
-
-    def solves(s: Cuts) -> bool:
-        s = exact_cuts(kernel.intersection(s, _REAL_LINE))
-        return bool(s) and bool(kernel.intersection(_quietly(lambda: functions.apply(name, s, outward=True)), c))
-    return solves
+    c, s = kernel.intersection(c, _REAL_LINE), kernel.intersection(s, _REAL_LINE)
+    return bool(s) and _meets(_quietly(lambda: functions.apply(name, s, outward=True)), c)
 
 
-def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: Sequence[Any], periodic: str) -> DecoratedInterval:
+# an end of an interval of values: the sign of the end minus v, as a function of v, and whether the end is closed
+End = Tuple[Callable[[Value], float], bool]
+
+
+def _image_meets(low: End, high: End, c: Cuts) -> bool:
+    """whether the interval of values from `low` to `high`, which may be irrational, meets c, exactly"""
+    def reaches(end: End, v: Value, v_closed: bool, side: int) -> bool:
+        order = end[0](v) * side
+        return order > 0 or (order == 0 and end[1] and v_closed)
+    return any(reaches(low, hi, hi_closed, -1) and reaches(high, lo, lo_closed, 1)
+               for lo, lo_closed, hi, hi_closed in kernel.pieces(c))
+
+
+def _order(name: str, u: Any, v: Any, base: Any = None) -> float:
+    """
+    the sign of `f(u) - v`, f being `elementary`'s `name` (`base`: the logarithm's), for exact u and v. where f(u) is
+    irrational its enclosures come to leave v out; past the work budget of one rounded value it is nan, which is on
+    no side of v: `_image_meets` then finds no solution (u or v has 30,000 bits or more, chosen to be that close)
+
+    >>> _order('cosh', 1, Fraction(3, 2)), _order('log', 8, 3, 2)
+    (1, 0)
+    """
+    value = elementary.exact(name, u, base)
+    if value is not None:
+        return (value > v) - (value < v)
+    p = 64
+    with elementary._metered(elementary._Work()) as work:
+        while True:
+            try:
+                lo, hi = elementary._enclose(name, Fraction(u), p, base)
+                if lo > v or hi < v:
+                    return 1 if lo > v else -1
+            except elementary._Retry:
+                pass
+            if not work.can_double():
+                return math.nan
+            p *= 2
+
+
+def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., bool],
+               given: Sequence[Any], periodic: bool) -> DecoratedInterval:
     """the decorated reverse op (M13's merge of M13e and M13g): the op on the operands' intervals,
     decorated trv as 1788 decorates a reverse op's result (`decorated.py::_trivial`). an operand is a
     DecoratedInterval or a real number (a point); a bare MultiInterval is refused, as the wrapper's
@@ -345,7 +391,8 @@ def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], given: 
         if isinstance(a, MultiInterval) and a is not _REALS:
             raise TypeError(f'{name}: expected a DecoratedInterval or a real number, got {type(a).__name__}')
         return a  # a number, or the default x; anything else is refused by `_operands`
-    return _trivial(_reverse(name, interval(c), interval(x), preimage, tuple(map(interval, given)), periodic))  # type: ignore[arg-type]  # undecorated operands: a MultiInterval
+    result = _reverse(name, interval(c), interval(x), preimage, solves, tuple(map(interval, given)), periodic)
+    return _trivial(result)  # type: ignore[arg-type]  # undecorated operands: a MultiInterval
 
 
 @overload
@@ -368,7 +415,7 @@ def sqr_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> sqr_rev(M(-10, -1))
     MultiInterval.parse('{}')
     """
-    return _reverse('sqr_rev', c, x, lambda cuts, outward: _even(cuts, _SQRT, outward))
+    return _reverse('sqr_rev', c, x, lambda cuts, outward: _even(cuts, _SQRT, outward), _pown_solves(2))
 
 
 _SQRT = named('sqrt', _NON_NEGATIVE)
@@ -392,7 +439,8 @@ def abs_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> abs_rev(M.parse('[-1, 1) | (2, 3]'))
     MultiInterval.parse('{ [-3, -2) , (-1, 1) , (2, 3] }')
     """
-    return _reverse('abs_rev', c, x, lambda cuts, outward: _even(cuts, _IDENTITY, outward))
+    return _reverse('abs_rev', c, x, lambda cuts, outward: _even(cuts, _IDENTITY, outward),
+                    lambda cuts, s: _meets(ops.absolute(s), cuts))
 
 
 @overload
@@ -422,13 +470,22 @@ def pown_rev(c: Any, n: int, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
         raise TypeError(f'pown_rev: the exponent must be an int, got {type(n).__name__}')
     n = int(n)  # numpy's ints too
     if n == 0:
-        return _reverse('pown_rev', c, x, lambda cuts, outward: kernel.REALS if kernel.contains_point(cuts, 1) else ())
+        return _reverse('pown_rev', c, x, lambda cuts, outward: kernel.REALS if kernel.contains_point(cuts, 1) else (),
+                        lambda cuts, s: kernel.contains_point(cuts, 1))
     if n > 0:  # t ** n rises from 0 to inf on [0, inf]
         branch = named('rootn', _NON_NEGATIVE, base=n)
     else:  # falls from inf (not attained: 0 has no value) to 0 (at inf) on (0, inf]
         branch = named('rootn', _one(0, INF, True, False), increasing=False, base=n)
     parity = _even if n % 2 == 0 else _odd
-    return _reverse('pown_rev', c, x, lambda cuts, outward: parity(cuts, branch, outward))
+    return _reverse('pown_rev', c, x, lambda cuts, outward: parity(cuts, branch, outward), _pown_solves(n))
+
+
+def _pown_solves(n: int) -> Callable[[Cuts, Cuts], bool]:
+    """`solves(c, s)` for `t ** n in c`, n != 0: a negative t by the power of -t (`_power_solves`)"""
+    def solves(c: Cuts, s: Cuts) -> bool:
+        return any(_power_solves(kernel.intersection(t, _NON_NEGATIVE), _one(n, n), values)
+                   for t, values in ((s, c), (negate(s), negate(c) if n % 2 else c)))
+    return solves
 
 
 @overload
@@ -449,7 +506,12 @@ def cosh_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]
     >>> cosh_rev(M(1, 2), M(0, 10))
     MultiInterval.parse('[0, 1.3169578969248168)')
     """
-    return _reverse('cosh_rev', c, x, lambda cuts, outward: _even(cuts, _ACOSH, outward))
+    return _reverse('cosh_rev', c, x, lambda cuts, outward: _even(cuts, _ACOSH, outward), _cosh_solves)
+
+
+def _cosh_solves(c: Cuts, s: Cuts) -> bool:
+    return any(_image_meets((partial(_order, 'cosh', lo), lo_closed), (partial(_order, 'cosh', hi), hi_closed), c)
+               for lo, lo_closed, hi, hi_closed in kernel.pieces(ops.absolute(s)))
 
 
 _ACOSH = named('acosh', _one(1, INF))
@@ -503,7 +565,8 @@ def mul_rev(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedIn
     >>> mul_rev(M.parse('[1, inf]'), M(3), M(0, 10))  # 0 * inf has no value, so 0 is not in
     MultiInterval.parse('(0, 3]')
     """
-    return _reverse('mul_rev', c, x, _mul_preimage, given=(b,))
+    return _reverse('mul_rev', c, x, _mul_preimage,
+                    lambda b, c, s: _meets(_quietly(lambda: ops.mul(s, exact_cuts(b))), c), given=(b,))
 
 
 _REAL_LINE = _one(-INF, INF, False, False)  # (-inf, inf)
@@ -674,6 +737,11 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
     return _one(lo, hi, lo_closed, hi_closed)
 
 
+# at a k past this `elementary.rounded_inverse_trig` rounds every branch as a value past the doubles, by k's sign
+# alone (its own bound is 2**1026; 4 more, for the k + 1 and k - 1 of cos's branches and the pair `_leap` tries)
+_PAST_DOUBLES = 2 ** 1026 + 4
+
+
 def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     """
     the first branch from k on (in the direction `step`) that `misses` does not hold for, or one before
@@ -687,6 +755,9 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     is squeezed onto that one double, and stays squeezed). so per parity `misses` holds up to some j and
     never after it, and over all j so does "j and j + step both miss". the ray is closed at its
     infinite end: past the doubles a branch rounds onto that infinity, which must not count as missing
+
+    from `_PAST_DOUBLES` on, every branch of one parity and sign of j rounds alike, whatever j is, so the gallop starts
+    there: for an x that ends at 10**10000 it had 10**10000 branches to double its way over (IV-75)
     """
     def both(n: int) -> bool:
         return misses(k + n * step) and misses(k + (n + 1) * step)
@@ -694,6 +765,9 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     if not both(0):
         return k
     low, high = 0, 1  # both(low) holds, both(high) is to be tried
+    if k * step < 0 and abs(k) > _PAST_DOUBLES:  # inward from past the doubles: every branch there misses as k does
+        k += (abs(k) - _PAST_DOUBLES) * step
+        high = _PAST_DOUBLES // 2  # the first that may not miss is about 2 pi times nearer to 0
     while both(high):
         low, high = high, 2 * high
     while high - low > 1:
@@ -735,7 +809,8 @@ def sin_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> sin_rev(M(2))
     MultiInterval.parse('{}')
     """
-    return _reverse('sin_rev', c, x, _periodic(_SIN), given=(x,), periodic='sin')
+    return _reverse('sin_rev', c, x, _periodic(_SIN),
+                    lambda x, c, s: _trig_solves('sin', c, s), given=(x,), periodic=True)
 
 
 @overload
@@ -757,7 +832,8 @@ def cos_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> cos_rev(M(1), M(-1, 7))
     MultiInterval.parse('{ [0] , (6.283185307179586, 6.283185307179587) }')
     """
-    return _reverse('cos_rev', c, x, _periodic(_COS), given=(x,), periodic='cos')
+    return _reverse('cos_rev', c, x, _periodic(_COS),
+                    lambda x, c, s: _trig_solves('cos', c, s), given=(x,), periodic=True)
 
 
 @overload
@@ -783,7 +859,8 @@ def tan_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> tan_rev(M.parse('[inf]'))
     MultiInterval.parse('{}')
     """
-    return _reverse('tan_rev', c, x, _periodic(_TAN), given=(x,), periodic='tan')
+    return _reverse('tan_rev', c, x, _periodic(_TAN),
+                    lambda x, c, s: _trig_solves('tan', c, s), given=(x,), periodic=True)
 
 
 def _periodic(fn: _Periodic) -> Callable[[Cuts, Cuts, bool], Cuts]:
@@ -855,7 +932,7 @@ def pow_rev1(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
     >>> print(pow_rev1(M(2), M(2)))
     (1.414213562373095, 1.4142135623730951)
     """
-    return _reverse('pow_rev1', c, x, _pow1_preimage, given=(b,))
+    return _reverse('pow_rev1', c, x, _pow1_preimage, lambda b, c, s: _power_solves(s, exact_cuts(b), c), given=(b,))
 
 
 def _pow1_preimage(b: Cuts, c: Cuts, outward: bool) -> Cuts:
@@ -877,13 +954,53 @@ def _pow1_preimage(b: Cuts, c: Cuts, outward: bool) -> Cuts:
             if has(c, large):
                 parts.append(_ABOVE_ONE)
     as_float = has_finite_float(b) or has_finite_float(c)
+    powers, boxes = [], []
     for sv, v_part in _BASE_PARTS:  # finite t and y != 0: t = v ** (1/y), v = t ** y in (0, 1) ∪ (1, inf)
         for sw, w_part in _EXPONENT_PARTS:
             for v in kernel.pieces(kernel.intersection(c, v_part)):
                 for w in kernel.pieces(kernel.intersection(b, w_part)):
-                    lo, lo_closed, hi, hi_closed = functions._power_box(v, _reciprocal(w, sw), sv, sw, as_float, outward)
+                    y = _reciprocal(w, sw)
+                    lo, lo_closed, hi, hi_closed = power = functions._power_box(v, y, sv, sw, as_float, outward)
+                    powers.append(power)
+                    boxes.append((v, y, sv, sw))
                     parts.append(_one(lo, hi, lo_closed, hi_closed))
-    return kernel.union(*parts)
+    result = kernel.union(*parts)
+    if not outward and len(result) > 2 and ops.mixed(b, c):
+        return functions.without_false_gaps(result, powers, boxes)
+    return result
+
+
+def _power_solves(bases: Cuts, exponents: Cuts, c: Cuts) -> bool:
+    """
+    whether `t ** y in c` for some t of `bases` and y of `exponents`, sets of exact numbers: the boxes of
+    `functions.pow_`, with each corner's power compared exactly with the ends of c, not rounded first
+    """
+    for p, q in product(kernel.pieces(bases), kernel.pieces(exponents)):
+        for sx, px in functions._tagged_parts(p, functions._BASE_PARTS):
+            for sy, py in functions._tagged_parts(q, functions._EXPONENT_PARTS):
+                if sx == 0 or sx is None or sy == 0:
+                    value = functions._power_box(px, py, sx, sy, False, True)  # a point, 0 or 1, or no value
+                    if isinstance(value, tuple) and kernel.contains_point(c, value[0]):
+                        return True
+                    continue
+                low, high = ((partial(_power_order, x, y, sx, sy), attained)
+                             for x, y, attained in functions._power_extremes(px, py, sx, sy))
+                if _image_meets(low, high, c):
+                    return True
+    return False
+
+
+def _power_order(x: Any, y: Any, sx: int, sy: int, v: Value) -> float:
+    """
+    the sign of `x ** y - v` at a corner of a box (`functions._power_corner`): that of `y - log_x v`, or its opposite
+    for x < 1
+    """
+    value = functions._exact_corner(x, y, sx, sy, elementary.EXACT_RESULT_LIMIT)
+    if value is not None and value is not functions._TOO_LONG:
+        return (value > v) - (value < v)
+    if v <= 0 or v == INF:  # a power is finite and above 0
+        return 1 if v <= 0 else -1
+    return -sx * _order('log', Fraction(v), y, x)
 
 
 def _reciprocal(w: Any, sign: int) -> Any:
@@ -940,7 +1057,7 @@ def pow_rev2(a: Any, c: Any, y: Any = _REALS) -> Union[MultiInterval, DecoratedI
     >>> print(pow_rev2(M(3), M(2)))
     (0.6309297535714574, 0.6309297535714575)
     """
-    return _reverse('pow_rev2', c, y, _pow2_preimage, given=(a,))
+    return _reverse('pow_rev2', c, y, _pow2_preimage, lambda a, c, s: _power_solves(exact_cuts(a), s, c), given=(a,))
 
 
 def _pow2_preimage(a: Cuts, c: Cuts, outward: bool) -> Cuts:

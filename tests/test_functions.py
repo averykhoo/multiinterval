@@ -808,6 +808,31 @@ def test_atan2_exact_pairs_stay_exact():
     assert show(atan2(parse('[1] | [-2.0, -1.0]'), parse('[0]'))) == '{ [-1.5707963267948966] , (1.5707963267948966, 1.5707963267948968) }'
 
 
+def test_atan2_has_a_gap_only_where_the_exact_result_has_one():
+    """IV-75: a float pair rounds its angle to nearest and an exact pair keeps an open enclosure, so two that overlap by
+    less than an ulp could both be open at one double"""
+    y = '[-inf] | (-1e300, inf]'
+    assert show(_quiet_atan2(y, f'(0, {2 ** 1030})')) == '(-1.5707963267948968, 1.5707963267948966]'
+    tiny = Fraction(1, 10 ** 20)
+
+    def quadrants(sy, sx, low):  # the angles of y / 1.0 for y in (0, 1.5), and of y / 1 for y in (low, 4)
+        first, second = sorted([0, sy * 1.5]), sorted([sy * low, sy * 4])
+        return atan2(union(normalize([piece(*first, False, False)]), normalize([piece(*second, False, False)])),
+                     normalize([piece(sx, sx)]))
+    gaps = {}
+    for low in (Fraction(3, 2) - tiny, Fraction(3, 2), Fraction(3, 2) + tiny):
+        gaps[low] = [len(quadrants(sy, sx, low)) // 2 for sy in (1, -1) for sx in (1, -1)]
+    assert gaps[Fraction(3, 2) - tiny] == [1, 1, 1, 1]
+    # a gap the exact result has stays, but where the exact pair's open enclosure covers it
+    assert gaps[Fraction(3, 2)] == gaps[Fraction(3, 2) + tiny] == [2, 1, 2, 1]
+
+
+def _quiet_atan2(y, x):
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', IndeterminateResultWarning)
+        return atan2(parse(y), parse(x))
+
+
 _ATAN2_ENDS = st.sampled_from([-INF, -1e300, -2.0, -1.0, -0.5, 0.0, 5e-324, 0.5, 1.0, 3.0, 1e300, INF])
 
 

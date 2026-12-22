@@ -1701,3 +1701,120 @@ def test_trig_rev_far_exact_x_keeps_the_doubles_solutions_round_to(data, name, e
     assert result.issubset(_points(*(d for d, width in ends if width >= 0)))
     assert _points(*(d for d, width in ends if width > 7)).issubset(result)
     assert outward.issubset(x)
+
+
+# IV-75: the same beside an exact end of x that is no double for the ops that are not periodic, and an x whose ends
+# are so far out that the walk's leap was slow
+
+_HAIR = Fraction(1, 10 ** 20)
+
+
+@pytest.mark.parametrize('rev, below, want', [
+    (lambda x: sqr_rev(M(2.0), x), '1.41421356237309504880', 1.4142135623730951),
+    (lambda x: pown_rev(M(2.0), 2, x), '1.41421356237309504880', 1.4142135623730951),
+    (lambda x: pown_rev(M(2.0), 3, x), '1.25992104989487316476', 1.2599210498948732),
+    (lambda x: pown_rev(M(3.0), -1, x), '0.33333333333333333333', 0.3333333333333333),
+    (lambda x: pown_rev(M(2.0), -3, x), '0.79370052598409973737', 0.7937005259840998),
+    (lambda x: cosh_rev(M(2.0), x), '1.31695789692481670862', 1.3169578969248168),
+    (lambda x: mul_rev(M(3.0), M(1.0), x), '0.33333333333333333333', 0.3333333333333333),
+], ids=['sqr', 'pown 2', 'pown 3', 'pown -1', 'pown -3', 'cosh', 'mul'])
+def test_rev_keeps_a_solution_between_two_exact_ends(rev, below, want):
+    """the solution lies in `[below, below + 10**-20]`, which holds no double: it was lost. the pieces beside it,
+    with no solution, still give nothing"""
+    low = Fraction(below)
+    high = low + _HAIR
+    assert rev(M(low, high)) == M(want)
+    assert rev(M(low, high) | M(100)) == M(want)
+    assert rev(M(low - _HAIR, low)) == rev(M(high, high + _HAIR)) == rev(M(high, high + 3 * _HAIR)) == EMPTY
+
+
+def test_even_and_odd_rev_keep_a_negative_solution_between_two_exact_ends():
+    x = M(Fraction('-1.41421356237309504881'), Fraction('-1.41421356237309504880'))
+    assert sqr_rev(M(2.0), x) == pown_rev(M(2.0), 2, x) == M(-1.4142135623730951)
+    assert sqr_rev(M(2.0), x | -x) == M(-1.4142135623730951) | M(1.4142135623730951)
+    x = M(Fraction('-1.25992104989487316477'), Fraction('-1.25992104989487316476'))
+    assert pown_rev(M(-2.0), 3, x) == M(-1.2599210498948732)
+    assert pown_rev(M(2.0), 3, x) == EMPTY
+
+
+def test_rev_past_the_doubles_and_at_a_tie():
+    """a solution past MAX rounds to inf, and one halfway between two doubles to the even one"""
+    assert mul_rev(M(2.0 ** -1000), M(2.0 ** 100), M(2 ** 1100 - 1, 2 ** 1100 + Fraction(1, 2))) == M(INF)
+    odd = 1 + Fraction(1, 2 ** 52)
+    tie = odd + Fraction(1, 2 ** 53)  # between 1 + 2**-52, odd, and 1 + 2**-51, even
+    x = M(tie - _HAIR, tie + _HAIR)
+    assert mul_rev(M(3.0), M(3 * tie), x) == M(1 + 2.0 ** -51)
+    assert mul_rev(M(3.0), M(3 * tie), M(tie - _HAIR, tie, end_closed=False)) == EMPTY
+    assert mul_rev(M(3), M(3 * tie), x) == M(tie)  # exact operands: the point itself
+
+
+@pytest.mark.parametrize('exact', [sqr_rev, abs_rev, cosh_rev, lambda c, x: pown_rev(c, 3, x),
+                                   lambda c, x: mul_rev(3, c, x)],
+                         ids=['sqr', 'abs', 'cosh', 'pown', 'mul'])
+def test_rev_of_exact_operands_and_outward_stay_in_x(exact):
+    """only a nearest result can leave x, and only by a double a solution rounds to"""
+    for low in ('1.41421356237309504880', '1.31695789692481670862', '1.25992104989487316476', '0.66666666666666666666'):
+        x = M(Fraction(low), Fraction(low) + _HAIR)
+        assert exact(M(2), x).issubset(x) and exact(O(2.0), O.from_cuts(x.cuts)).issubset(O.from_cuts(x.cuts))
+
+
+@given(v=st.floats(1e-3, 1e3), w=st.floats(1e-3, 1e3), n=st.sampled_from([1, 2, 3, 5, -1, -2, -3]), data=st.data())
+def test_rev_beside_exact_ends_against_the_exact_powers(v, w, n, data):
+    """x between two neighbouring doubles holds none, so the result is the double the solution rounds to if x holds the
+    solution, else nothing: decided by comparing powers of x's ends and of the midpoint (and products) exactly"""
+    root = pown_rev(M(v), n, M(0.0, INF)).inf
+    quotient = v / w
+    for rev, near, holds in (
+            (lambda x: pown_rev(M(v), n, x), root, lambda t: (t ** n - Fraction(v)) * (1 if n > 0 else -1)),
+            (lambda x: mul_rev(M(w), M(v), x), quotient, lambda t: t * Fraction(w) - Fraction(v))):
+        d = data.draw(st.sampled_from([near, math.nextafter(near, 0.0)]))
+        lo, gap = Fraction(d), Fraction(math.nextafter(d, INF)) - Fraction(d)
+        a, b = sorted(data.draw(st.lists(st.fractions(Fraction(1, 1000), Fraction(999, 1000)), min_size=2, max_size=2)))
+        got = rev(M(lo + a * gap, lo + b * gap))
+        if holds(lo + a * gap) > 0 or holds(lo + b * gap) < 0:
+            assert got == EMPTY
+            continue
+        side = holds(lo + gap / 2)  # > 0: the solution is below the midpoint
+        even = d if int(math.frexp(d)[0] * 2 ** 53) % 2 == 0 else math.nextafter(d, INF)
+        assert got == M(d if side > 0 else math.nextafter(d, INF) if side < 0 else even)
+
+
+@pytest.mark.parametrize('digits', [1000, 10000])
+@pytest.mark.parametrize('name', ['sin', 'cos', 'tan'])
+def test_trig_rev_far_x_leaps_from_the_edge_of_the_doubles(monkeypatch, name, digits):
+    """an x that ends at 10**digits took a number of branch evaluations that grew with digits (11625 at 10**1000, over
+    20 s at 10**10000); from the edge of the doubles on it is one number"""
+    calls, compute = [], reverse.branch_preimage
+
+    def counted(*args):
+        calls.append(1)
+        assert len(calls) < 4000, 'the leap searches past the doubles'
+        return compute(*args)
+    monkeypatch.setattr(reverse, 'branch_preimage', counted)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', HullWarning)
+        for x in (M(0, 10 ** digits), M(-10 ** digits, 0)):
+            calls.clear()
+            far = TRIG[name](M(0.5), x)
+            calls.clear()
+            assert far == TRIG[name](M(0.5), M(*((0, 10 ** 320) if x.sup else (-10 ** 320, 0))))
+
+
+def test_no_warning_of_an_empty_operand_at_an_open_tie(recwarn):
+    """IV-75: x starts just past a tie, so no point of it rounds down; asking an op about none warned of `abs`"""
+    d = 1.5
+    tie = Fraction(d) + Fraction(1, 2 ** 53)
+    x = MultiInterval(tie, tie + Fraction(1, 10 ** 18), start_closed=False)
+    cosh_rev(math.cosh(math.nextafter(d, 2)), x)
+    assert not recwarn.list
+
+
+def test_pown_rev_keeps_a_solution_beside_ends_of_ten_thousand_digits():
+    """IV-75: the exact power decides, however long; the enclosures' work budget would end first, and give `{}`"""
+    n, digits = 7, 10 ** 10_000
+    target = 2 * digits ** n
+    low = 2 * digits
+    while (step := ((n - 1) * low + target // low ** (n - 1)) // n) < low:  # newton: the floor of the 7th root
+        low = step
+    got = pown_rev(2.0, n, MultiInterval(Fraction(low, digits), Fraction(low + 1, digits)))
+    assert got == MultiInterval(2.0).rootn(7)
