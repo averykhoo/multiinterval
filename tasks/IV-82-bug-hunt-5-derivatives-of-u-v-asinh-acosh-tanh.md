@@ -4,12 +4,14 @@ id: IV-82
 title: 'Bug hunt 5: derivatives of u ** v, asinh, acosh, tanh and coth cancel or overflow, values outside a domain, nested derivatives'
 brief: five in autodiff.py, each confirmed, three with a tried fix
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the fifth bug hunt of session 2026-12-22a at 5839773; the verdict under each is a second agent's.
@@ -120,3 +122,8 @@ Real: True. REAL (perturbation confusion). f(x) = x * d/dy(x + y) = x, so f'(1) 
 Cause: multiinterval/autodiff.py:219 (_coerce returns any Dual as it is) and derivative() at :540: a Dual carries no tag saying which variable its derivative belongs to, so an outer Dual (x' = 1) used inside an inner function is added to the inner derivative. The inner result is also a bare set, so the outer derivative through it is lost.
 
 Fix: Docs, the smallest: say in the docstrings of derivative and gradient and in the README's autodiff bullet that nested derivatives are not supported when the inner function uses an outer Dual: the outer's derivative is counted as the inner's, the result is wrong and not an enclosure, and newton and solve over such a function can lose zeros. Mention x.value only as giving the right inner value while its dependence on x is lost. Better, as a separate task needing the owner's call: raise an error when Duals of two different running derivative calls meet, by an owner tag like the one _Tangent has for one-pass gradients. That changes the results pinned by test_nested_gradients_are_the_plain_passes. Neither was tried.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: merged b3a3c06 and ab2be20 with the verifier's notes (D-154); an error for nested derivatives is the owner's call
+  residual risk: none
