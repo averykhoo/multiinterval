@@ -654,10 +654,11 @@ def maximum(a: Cuts, b: Cuts) -> Cuts:
 def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     """
     `{x * y + z}`: `add(mul(a, b), c)` computed exactly, then each end a float operand produced rounded
-    once. an end only exact operand ends produce stays exact, as `a * b + c` keeps it (IV-62): every
+    once. an end only exact operand ends produce stays exact (IV-62): every
     end exact is exact, every end a float is the exact result rounded once (`float_cuts`), and a mix
     rounds only the ends a float reached: outward `round_ends`, typed by the same op on the typed operands,
-    to nearest `outer_ends`, so that `x * y + z` of the operands' closed ends lies in the result (IV-83)
+    to nearest `outer_ends`, so that `x * y + z` of the operands' closed ends lies in the result (IV-83), but for an
+    isolated point that exact ends give: it is that exact number alone, not also its double (D-150)
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(fma(parse('[0.1]'), parse('[10]'), parse('[-1]')))  # 0.1 is a hair above 1/10

@@ -683,6 +683,13 @@ def test_ends_past_the_doubles_and_below_them():
     assert _ends(M(a).fma(M(1.0, 2), M(0))) == [((least, float, True), (2 * a, F, True))]  # rounded a quarter down
 
 
+def test_fma_counts_an_exact_zero_factor_and_types_an_end_by_its_own_number():
+    assert _ends(M(-1.5, 1.5).fma(M(0), M(THIRD))) == [((THIRD, F, True),) * 2]  # x * 0 is 0 at an x inside, too
+    # -2 * -1 is exactly 2, but the end is 2.0 * (1 + 1e-20), a float that rounds onto it (D-31)
+    got = _ends(M(-2, 2.0).fma(M(-1, 1 + F(1, 10 ** 20)), M(0)))
+    assert got[-1][1] == (2.0, float, True)
+
+
 def test_mod_keeps_the_dividends_own_exact_end():
     """D-31: with quotient 0 the end is the dividend's own, the float in the divisor only says that it is"""
     a, b = M(F(34, 25), 1.7), M(F(5, 2), 3.0)

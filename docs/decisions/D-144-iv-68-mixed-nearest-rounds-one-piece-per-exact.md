@@ -17,3 +17,7 @@ Agent calls made building IV-68 (session 2026-12-22a), PROVISIONAL until the own
 3. An exact end that belongs to one box but lies inside the exact result is no longer reported as an end.
 
 Undo: revert the `_nearest_union` change in multiinterval/modulo.py and the oracle change in tests/test_mixed_operand_ends.py together.
+
+## Amendments
+
+- 2026-12-22 (claude-code/claude-opus-5-6): item 3 is narrowed by IV-83: an exact value at two closed ends is an end again, although it lies inside the exact result, where the exact end is a float that rounds inward past it. `[0.6, 3/5] % [-3, 3]` starts at `-12/5`, which is `3/5 % -3`.

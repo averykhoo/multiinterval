@@ -34,8 +34,8 @@ end's flag is conservative, not a promise. with operands that mix floats and exa
 whose value was computed from a float end is rounded (IV-62): `[1/7, 0.25] % 3/7` is `[1/7, 0.25]`, and
 `[0, 5.5] % 3/7` is `[0.0, 3/7)`: a value computed from exact ends alone stays exact, and the 0 a box
 reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). to nearest the value at two closed
-ends lies in the result, exact if both are (IV-83): `[34/25, 1.7] % [5/2, 3.0]` is `[34/25, 1.7]`. to nearest such a
-mix gives one piece per piece of the exact result, so it has a gap only where the exact one has (IV-68);
+ends lies in the result, exact if both are (IV-83): `[34/25, 1.7] % [5/2, 3.0]` is `[34/25, 1.7]`. an isolated
+exact point is that number alone, without python's double of it (D-150). to nearest such a mix gives one piece per piece of the exact result, so it has a gap only where the exact one has (IV-68);
 all-float operands still round each box's piece before the union (D-134). `//` likewise keeps an
 integer an exact quotient end gives.
 
