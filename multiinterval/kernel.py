@@ -11,6 +11,7 @@ import math
 from bisect import bisect_right
 from fractions import Fraction
 from itertools import groupby
+from itertools import zip_longest
 from typing import Any
 from typing import Callable
 from typing import Iterable
@@ -398,7 +399,8 @@ def size(cuts: Cuts) -> Size:
         return Size(rays, length, half_points // 2)
     kinds = {*map(type, lows), *map(type, highs)}  # a `Cut` holds plain ints, Fractions and floats
     if float not in kinds:
-        length = sum(highs) - sum(lows)
+        # piece by piece: the denominators that the two ends of a piece share cancel before they multiply up
+        length = sum(hi - lo for hi, lo in zip_longest(highs, lows, fillvalue=0))
     else:
         length = (_float_sum if kinds == {float} else _mixed_sum)(highs + [-v for v in lows])
     return Size(rays, length, half_points // 2)
