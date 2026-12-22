@@ -25,6 +25,8 @@ python's float leaks at infinity (`0 * inf`, `inf - inf`, `Fraction(1) / inf`) a
 symbolically here, so an infinite operand never makes a result float. a float corner is rounded to
 nearest, or with `outward=True` computed exactly and rounded down for a low end and up for a high
 one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the exact result.
+to nearest with floats and exact numbers mixed, `+ - * /` have a gap only where the exact result has one
+(`_settle_nearest`, IV-72); all-float operands round each box before the union and can lose a point (D-134).
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(reciprocal(parse('[-1, 0]')))
@@ -42,12 +44,16 @@ one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the
 """
 import math
 import operator
+from bisect import bisect_right
 from fractions import Fraction
 from functools import lru_cache
+from itertools import product
 from numbers import Integral
 from typing import Any
 from typing import Callable
+from typing import List
 from typing import Optional
+from typing import Set
 from typing import Tuple
 
 from multiinterval import kernel
@@ -57,6 +63,7 @@ from multiinterval.applicator import Piece
 from multiinterval.applicator import Unbuilt
 from multiinterval.applicator import apply_binary
 from multiinterval.applicator import apply_unary
+from multiinterval.applicator import evaluate_box
 from multiinterval.applicator import is_infinite
 from multiinterval.applicator import sign
 from multiinterval.applicator import signed_inf
@@ -186,10 +193,82 @@ def _max_attained(v: Value, box: Box) -> bool:
     return (_holds(a, v) and _reaches(b, v, False)) or (_holds(b, v) and _reaches(a, v, False))
 
 
-ADD = OpDescriptor('add', _add, monotone=(1, 1))
-SUB = OpDescriptor('sub', _sub, monotone=(1, -1))
-MUL = OpDescriptor('mul', _mul, split_points=(0,))
-DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole)
+def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]], empty_boxes: List[Box],
+                    boxes: List[Pair], result: Cuts) -> Cuts:
+    """
+    the nearest result of `+ - * /` with floats and exact numbers mixed: `result`, the union of the rounded boxes, with
+    its false gaps filled (IV-72). a gap is false where one piece of the exact result has boxes on both sides of it:
+    `(0.0, 1.0) + {0, 1 - 10**-20}` is `(0, 1)` and `(1 - 10**-20, 2 - 10**-20)`, whose start rounds onto 1.0, open on
+    both sides. all-float results keep such gaps (D-134), all-exact ones are never rounded
+
+    the repair is local. the result pieces beside a false gap become one, from the first one's start to the last one's
+    end, both as they were; every other piece stays. no rounded exact end lies further out than those: a box's rounded
+    end is its exact end rounded, or an exact corner past that (one box can end at an exact corner a hair inside its
+    exact end, where a float corner rounded back past it). so nothing the boxes gave is lost, but for one case: where
+    the piece of the exact result is a point, which one box gives exactly and another as its double, it stays the one
+    exact point (D-31), as in `%`, and the double goes
+
+    only the boxes that end beside a gap are evaluated again, exactly. rounding is monotone, so where two boxes with a
+    false gap between them touch, both facing ends round to one double, exact ends included: a gap whose ends round
+    to two doubles is a real one, and no box without an end that rounds to that double has a part in it
+    """
+    if len(result) == 2 or not mixed(*operands):
+        return result
+    gaps = [i for i in range(len(result) // 2 - 1) if _double(result[2 * i + 1][0]) == _double(result[2 * i + 2][0])]
+    if not gaps:
+        return result
+    doubles = {_double(result[2 * i + 1][0]) for i in gaps}
+    beside = {j for i in gaps for j in (i, i + 1)}
+    starts = result[::2]
+    places = []  # the result piece each box evaluated again lies in
+    exact = []
+    evaluated = (box for box in product(*split) if box not in empty_boxes)  # those of `boxes`, in order
+    for box, (start, end) in zip(evaluated, boxes):
+        place = bisect_right(starts, start) - 1
+        if place in beside and (_double(start[0]) in doubles or _double(end[0]) in doubles):
+            image = evaluate_box(desc, tuple((_exactly_valued(lo), lo_closed, _exactly_valued(hi), hi_closed)
+                                             for lo, lo_closed, hi, hi_closed in box))
+            assert image is not None  # whether a box has a value turns on its zeros and infinities alone
+            lo, lo_closed, hi, hi_closed = image
+            places.append(place)
+            exact.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+    union = kernel.normalize(exact)
+    union_starts = union[::2]
+    members: List[Set[int]] = [set() for _ in union_starts]  # the result pieces each exact piece has boxes in
+    for place, (start, _) in zip(places, exact):
+        members[bisect_right(union_starts, start) - 1].add(place)
+    filled: Set[int] = set()  # i: the gap after result piece i
+    twice: Set[int] = set()  # result pieces with the double or the exact number of a point given as both
+    others: Set[int] = set()  # result pieces with a box of any other exact piece
+    for (start, end), at in zip(kernel.pairs(union), members):
+        if len(at) == 1:
+            others |= at
+        elif start[0] == end[0]:
+            twice |= at
+        else:
+            filled.update(range(min(at), max(at)))
+            others |= at
+    out: List[Cut] = []
+    for i, (start, end) in enumerate(kernel.pairs(result)):
+        if i - 1 in filled:
+            out[-1] = end
+        elif i in filled or i in others or i not in twice or type(start[0]) is not float or start[0] != end[0]:
+            out += (start, end)
+    return tuple(out)
+
+
+def _double(v: Value) -> float:
+    return v if isinstance(v, float) else round_rational(v, NEAREST)
+
+
+def _exactly_valued(v: Value) -> Value:
+    return Fraction(v) if is_float(v) else v
+
+
+ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest)
+SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest)
+MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest)
+DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest)
 RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole)
 NEG = OpDescriptor('neg', _neg)
 POS = OpDescriptor('pos', _pos)
@@ -228,7 +307,7 @@ def outward(desc: OpDescriptor) -> OpDescriptor:
                 return answer
             return round_rational(exact(*args), direction)
         return rounded
-    return desc._replace(fn=exact, rounded=(rounding(DOWN), rounding(UP)))
+    return desc._replace(fn=exact, rounded=(rounding(DOWN), rounding(UP)), settle=None)
 
 
 # the descriptors that round (neg, pos, abs, min and max are exact on floats)
