@@ -20,6 +20,7 @@ the checks:
 the helpers `_check`, `_arb`, `_coefficient`, `_lift_arb` and `boxes` are `tests/test_autodiff.py`'s
 """
 import copy
+import math
 import pickle
 from fractions import Fraction
 
