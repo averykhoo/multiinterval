@@ -4,12 +4,14 @@ id: IV-76
 title: 'Bug hunt 2: newton never returns or gives up on exact ends, derivative of x / c loses 1/c when c squared under- or overflows'
 brief: four in solver.py and autodiff.py, one of them wording only
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the second bug hunt of session 2026-12-22a at a1fbe37, each confirmed by a second agent.
@@ -91,3 +93,8 @@ print(derivative(lambda x: abs(abs(x) + x) - (abs(x) + x), M(0)))   # f = 0 ever
 Cause: Wording: multiinterval/autodiff.py:7-15 (module docstring) and README.md:201-204. The mechanism is the chain rule at a point where a sub-expression is not differentiable: cbrt and sqrt divide by [0], giving the empty set, and `abs` uses sign(0) = 0.
 
 Fix tried or proposed: Docs only. State the enclosure for the points where every op of the expression is differentiable at its argument. Add that elsewhere f'(x) can be missing, even if f itself is differentiable there (x.cbrt() * x at 0 gives the empty set; nested abs can give another number), and that decorations of dac or better on both parts rule this out. Same qualifier in the README bullet. No code change.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: built, verified by another agent (PASS-WITH-NOTES), notes applied; CI and the x10 fuzz run on the branch after the push
+  residual risk: none
