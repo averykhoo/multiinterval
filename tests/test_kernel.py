@@ -242,15 +242,47 @@ def _rounded_once(values):
 @example([(Fraction(5, 3), 0.1)], False, False)
 @example([(0.5, 10 ** 400)], False, False)  # raised OverflowError
 @example([(-Fraction(1, 10 ** 400), 0.0)], True, True)  # underflows from below: 0.0, not -0.0
+@example([(-1.7e308, 1.7e308)], False, False)  # one piece, past the doubles
 def test_size_length_is_exact_and_rounded_once(ends, left, right):
-    """IV-73: the length of a set with float and exact ends mixed is the exact length, rounded once"""
+    """IV-73, IV-80: the length of a set with a float end is the exact length, rounded once; of exact ends, exact"""
     cuts = normalize([piece(min(p), max(p)) for p in ends if p[0] != p[1]]
                      + ([piece(-inf, min(ends[0]))] if left else []) + ([piece(max(ends[-1]), inf)] if right else []))
     measured = [v for lo, _, hi, _ in pieces(cuts) if lo != hi for v in (-lo, hi) if v not in (inf, -inf)]
-    if len({isinstance(v, float) for v in measured}) == 2:
+    if any(isinstance(v, float) for v in measured):
         assert repr(size(cuts).length) == repr(_rounded_once(measured))
-    elif not any(isinstance(v, float) for v in measured):
-        assert size(cuts).length == sum(measured)
+    else:
+        assert size(cuts).length == sum(measured) and not isinstance(size(cuts).length, float)
+
+
+_doubles = st.one_of(st.integers(-99, 99).map(lambda n: n / 10), st.floats(allow_nan=False, allow_infinity=False),
+                     st.sampled_from([5e-324, 1e16, -1e16, 1.7e308, -1.7e308, 1.6e308, -1.6e308]))
+
+
+@given(st.sets(_doubles, min_size=2, max_size=10), st.booleans(), st.booleans())
+def test_size_length_of_disjoint_float_pieces_is_rounded_once(ends, left, right):
+    """IV-80: the ends sorted and paired, so that every one of them is measured"""
+    ends = [-inf] * left + sorted(ends) + [inf] * right
+    if len(ends) % 2:
+        ends.pop(1)
+    cuts = normalize([piece(lo, hi) for lo, hi in zip(ends[::2], ends[1::2])])
+    measured = [s * v for lo, hi in zip(ends[::2], ends[1::2]) for s, v in ((-1, lo), (1, hi)) if v not in (inf, -inf)]
+    assert repr(size(cuts).length) == repr(_rounded_once(measured))
+
+
+@pytest.mark.parametrize('cuts, length', [
+    (mi((-8.9, 4.3), (5.1, 5.8), (7.0, 8.2)), 15.1),
+    (mi((-3.0, -2.0), (0.0, 1e16), (10000000000000002.0, 10000000000000004.0)), 10000000000000004.0),
+    (mi((-inf, -1e16), (-9999999999999998.0, 1.0), (2.0, inf)), -3.0),
+    (mi((-inf, -1.7e308), (-1.6e308, 1.6e308), (1.7e308, inf)), -1.9999999999999992e+307),  # was inf
+    (mi((-1.7e308, -1e308), (-9e307, 1.6e308), (1.7e308, 1.75e308)), inf),  # its exact length is past the doubles
+    (mi((-inf, 0.1), (0.3, inf)), 0.1 - 0.3),  # two ends are one operation, already rounded once
+    (mi((-inf, 1.5), (1.5, inf, False, False)), 0),  # two rays that meet are one piece: no end at all
+    (mi((-inf, 1.5, True, False), (1.5, inf, False, True)), 0.0),
+    (mi((0.0, inf)), 0.0),  # not -0.0
+])
+def test_size_length_of_float_ends(cuts, length):
+    """IV-80: a running sum rounded, or overflowed, at every step"""
+    assert repr(size(cuts).length) == repr(length)
 
 
 def test_adding_sizes_of_mixed_lengths():

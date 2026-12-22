@@ -37,6 +37,9 @@
 - a piece written as a point of one exact and one float number (`[2, 2.0]`, the exact point 2) keeps the end it shares with another piece exact in `MultiInterval.parse` and `from_pieces`, as `|` does: `MultiInterval.parse('[-4, 2.0] | [2, 2.0]')` is `[-4, 2]`, was `[-4, 2.0]`. Values and flags are unchanged (IV-78).
 - `MultiInterval.parse` of text that is only white space is the empty set, as of the empty text; was a `ValueError` (IV-78).
 - a bound of a wrong type is a `TypeError` whichever side it is on: beside a nan lower bound, `nums_to_interval(nan, 'a')` and `nums_to_decorated_interval` raised `UndefinedOperationError`, and `MultiInterval(nan, 'a')`, `from_pieces` and a slice `ValueError`; `DateTimeInterval` and `TimeDeltaInterval` did the same beside a `NaT` start (IV-78).
+- `size` of a set with float ends has the exact length, rounded once to nearest, also with several pieces or two rays: a running sum rounded at every step, or overflowed. `MultiInterval.parse('[-8.9, 4.3] | [5.1, 5.8] | [7.0, 8.2]').size.length` is `15.1`, was `15.099999999999998`; that of `(-inf, -1e16] | [-9999999999999998.0, 1.0] | [2.0, inf)` is `-3.0`, as with int ends, was `-2.0`; and `(-inf, -1.7e308] | [-1.6e308, 1.6e308] | [1.7e308, inf)` was `inf`. One bounded piece, and exact ends, are unchanged (IV-80).
+- `x // 0` and `divmod(x, 0)` of a non-empty `x` no longer add an `EmptySetPropagationWarning` ("floor: the operand is empty") to the `IndeterminateResultWarning` that `/` gives, nor does a divisor that holds only 0 and infinities; an "error" filter for that category raised. Values are unchanged (IV-80).
+- `TruthSet` of 1, 0 or a numpy bool holds the python bool: it equalled `TruthSet.TRUE` or `FALSE`, but `bool()` of it was a `TypeError` (IV-80).
 
 ## 2.1.1 (2026-12-13)
 

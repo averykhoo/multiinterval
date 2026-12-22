@@ -1,9 +1,12 @@
+import copy
 import math
 import operator
+import pickle
 import warnings
 from fractions import Fraction
 from unittest import mock
 
+import numpy as np
 import pytest
 from hypothesis import example
 from hypothesis import given
@@ -87,6 +90,18 @@ def test_truth_set_misc():
     assert repr(BOTH) == 'TruthSet.BOTH' and str(BOTH) == 'BOTH' and len({TRUE, TruthSet([True])}) == 1
     with pytest.raises(ValueError):
         TruthSet({1, 2})
+
+
+@pytest.mark.parametrize('one, zero', [(1, 0), (1.0, 0.0), (np.True_, np.False_), (Fraction(1), Fraction(0))])
+def test_truth_set_stores_real_bools(one, zero):
+    """IV-80: `TruthSet([np.True_])` equalled TRUE, but its `bool()` was a TypeError"""
+    for values, constant in (([one], TRUE), ([zero], FALSE), ([one, zero], BOTH)):
+        t = TruthSet(values)
+        for same in (t, ~~t, copy.copy(t), copy.deepcopy(t), pickle.loads(pickle.dumps(t))):
+            assert same == constant and hash(same) == hash(constant) and repr(same) == repr(constant)
+            assert all(type(v) is bool for v in same.values)
+        assert pickle.dumps(t) == pickle.dumps(constant)
+    assert bool(TruthSet([one])) is True and bool(TruthSet([zero])) is False
 
 
 # POINTWISE COMPARISONS AGAINST THE ORACLE
@@ -565,9 +580,7 @@ def test_the_relations_are_the_ones_listed():
 
 def test_truth_set_repr_evaluates_back_and_pickles():
     """IV-35: `repr` is an expression (`TruthSet.BOTH`), `str` the bare name; pickle and copy work"""
-    import copy
     import multiinterval
-    import pickle
     for t, name in ((NEITHER, 'NEITHER'), (TRUE, 'TRUE'), (FALSE, 'FALSE'), (BOTH, 'BOTH')):
         assert repr(t) == f'TruthSet.{name}' and str(t) == name
         assert eval(repr(t), vars(multiinterval)) is t

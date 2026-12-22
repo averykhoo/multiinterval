@@ -323,7 +323,8 @@ class Size(NamedTuple):
     counts from the origin, so its length is the finite remainder and may be negative:
     `(1, inf]` is `Size(1, -1, 0)`.
 
-    `+` is componentwise, so disjoint sets add: `size(A) + size(B) == size(A | B)`
+    `+` is componentwise, so disjoint sets add: `size(A) + size(B) == size(A | B)`, up to rounding where a
+    length is a float, since each is rounded once
     """
     rays: int
     length: Union[int, Fraction, float]
@@ -357,44 +358,47 @@ def _mixed_sum(numbers: Iterable[Value]) -> Value:
         return math.inf if exact > 0 else -math.inf
 
 
+def _float_sum(numbers: List[Any]) -> float:
+    """`_mixed_sum` of finite floats alone, about a hundred times as fast"""
+    try:
+        return math.fsum(numbers) + 0.0  # correctly rounded; no -0.0
+    except OverflowError:  # a partial sum left the doubles; the whole one may be back in them
+        return float(_mixed_sum(numbers))
+
+
 def size(cuts: Cuts) -> Size:
     """
-    see `Size`; a length with a float end in it is a float, rounded to nearest
+    see `Size`; a length with a float end in it is a float, the exact length rounded once to nearest
 
     >>> size(normalize([piece(0.5, Fraction(5, 3)), piece(2, Fraction(7, 3))]))
     Size(rays=0, length=1.5, points=2)
+    >>> size(normalize([piece(-8.9, 4.3), piece(5.1, 5.8), piece(7.0, 8.2)]))  # a running sum gives 15.099999999999998
+    Size(rays=0, length=15.1, points=3)
     """
-    rays = 0
-    length: Value = 0
-    floats = exacts = False  # which kinds of end were measured: once both, the length is summed at the end instead
-    half_points = 0
+    rays = half_points = 0
+    # the ends to measure: a ray (-inf, h] counts h, as (-inf, 0] minus (h, 0] or plus (0, h], and [l, inf) counts -l
+    lows: List[Any] = []
+    highs: List[Any] = []
     for lo, lo_closed, hi, hi_closed in pieces(cuts):
         half_points += (1 if lo_closed else -1) + (1 if hi_closed else -1)
-        left_ray = lo == -math.inf and hi > lo
-        right_ray = hi == math.inf and lo < hi
-        rays += left_ray + right_ray
-        if left_ray and right_ray or lo == hi:
+        if lo == hi:
             continue
-        if not left_ray:
-            if isinstance(lo, float):
-                floats = True
-            else:
-                exacts = True
-        if not right_ray:
-            if isinstance(hi, float):
-                floats = True
-            else:
-                exacts = True
-        if floats and exacts:
-            continue
-        if left_ray:
-            length += hi  # the ray (-inf, 0] minus (hi, 0], or plus [0, hi)
-        elif right_ray:
-            length -= lo
+        if lo == -math.inf:
+            rays += 1
         else:
-            length += hi - lo
+            lows.append(lo)
+        if hi == math.inf:
+            rays += 1
+        else:
+            highs.append(hi)
     assert half_points % 2 == 0
-    if floats and exacts:
-        length = _mixed_sum(v for lo, _, hi, _ in pieces(cuts) if lo != hi
-                            for v in (-lo, hi) if v != math.inf and v != -math.inf)
+    length: Value
+    if len(lows) == 1 == len(highs) and (type(lows[0]) is float) is (type(highs[0]) is float):
+        length = highs[0] - lows[0]  # one piece, or two rays: one operation, so rounded once at most
+        return Size(rays, length, half_points // 2)
+    kinds = {*map(type, lows), *map(type, highs)}  # a `Cut` holds plain ints, Fractions and floats
+    if float not in kinds:
+        length = sum(highs) - sum(lows)
+    else:
+        length = (_float_sum if kinds == {float} else _mixed_sum)(highs + [-v for v in lows])
     return Size(rays, length, half_points // 2)

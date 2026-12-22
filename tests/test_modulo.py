@@ -21,7 +21,10 @@ from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
+from multiinterval import DecoratedInterval
 from multiinterval import MultiInterval
+from multiinterval import OutwardMultiInterval
+from multiinterval import TimeDeltaInterval
 from multiinterval import modulo
 from multiinterval import ops
 from multiinterval.errors import DomainClippedWarning
@@ -623,3 +626,47 @@ def test_divmod_warns_once_on_an_empty_operand():
         warnings.simplefilter('always')
         assert divmod(MultiInterval(), 2) == (MultiInterval(), MultiInterval())
     assert [w.category for w in caught] == [EmptySetPropagationWarning]
+
+
+def _categories(fn):
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter('always')
+        fn()
+    return [w.category for w in caught]
+
+
+@pytest.mark.parametrize('kind', [
+    MultiInterval, OutwardMultiInterval, lambda *ends: DecoratedInterval(MultiInterval(*ends)),
+    lambda *ends: TimeDeltaInterval.from_seconds(MultiInterval(*ends))],
+    ids=['MultiInterval', 'OutwardMultiInterval', 'DecoratedInterval', 'TimeDeltaInterval'])
+def test_floordiv_by_zero_warns_as_div_does(kind):
+    """IV-80: `//` floored the empty quotient of `5 / 0` and warned that an operand is empty, which none is"""
+    zero, clipped = kind(0), DomainClippedWarning
+    for ends in ((5,), (2.5,), (Fraction(1, 3), 2.5), (0,), (-1, 3), (INF,)):
+        x = kind(*ends)
+        assert _categories(lambda: x // zero) == _categories(lambda: x / zero) == [IndeterminateResultWarning]
+        mod_warns = [clipped] * (1 + (ends == (INF,)))
+        assert _categories(lambda: divmod(x, zero)) == [IndeterminateResultWarning, *mod_warns]
+    for pair in ((kind(), zero), (kind(5), kind()), (kind(), kind())):  # an operand that is empty: one warning
+        assert _categories(lambda: pair[0] // pair[1]) == [EmptySetPropagationWarning]
+        assert _categories(lambda: divmod(*pair)) == [EmptySetPropagationWarning]
+
+
+@pytest.mark.parametrize('zero', [MultiInterval(0), MultiInterval(0.0), OutwardMultiInterval(0),
+                                  DecoratedInterval(MultiInterval(0))], ids=repr)
+def test_floordiv_by_zero_warns_as_div_does_reflected_and_with_a_number(zero):
+    """IV-80: the reflected forms, and a plain number as the divisor"""
+    for x in (5, 2.5, Fraction(1, 3)):
+        for divide in (lambda: x // zero, lambda: zero // 0, lambda: zero // 0.0):
+            assert _categories(divide) == [IndeterminateResultWarning]
+        assert _categories(lambda: divmod(x, zero)) == [IndeterminateResultWarning, DomainClippedWarning]
+
+
+@pytest.mark.parametrize('x', [MultiInterval(5), MultiInterval(2.5), MultiInterval(Fraction(1, 3), 2.5)], ids=repr)
+def test_floordiv_by_zero_and_infinity_warns_of_no_empty_operand(x):
+    """IV-80: only the finite part of the divisor gives nothing; the result is the limit at inf"""
+    divisor = MultiInterval(0) | MultiInterval(INF)
+    with pytest.warns(IndeterminateResultWarning):
+        assert x // divisor == MultiInterval(0)
+    assert _categories(lambda: x // divisor) == [IndeterminateResultWarning]
+    assert _categories(lambda: divmod(x, divisor)) == [IndeterminateResultWarning, DomainClippedWarning]
