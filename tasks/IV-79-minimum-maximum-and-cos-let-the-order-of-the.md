@@ -4,12 +4,14 @@ id: IV-79
 title: minimum, maximum and cos let the order of the operands decide a tie between an exact and a float end
 brief: two confirmed bugs with tried fixes
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Two older bugs of one kind, found and confirmed while IV-78 was built and verified (2026-12-22): where an exact and a
@@ -32,3 +34,8 @@ maximum the mirror. order-free and value-equal on all 15445 pairs; 0.17 ms again
 `functions.py` `lower_end`, `return self.end(a, a_closed or b_closed, want)` under `a == -b` always evaluates the first end.
 tried fix: `x = a if a_closed > b_closed or a_closed == b_closed and not is_float(a) else b`, then `self.end(x, ...)`.
 sign asymmetries fell from 2469 to 0 over 35296 pieces.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: both fixed, verified by another agent (PASS-WITH-NOTES), its CHANGELOG note applied; what it found besides is a new task
+  residual risk: none
