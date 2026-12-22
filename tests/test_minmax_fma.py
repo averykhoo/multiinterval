@@ -2,7 +2,7 @@
 pointwise minimum and maximum, and fma (multiinterval.ops)
 
 min and max are flat wherever the other operand cannot reach (`min(1, y)` is 1 for every y >= 1), so
-the applicator's face rule does not decide their ends; they carry their own attainment. the oracle
+the applicator's face rule does not decide their ends; they are set operations on the operands. the oracle
 here is the definition read on probe points: v is in min(A, B) iff v is in A and B has a point >= v,
 or v is in B and A has a point >= v. fma is add(mul) computed exactly, then rounded once.
 """
@@ -11,13 +11,16 @@ import warnings
 from fractions import Fraction
 
 import pytest
+from hypothesis import example
 from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
+from multiinterval import DecoratedInterval
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import ops
+from multiinterval.applicator import apply_binary
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.fmt import format_cuts
@@ -99,6 +102,80 @@ def test_minimum_sound_on_floats(a, b, rng):
 def test_empty_operand():
     with pytest.warns(EmptySetPropagationWarning):
         assert ops.minimum(EMPTY, parse('[1]')) == EMPTY
+
+
+@pytest.mark.parametrize('op, name', [(ops.minimum, 'min'), (ops.maximum, 'max')])
+@pytest.mark.parametrize('a, b', [(EMPTY, parse('[1]')), (parse('[1]'), EMPTY), (EMPTY, EMPTY)])
+def test_an_empty_operand_warns_once(op, name, a, b):
+    with warnings.catch_warnings(record=True) as seen:
+        warnings.simplefilter('always')
+        assert op(a, b) == EMPTY
+    assert [(w.category, str(w.message)) for w in seen] == [
+        (EmptySetPropagationWarning, f'{name}: an operand is empty, so the result is empty')]
+
+
+# the type of an end (D31, D32, IV-79): an end an exact and a float number reach is exact, whichever operand comes first
+
+@pytest.mark.parametrize('a, b, minimum, maximum', [
+    ('[1.0]', '[1]', '[1]', '[1]'),
+    ('[0, 1.0]', '[0.0, 1]', '[0, 1]', '[0, 1]'),
+    ('[1.0]', '[1, 2]', '[1]', '[1, 2]'),
+    ('[1.0]', '(1, 2]', '[1.0]', '(1, 2]'),  # the exact 1 is not in b: only the float reaches it
+    ('[0, 1.0]', '(1, 2]', '[0, 1.0]', '(1, 2]'),
+    ('[0, 1.0)', '[1, 2]', '[0, 1.0)', '[1, 2]'),
+    ('(0.0, 1.0)', '(0, 1)', '(0, 1)', '(0, 1)'),
+    ('{ [0.0] , [2.0] }', '{ [0] , [2, 3] }', '{ [0] , [2] }', '{ [0] , [2, 3] }'),
+    ('[-inf, 1.0]', '[1, inf]', '[-inf, 1]', '[1, inf]'),
+])
+def test_a_tie_goes_to_the_exact_number(a, b, minimum, maximum):
+    a, b = parse(a), parse(b)
+    assert show(ops.minimum(a, b)) == show(ops.minimum(b, a)) == minimum
+    assert show(ops.maximum(a, b)) == show(ops.maximum(b, a)) == maximum
+
+
+def _reached_exactly(value, start, closed, a, b) -> bool:
+    """does an exact end of a or b reach this end of min(a, b)? where it is an end of one, the other must have a point
+    at or above the value (an open end of the result: at or above the points beside it)"""
+    for x, y in ((a, b), (b, a)):
+        *_, (_, _, top, top_closed) = pieces(y)
+        for lo, lo_closed, hi, hi_closed in pieces(x):
+            for end, end_start, end_closed in ((lo, True, lo_closed), (hi, False, hi_closed)):
+                if end != value or isinstance(end, float) or end_closed != closed:
+                    continue
+                if not closed and end_start != start:
+                    continue
+                if top > value or (top == value and (top_closed if closed else not start)):
+                    return True
+    return False
+
+
+TIED = st.sampled_from([-INF, -1, -1.0, 0, 0.0, Fraction(1, 2), 0.5, 1, 1.0, 2, 2.0, INF])
+
+
+@settings(max_examples=500, deadline=None)
+@given(a=cut_tuples(values=TIED, max_pieces=3), b=cut_tuples(values=TIED, max_pieces=3))
+@example(a=parse('[0, 1.0]'), b=parse('(1, 2]'))
+@example(a=parse('(0, 1.0)'), b=parse('[0.0, 1)'))
+def test_the_type_of_an_end_does_not_turn_on_the_order(a, b):
+    if not a or not b:
+        return
+    least, most = ops.minimum(a, b), ops.maximum(a, b)
+    assert least == apply_binary(ops.MIN, a, b) and most == apply_binary(ops.MAX, a, b)  # the set, as corners give it
+    assert repr(least) == repr(ops.minimum(b, a)) and repr(most) == repr(ops.maximum(b, a))
+    assert repr(most) == repr(ops.neg(ops.minimum(ops.neg(a), ops.neg(b))))
+    for lo, lo_closed, hi, hi_closed in pieces(least):
+        exact = _reached_exactly(lo, True, lo_closed, a, b), _reached_exactly(hi, False, hi_closed, a, b)
+        if lo == hi:
+            exact = any(exact), any(exact)
+        assert exact == (not isinstance(lo, float), not isinstance(hi, float)), (show(a), show(b), show(least))
+
+
+def test_the_tie_in_every_class():
+    for cls in (MultiInterval, OutwardMultiInterval):
+        for x, y in ((cls(1.0), cls(1)), (cls(1), cls(1.0))):
+            assert repr(x.minimum(y)) == repr(x.maximum(y)) == repr(cls(1))
+            decorated = DecoratedInterval(x).minimum(DecoratedInterval(y))
+            assert repr(decorated) == repr(DecoratedInterval(cls(1)))
 
 
 # FMA

@@ -11,6 +11,8 @@ flags, no exact end among them)
   exact and float ends, both outward and to nearest
 * `compare` is not called, except in the tie corner (a spy)
 * the tie rule: sin over [0, a rational just below pi] keeps the exact end 0, closed
+* where two ends give one value, which end comes first decides nothing: cos over [-x, x] with x a float at one end
+  and exact at the other, and an exact end beside a rounded one of the same number, both open (IV-79)
 * cos over [-1/3, 1/3 + 2^-64000] returns within 20 s, in a subprocess (a hang is red, not a stall)
 """
 import subprocess
@@ -19,10 +21,12 @@ from fractions import Fraction
 from pathlib import Path
 
 import pytest
-from hypothesis import given, settings
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 
+from multiinterval import DecoratedInterval
 from multiinterval import MultiInterval as M
+from multiinterval import OutwardMultiInterval
 from multiinterval import elementary
 from multiinterval import functions
 from multiinterval.rounding import DOWN
@@ -65,6 +69,8 @@ def test_lower_end_equals_the_old_rule(name, outward, a, b):
     if a[0] == b[0]:
         return
     f = functions._Function(name, outward, None)
+    if name == 'cos' and a[0] == -b[0] and f._rounds_directed(a[0]) != f._rounds_directed(b[0]):
+        return  # the old rule took the first end: `test_cos_over_a_symmetric_piece_is_the_union_of_its_halves`
     ends = [a, b]
     assert f.lower_end(ends, DOWN) == f.end(*old_lower_end(f, ends), DOWN)
     assert f.lower_end(ends, UP) == f.end(*old_lower_end(f, ends, -1), UP)
@@ -188,3 +194,53 @@ def test_cos_even_shortcut_keeps_either_ends_flag(cls_name, x, closed_if_attaine
     cls = getattr(multi_interval, cls_name)
     result = cls(-x, x, start_closed=start_closed, end_closed=end_closed).cos()
     assert result.inf_closed == (closed_if_attained and (start_closed or end_closed))
+
+
+SYMMETRIC = st.one_of(st.floats(0, 8, exclude_min=True), st.integers(1, 7).map(float))
+
+
+@pytest.mark.parametrize('cls', [M, OutwardMultiInterval])
+@given(x=SYMMETRIC, lo_float=st.booleans(), hi_float=st.booleans(), lo_closed=st.booleans(), hi_closed=st.booleans())
+@example(x=1.0, lo_float=True, hi_float=False, lo_closed=True, hi_closed=True)  # cos 1.0 to nearest is above cos 1
+@example(x=1.0, lo_float=True, hi_float=False, lo_closed=True, hi_closed=False)  # the open exact end is the outer
+@example(x=0.25, lo_float=False, hi_float=True, lo_closed=True, hi_closed=False)
+@example(x=0.25, lo_float=False, hi_float=True, lo_closed=False, hi_closed=True)  # to nearest it is below, and closed
+@settings(max_examples=300, deadline=None)
+def test_cos_over_a_symmetric_piece_is_the_union_of_its_halves(cls, x, lo_float, hi_float, lo_closed, hi_closed):
+    """
+    cos over [-x, x] is the union of cos over its two halves, types and flags included, as cosh is: it holds the image
+    of each end, and the mirrored piece gives the same. `[-1.0, 1]` gave the float end's value and `[-1, 1.0]` the exact
+    one's (IV-79)
+    """
+    exact = Fraction(x)
+    piece = cls(-x if lo_float else -exact, x if hi_float else exact, start_closed=lo_closed, end_closed=hi_closed)
+    result = piece.cos()
+    assert repr(result) == repr((-piece).cos())
+    assert repr(result) == repr((piece & cls(-10, 0)).cos() | (piece & cls(0, 10)).cos())
+    assert repr(DecoratedInterval(piece).cos()) == repr(DecoratedInterval(-piece).cos())
+
+
+def test_cos_over_a_symmetric_piece_of_a_float_and_an_exact_end():
+    below, nearest = 0.5403023058681397, 0.5403023058681398  # cos 1 lies between them, nearer the second
+    outer = M(below, 1, start_closed=False)
+    assert M(-1.0, 1).cos() == M(-1, 1.0).cos() == outer
+    assert M(-1.0, 1, end_closed=False).cos() == M(-1, 1.0, start_closed=False).cos() == outer
+    assert M(-1.0, 1.0).cos() == M(nearest, 1) and M(-1, 1).cos() == outer  # as they were
+    down = 0.9689124217106447  # cos 1/4 lies above it and rounds to it
+    assert M(-0.25, Fraction(1, 4)).cos() == M(Fraction(-1, 4), 0.25).cos() == M(down, 1)
+    assert M(-0.25, Fraction(1, 4), start_closed=False).cos() == M(down, 1, start_closed=False)
+
+
+@pytest.mark.parametrize('cls', [M, OutwardMultiInterval])
+def test_an_open_exact_end_beside_a_rounded_one_of_its_value_stays_exact(cls):
+    """
+    cos over (0, b), b a rational just below 2 pi: the supremum 1 is the exact end's (cos 0), and cos b rounds UP to the
+    1.0 it lies below. both are open, and the type was the second end's: 1.0, but 1 over (-b, 0) (IV-79). sin over
+    (0, b) likewise with b within the smallest double of pi
+    """
+    pi = Fraction(elementary._pi(1200)[0], 2 ** 1200)
+    b = 2 * pi - Fraction(1, 10 ** 10)
+    x = cls(0, b, start_closed=False, end_closed=False)
+    assert repr(x.cos()) == repr((-x).cos()) == repr(cls(-1, 1, end_closed=False))
+    y = cls(0, pi - Fraction(1, 2 ** 1100), start_closed=False)
+    assert repr(y.sin()) == repr(-(-y).sin()) == repr(cls(0, 1, start_closed=False))
