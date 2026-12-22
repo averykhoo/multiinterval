@@ -4,12 +4,14 @@ id: IV-74
 title: 'Nearest class: sin_rev and kin hang or overflow on far x; atan2 shows a hole at pi/2 on a float half-line'
 brief: 'atan2: equal sets give different results; outward results must not change'
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the bug hunt of session 2026-12-22a, each confirmed by a second agent at 0117f7b (nearest class only; outward is right in all three).
@@ -31,3 +33,8 @@ Found by the bug hunt of session 2026-12-22a, each confirmed by a second agent a
    Cause: multiinterval/functions.py:698, _angle_box takes as_float from the ends of each sign part. After _sign_parts, a part like (0, inf) x [0] or [0] x [-inf, 0) has only the ends 0 and +-inf, so it counts as exact and gets the open directed enclosure.
 
    Fix tried or proposed: Decide as_float in atan2 (functions.py:610) from the original pair of pieces, any(is_float(v) for the four ends of box[0] and box[1]), and pass it to _angle_box. Per pair is narrower than pow_'s whole-operand rule, so all-exact pairs stay exact. Forcing as_float on for the reporter's cases gave (0.0, 3.141592653589793) and [-3.141592653589793, 3.141592653589793], and left the 7 outward results I compared unchanged. Test-suite effect not checked.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: all three fixed; a second agent found no lost solution in 2080 periodic cases (62,000 solutions) and 4000 atan2 pairs, outward unchanged
+  residual risk: RISK-23

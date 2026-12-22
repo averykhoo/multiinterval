@@ -159,3 +159,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** an owner call, recorded PROVISIONAL
 - **control:** individual: D-134 raised in the close digest
 - **from:** IV-62, session 2026-12-12b
+
+## RISK-23: a nearest reverse op can still leave out a solution beside an end of x
+
+- **affects:** users of the nearest class with x ending within a double of a solution
+- **why not eliminated:** the full repair changes D-26
+- **control:** reduce: IV-75 on the board; the outward class holds every solution
+- **from:** IV-74, session 2026-12-22a
