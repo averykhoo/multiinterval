@@ -22,3 +22,4 @@ All to nearest, all there before IV-74, found while building and checking it (20
 ## Log
 
 - 2026-12-22a (claude-code/claude-opus-5-6): 2026-12-22: also cosh (and by the same argument sech) leaves the false gap IV-72 filled for even powers, mixed operands: comparing |x| would fix it the same way. Periodic functions, atan2 and pow_rev1/2 not looked at for it.
+- 2026-12-22a (claude-code/claude-opus-5-6): items 2 to 4 are built, verified by another agent (PASS-WITH-NOTES) and merged, with cosh, sech, cos, sec and pow_rev1 besides (D-152). left: item 1, the owner's (D-26), and the gaps that turn on pi or an irrational power, which D-152 leaves on purpose
