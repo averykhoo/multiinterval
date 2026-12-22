@@ -79,7 +79,7 @@ evaluator (last clean at `7dd2c0d`, 2026-10-08); the pending publisher registere
 - The pure path is the reference: a backend only picks the double, bit-identical where it answers and
   declining elsewhere, and never changes code paths unasked; CI runs the whole suite on the forced
   gmpy2 backend (D-72; D-24 Q16(e), owner 2026-10-03).
-- Python 3.12 or later (owner, 2026-09-28: D-25, D-73).
+- Python 3.12.5 or later (owner, 2026-09-28: D-25, D-73; the `.5` 2026-12-22, IV-70).
 - MIT licence, publishing by tag push through trusted publishing, a CHANGELOG from 2.0.0 (owner,
   2026-10-08, "okay mit": D-36).
 - 2.0.0 is released when everything is fully done, with no hurry (owner, 2026-09-26: D-64 H1, the

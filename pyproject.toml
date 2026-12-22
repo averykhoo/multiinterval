@@ -7,7 +7,9 @@ name = "multiinterval"
 version = "2.1.1"
 description = "Interval arithmetic over sets of intervals: exact or correctly rounded, open/closed ends, set algebra, no libm"
 readme = "README.md"
-requires-python = ">=3.12"
+# not 3.12.0 to 3.12.4: there `Fraction ** interval` rounds the base to a float before the library sees it, and an
+# outward result misses the true value (IV-70; README, "python version"; tests/test_outward.py::test_a_fraction_base_stays_exact)
+requires-python = ">=3.12.5"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Avery Khoo" }]

@@ -1,5 +1,11 @@
 # changelog
 
+## Unreleased
+
+- `gradient`, `jacobian` and `solve` call `F` once per jacobian instead of once per variable, the partials carried side by side: the same results, a whole `solve` 1.2x to 2.0x faster on the systems measured (n = 2 to 8). An `F` that looks at a `Dual`'s derivative (its own chain rule, a print, a comparison), or uses the `Dual` inside another gradient, gets one call per variable as before, after a first one that is thrown away, so it can be slower than before by up to one call per jacobian (more when nested) (IV-65).
+- python 3.12.5 or later is required (was 3.12). On 3.12.0 to 3.12.4 python itself rounds the base of `Fraction ** interval` to a float before the library sees it, so `Fraction(1, 3) ** OutwardMultiInterval(2)` did not contain 1/9; the README's "python version" has the details and a workaround (IV-70).
+- with floats and exact numbers mixed, `%` and `divmod` of a `MultiInterval` have a gap only where the exact result has one: each part's result was rounded before the union, which could lose a point. `x % MultiInterval.parse('(-inf, -2)')` for `x = MultiInterval.parse('(-2, 4.244776083817099e-257)')` is `(-inf, 0]`, was `{ (-inf, -2.0) , (-2, 0] }`. All-float operands are unchanged and can still show such a gap; `OutwardMultiInterval` never had it (IV-68).
+
 ## 2.1.1 (2026-12-13)
 
 - with floats and exact numbers mixed (IV-62 in 2.1.0), `%` and `divmod` of an exact value that the divisor leaves as it is no longer split it in two: `MultiInterval(Fraction(-1, 3)) % MultiInterval(-inf, -2.0)` is `[-1/3]` again, was `[-1/3, -0.3333333333333333]` (`OutwardMultiInterval`: `[-1/3]`, was `(-0.33333333333333337, -1/3]`); the 2.1.0 install trial found it (IV-69).

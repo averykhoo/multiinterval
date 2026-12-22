@@ -57,8 +57,9 @@ def test_a_fraction_base_stays_exact():
     """`Fraction ** A` reaches `A.__rpow__` with the Fraction itself. on python 3.11 it did not:
     `Fraction.__pow__` answered any non-rational exponent with `float(a) ** b`, so the base was
     rounded before the library saw it and `Fraction(1, 3) ** O(2)` missed 1/9 (found by CI run
-    36406179185; CPython 3.12 returns NotImplemented instead). hence python >= 3.12 (owner,
-    2026-09-28); this is red on 3.11"""
+    36406179185). CPython returns NotImplemented instead from 3.12.5, not from 3.12.0: 3.12.3 is as wrong
+    as 3.11 (the 2.1.1 installed trial, IV-70). hence python >= 3.12.5 (owner, 2026-12-22); this is red
+    on 3.11 and on 3.12.0 to 3.12.4"""
     from fractions import Fraction
     from multiinterval.autodiff import Dual
     assert Fraction(1, 3) ** O(2) == O.parse('[1/9]')

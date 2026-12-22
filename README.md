@@ -81,7 +81,7 @@ multiinterval.errors.UndefinedOperationError: invalid 1788 interval literal '[2,
 True (-1.4142135623730951, -1.414213562373095)
 True (1.414213562373095, 1.4142135623730951)
 >>> from multiinterval import gradient, solve
->>> print(*gradient(lambda x, y: x * y ** 2, [MI(1, 2), 3]))     # n passes, one variable seeded each
+>>> print(*gradient(lambda x, y: x * y ** 2, [MI(1, 2), 3]))     # one pass, both partials at once
 [9] [6, 12]
 >>> for root in solve(lambda x, y: (x ** 2 + y ** 2 - 1, x - y), [MI(-10, 10), MI(-10, 10)]):
 ...     print(root.unique, *root.box)                            # a square system: krawczyk proves
@@ -208,8 +208,8 @@ Interval(float('-inf'), float('inf'))
   two, where a connected interval type would get the hull; the step runs only where the
   decorations prove `f` C¹, elsewhere the pieces are pruned by range and bisected. it computes in
   `OutwardMultiInterval`, so every root encloses
-* **several variables** (M16a): `gradient(f, xs)` and `jacobian(F, xs)` are n passes of forward-mode
-  autodiff, one variable seeded each. `solve(F, xs)` returns `RootBox(box, unique)`es (frozen dataclasses, unpacking as `box, unique = root_box`) holding every
+* **several variables** (M16a): `gradient(f, xs)` and `jacobian(F, xs)` are one pass of forward-mode
+  autodiff, the n partials carried side by side. `solve(F, xs)` returns `RootBox(box, unique)`es (frozen dataclasses, unpacking as `box, unique = root_box`) holding every
   zero of a square system `F` in the box `xs`: gauss-seidel with `mul_rev` narrows (a partial holding
   0 splits the box in one step), krawczyk's test proves a zero unique, on the closed hull and, for a
   converged box, once more on the box inflated within the part of the input it stands for; a zero at
@@ -443,6 +443,20 @@ inputs warn, and which double they get, may change, and a 2.x may return the tig
 * `references/` — papers and the modulo derivations; `v1-readme.md` is the previous implementation's
   README, kept for its notes. v1 itself was deleted on 2026-10-04 once v2 did everything it did
   (`references/v1-parity-2026-10-04/`); git history has it (`git show 22e16f8:archive/v1/multi_interval.py`)
+
+## python version
+
+python 3.12.5 or later, and the `.5` matters. on python 3.12.0 to 3.12.4 (and on 3.11), `Fraction.__pow__` turns its
+base into a float before this library sees it, so a `Fraction` raised to an interval is computed from a rounded base:
+`Fraction(1, 3) ** OutwardMultiInterval(2)` gives `(0.11111111111111109, 0.1111111111111111)`, which does not contain
+1/9. from 3.12.5 it is exactly `[1/9]`. the library cannot detect or undo this, and gives no warning.
+
+if you force an install on an older 3.12 anyway (`pip install --ignore-requires-python`), expect `Fraction ** interval`
+to be off, for every class here (`MultiInterval`, `OutwardMultiInterval`, `DecoratedInterval`, `Dual`, `ieee1788.Interval`):
+usually in the last digit, but a base too small or too big for a float becomes 0 or raises `OverflowError`, and an
+outward or 1788 result may not enclose the true value. put the base in an interval first and it is right:
+`OutwardMultiInterval(Fraction(1, 3)) ** 2`. no other operator is affected, and it is the only fault the test suite
+showed on 3.12.3 (2026-12-22); those versions are not tested otherwise.
 
 ## status
 
