@@ -4,12 +4,14 @@ id: IV-78
 title: 'Bug hunt 3: time set methods mix naive and aware, to_pandas moves a microsecond, arrays of durations times a set, a tie in normalize, blank text, a nan beside a non-number'
 brief: six small ones, each confirmed with a tried fix
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the third bug hunt of session 2026-12-22a at fc379ed; the verdict under each is a second agent's.
@@ -146,3 +148,8 @@ Real: True. Reproduced for (nan, 'a') in both functions. ('a', nan) and ieee1788
 Cause: multiinterval/literals.py:482-486: `lo, hi = normalize_value(lo), normalize_value(hi)` sits in one try. The nan ValueError from lo is turned into UndefinedOperationError before hi is examined. multiinterval/decorated.py:543 delegates to it.
 
 Fix: In the `except ValueError` branch, before raising, check hi too: `try: normalize_value(hi)` / `except ValueError: pass`, so that a non-number hi raises its TypeError. Tried on a scratch copy: both orders give TypeError in both functions, and test_literals and test_decorated pass.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: all six fixed, verified by another agent (PASS-WITH-NOTES); to_pandas refuses an end pandas would move rather than converting it; CI and the x10 fuzz run on the branch after the push
+  residual risk: none
