@@ -965,7 +965,12 @@ class MultiInterval:
                 # rounding squeezed the exact ends to one point, which stays, as in `+`
                 lo_closed = hi_closed = True
             out.append(kernel.piece(new_lo, new_hi, lo_closed, hi_closed))
-        return self._wrap(kernel.normalize(out))
+        result = kernel.normalize(out)
+        if len(out) > 1:  # mixed, no gap the exact result lacks, as in `+` (IV-72)
+            around = kernel.normalize([kernel.piece(-distance, distance)])
+            split = [list(kernel.pieces(cuts)) for cuts in (self._cuts, around)]
+            result = ops._settle_nearest(ops.ADD, (self._cuts, around), split, [], out, result)
+        return self._wrap(result)
 
     # NUMERIC FUNCTIONS (ieee 1788's mid, rad, wid, mag, mig, midRad; see multiinterval.numeric)
 

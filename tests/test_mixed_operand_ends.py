@@ -11,7 +11,8 @@ and with every finite end a float it is the exact result rounded once, both unch
   outward, the exact result is inside the result (containment), and the result is inside what the op gave
   before IV-62 (`float_cuts` of the exact result: tighten only)
 * all-float and all-exact operands give what they gave before, types included
-* `+ - * /` run under the same oracle since IV-72: with a mix, a gap to nearest only where the exact result has one
+* `+ - * /` run under the same oracle since IV-72: with a mix, a gap to nearest only where the exact result has one;
+  `**` and `expand` have their own tests of that
 """
 import math
 import warnings
@@ -239,6 +240,76 @@ def test_all_float_arithmetic_keeps_its_gap():
     assert _ends(got) == [((0.4, float, False), (total, float, False)), ((total, float, False), (0.1 + total, float, False))]
 
 
+_HAIR = F(1, 10 ** 20)
+
+
+def _mirrored(v):
+    """`(-v, 0] | (v - 10**-20, 9)`, v a float in the first piece: |x| covers [0, 9) without a gap"""
+    return _set((-v, 0, False, True), (F(v) - _HAIR, 9, False, False))
+
+
+def test_an_even_power_has_a_gap_only_where_the_exact_result_has_one():
+    """IV-72: `x ** n` maps the two sides of 0 onto each other for an even n, and rounded each piece before the union"""
+    a = _mirrored(1.1)
+    assert _ends(a) == _ends(M.parse('(-1.1, 0]') | M(F(1.1) - _HAIR, 9, start_closed=False, end_closed=False))
+    for n in (2, 2.0, 4):
+        assert _ends(a ** n) == [((0, int, True), (9 ** int(n), int, False))]
+    for n in (-2, -4):
+        assert _ends(a ** n) == [((F(1, 9 ** -n), F, False), (math.inf, float, True))]
+    # a gap the exact result has stays, one point or less than an ulp wide
+    for low in (F(1.1), F(1.1) + _HAIR):
+        assert len(_ends(_set((-1.1, 0, False, True), (low, 9, False, False)) ** 2)) == 2
+    # an odd power is one-to-one: a piece per piece
+    assert len(_ends(a ** 3)) == len(_ends(a ** -3)) == 2
+    # the double of a point an exact operand gives goes (D-31, as in `/`)
+    assert _ends(_points(-0.1, F(0.1)) ** 2) == [((F(0.1) ** 2, F, True),) * 2]
+    # all-float results keep theirs (D-134)
+    a = _set((-1.1, -1.0, False, False), (1.0, math.nextafter(1.1, 0.0), False, False), (1.1, 2.0, False, False))
+    assert _ends(a ** 2) == [((1.0, float, False), (1.2100000000000002, float, False)),
+                             ((1.2100000000000002, float, False), (4.0, float, False))]
+
+
+def test_an_even_power_too_long_to_build_fills_its_false_gap():
+    """IV-72: which pieces overlap is read off |x|, so no power is built for it"""
+    one = math.nextafter(1.0, 2.0)
+    for n in (10 ** 9, 10 ** 15):
+        a = _set((-one, 0, False, True), (F(one) - F(1, 10 ** 40), F(3, 2), False, False))
+        got = _quiet(lambda: a ** n)
+        assert _ends(got)[0][0] == (0, int, True) and len(_ends(got)) == 1
+
+
+def test_a_power_with_a_set_of_exponents_fills_a_false_gap_between_rational_ends():
+    """IV-72: `(2.0, 4.0) ** 1` and `((4 - 10**-20)**2, 20) ** 1/2` overlap below 4; both round to an open 4.0"""
+    a = _set((2.0, 4.0, False, False), ((4 - _HAIR) ** 2, 20, False, False))
+    assert _ends(a ** _points(F(1, 2), 1)) == [
+        ((1.4142135623730951, float, False), (2.0, float, False)),  # sqrt(4.0) and 2.0 ** 1, both missing: a real gap
+        ((2.0, float, False), (4.47213595499958, float, False)), ((16.0, float, False), (20.0, float, False))]
+    assert _ends(a ** _points(F(-1, 2), -1)) == [
+        ((0.05, float, False), (0.0625, float, False)), ((0.22360679774997896, float, False), (0.5, float, False)),
+        ((0.5, float, False), (0.7071067811865476, float, False))]
+    # 2 ** (2 - 10**-20) is irrational: it is not compared, and the false gap at 4.0 stays
+    got = _set((2.0, 4.0, False, False)) ** _points(1, 2 - _HAIR)
+    assert _ends(got) == [((2.0, float, False), (4.0, float, False)), ((4.0, float, False), (16.0, float, False))]
+
+
+def test_expand_has_a_gap_only_where_the_exact_result_has_one():
+    """IV-72: `expand` widens each piece and unites them, as `+` does"""
+    for low, count in ((3 - _HAIR, 1), (3, 2), (3 + _HAIR, 2)):
+        got = _ends(_set((0.0, 1.0, False, False), (low, 4, False, False)).expand(1.0))
+        assert len(got) == count and got[0][0] == (-1.0, float, False) and got[-1][1] == (5.0, float, False)
+
+
+def test_mod_end_that_rounds_to_an_exact_number_is_a_float():
+    """IV-72, D-31: 1/2 is the open end of one box, inside the exact result, whose own end 1/2 + 10**-20 comes from the
+    float -2.5 and rounds to 0.5: that end is the float, not the exact 1/2"""
+    a = _set((F(-46, 9), -2.5, True, False))
+    b = _set((0.49999999999999994, F(1, 2), True, False), (3, 3 + _HAIR, False, False))
+    exact = _ends(M.from_cuts(exact_cuts(a.cuts)) % M.from_cuts(exact_cuts(b.cuts)))
+    assert exact[0][1] == (F(1, 2) + _HAIR, F, False)
+    assert _ends(a % b)[0] == ((0.0, float, True), (0.5, float, False))
+    assert _ends(divmod(a, b)[1]) == _ends(a % b)
+
+
 def test_floordiv_keeps_the_integer_an_exact_corner_gives():
     """`(1.5, 5) // 1`: 5 is `5 // 1`, exact; 1 comes from 1.5, and 2, 3, 4 lie inside a piece with a float end"""
     for cls in (O, M):
@@ -416,6 +487,11 @@ def _cut_set(cuts):
 # both ends facing the false gap are exact numbers: a float corner rounded back past an exact one of its box
 @example(a=(Cut(0.7, Side.BELOW), Cut(F(0.7) + F(1, 10 ** 17), Side.ABOVE)),
          b=(Cut(F(1, 2), Side.BELOW), Cut(F(3, 2), Side.ABOVE), Cut(F(3, 2) + F(1, 2 * 10 ** 17), Side.ABOVE), Cut(F(5, 2), Side.ABOVE)), c=())
+# a `%` end took the exact type of a number inside the exact result that it only rounds to (IV-72)
+@example(a=(Cut(F(-46, 9), Side.BELOW), Cut(-2.5, Side.BELOW)),
+         b=(Cut(0.49999999999999994, Side.BELOW), Cut(F(1, 2), Side.BELOW), Cut(3, Side.ABOVE),
+            Cut(3 + _HAIR, Side.BELOW)),
+         c=())
 def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
     arity, fn = ORACLE_OPS[name]
     operands = (a, b, c)[:arity]
@@ -456,6 +532,17 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
                 near = round_rational(end, NEAREST)
                 assert (min(end, near) <= got <= max(end, near)
                         or name in ARITHMETIC and not _inf(got) and round_rational(got, NEAREST) == near), why
+
+
+@settings(max_examples=150, deadline=None)
+@given(a=mixed_tuples, n=st.sampled_from([2, 4, -2, -4, 3, -1, -3]))
+@example(a=_mirrored(1.1).cuts, n=2)
+@example(a=_mirrored(0.7).cuts, n=-4)
+@example(a=_points(-0.1, F(0.1)).cuts, n=2)
+def test_a_mixed_power_has_no_more_pieces_than_the_exact_one(a, n):
+    result, exact = _quiet(ops.power, a, n), _quiet(ops.power, exact_cuts(a), n)
+    if ops.mixed(a):
+        assert len(list(pieces(result))) <= len(list(pieces(exact))), (a, n, result, exact)
 
 
 @pytest.mark.parametrize('name', sorted(OPS))
