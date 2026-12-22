@@ -3,7 +3,7 @@ type: Task
 id: IV-70
 title: Fraction ** set misses the true value on CPython 3.12.0-3.12.4 (the base is rounded before __rpow__)
 brief: soundness; full fix is requires-python >= 3.12.5, the owner's call
-pri: NEXT
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-22a
