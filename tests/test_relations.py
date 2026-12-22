@@ -72,6 +72,16 @@ def test_truth_set_modalities(truth, certainly, possibly):
     assert (truth.certainly, truth.possibly) == (certainly, possibly)
 
 
+def test_truth_set_is_immutable():
+    """IV-73: `del TruthSet.TRUE.values` succeeded and broke the shared constant"""
+    for t in (TRUE, TruthSet({True, False})):
+        with pytest.raises(AttributeError, match='immutable'):
+            del t.values
+        with pytest.raises(AttributeError, match='immutable'):
+            t.values = frozenset()
+    assert TruthSet.TRUE.values == {True}
+
+
 def test_truth_set_misc():
     assert ~TRUE == FALSE and ~BOTH == BOTH and ~NEITHER == NEITHER
     assert repr(BOTH) == 'TruthSet.BOTH' and str(BOTH) == 'BOTH' and len({TRUE, TruthSet([True])}) == 1

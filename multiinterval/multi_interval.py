@@ -943,13 +943,29 @@ class MultiInterval:
         return kernel.size(self._cuts)
 
     def expand(self, distance: Any) -> 'MultiInterval':
-        """widen every piece by a finite `distance >= 0` on both sides, keeping its endpoint flags"""
+        """
+        widen every piece by a finite `distance >= 0` on both sides, keeping its endpoint flags. an end is
+        the exact value, rounded once to nearest if it or the distance is a float, as `+` gives it
+
+        >>> MultiInterval(Fraction(5, 3)).expand(2.0)
+        MultiInterval.parse('[-0.3333333333333333, 3.6666666666666665]')
+        """
         distance = normalize_value(distance)
         if not (0 <= distance < math.inf):
             raise ValueError('expand() needs a finite, non-negative distance')
-        return self._wrap(kernel.normalize(
-            kernel.piece(lo - distance, hi + distance, lo_closed, hi_closed)
-            for lo, lo_closed, hi, hi_closed in kernel.pieces(self._cuts)))
+        is_float = isinstance(distance, float)
+        out = []
+        for lo, lo_closed, hi, hi_closed in kernel.pieces(self._cuts):
+            if isinstance(lo, float) is is_float is isinstance(hi, float):
+                out.append(kernel.piece(lo - distance, hi + distance, lo_closed, hi_closed))
+                continue
+            new_lo, new_hi = ops._sub(lo, distance), ops._add(hi, distance)  # python's own would round twice
+            assert new_lo is not None and new_hi is not None  # only inf - inf has no value
+            if not (lo_closed and hi_closed) and new_lo == new_hi:
+                # rounding squeezed the exact ends to one point, which stays, as in `+`
+                lo_closed = hi_closed = True
+            out.append(kernel.piece(new_lo, new_hi, lo_closed, hi_closed))
+        return self._wrap(kernel.normalize(out))
 
     # NUMERIC FUNCTIONS (ieee 1788's mid, rad, wid, mag, mig, midRad; see multiinterval.numeric)
 

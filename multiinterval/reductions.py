@@ -34,14 +34,12 @@ ValueError: 0 * inf has no value
 """
 import math
 from fractions import Fraction
-from numbers import Integral
-from numbers import Rational
-from numbers import Real
 from typing import Any
 from typing import Iterable
 from typing import List
 from typing import Union
 
+from multiinterval.cuts import normalize_value
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
@@ -63,14 +61,16 @@ def _direction(rounding: str) -> int:
 
 
 def _exact(x: Any) -> Exact:
-    """an operand held exactly: an int or a Fraction, or ±inf"""
-    if isinstance(x, bool) or not isinstance(x, Real):
-        raise TypeError(f'expected a real number, got {type(x).__name__}: {x!r}')
-    if isinstance(x, Integral):
-        return int(x)
-    if isinstance(x, Rational):
-        return Fraction(x)
-    x = float(x)
+    """an operand held exactly: an int or a Fraction, or ±inf. anything but a float is read by the
+    constructors' rule (`normalize_value`): a foreign real wider than a double keeps its exact value,
+    numpy's durations are refused"""
+    kind = type(x)
+    if kind is int or kind is Fraction:
+        return x
+    if not isinstance(x, float):
+        x = normalize_value(x)
+        if not isinstance(x, float):
+            return x
     if math.isnan(x):
         raise ValueError('nan is not a point of the extended reals')
     return x if is_infinite(x) else Fraction(x)
