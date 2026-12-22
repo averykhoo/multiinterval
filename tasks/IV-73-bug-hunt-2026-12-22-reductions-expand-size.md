@@ -4,12 +4,14 @@ id: IV-73
 title: 'Bug hunt 2026-12-22: reductions, expand, size, numpy time arrays, TruthSet del'
 brief: Correctness fixes only; no change where a decision record makes the behaviour intended
 pri: NOW
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the bug hunt of session 2026-12-22a (two hunters, most items by both; each reproduced by the coordinator or the hunter at 0117f7b).
@@ -22,3 +24,8 @@ Found by the bug hunt of session 2026-12-22a (two hunters, most items by both; e
 6. `kernel.size`: the same two faults (`M(0.5, 10**400).size` raises; `wid()` is right).
 7. `np.array([DateTimeInterval(...)])` recurses into the pieces (ValueError, or 64 dimensions); the numeric classes are elements (D-71).
 8. `TruthSet` has no `__delattr__`: `del TruthSet.TRUE.values` succeeds and breaks the shared constant.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: all eight fixed and independently checked; ci 51131458900 and fuzz x10 51131458751 green on 81073e5
+  residual risk: none
