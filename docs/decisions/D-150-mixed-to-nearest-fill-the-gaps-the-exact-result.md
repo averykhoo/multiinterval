@@ -18,3 +18,7 @@ body_sha: sha256:7d87ff03ff0b38978ca77c7d5d2316de091deb72d72d7dd2849b4ecb82fce24
 4. Cost: up to about 2.7x on a call that has such a gap or shares doubles between exact and float ends; other calls are unchanged within noise.
 
 Checked by a second agent with its own exact oracle: about 243,000 mixed cases, no false gap left, no exact member lost; 131,000 other calls identical to before. The agent's call.
+
+## Amendments
+
+- 2026-12-22 (claude-code/claude-opus-5-6): the same now holds for `**` with an even or a set exponent and for `expand`. A set exponent fills a gap only between rational powers. Where the two sides of a gap both round to inf or both to 0, the values between them are past the doubles' reach and the pieces are joined although the exact result has the gap; `*` does so as well. An end of `%` that is an exact number of the exact result is exact, one that only rounds to it is a float (item 4 of D-134 as `%` applied it is narrowed). Checked by a second agent: about 99,000 even powers, 178,000 set powers, 258,000 `expand` calls.
