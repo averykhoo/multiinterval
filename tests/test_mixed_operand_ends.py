@@ -86,6 +86,37 @@ def test_mod_keeps_the_exact_ends():
     assert _ends(O(0) % 2.5) == [((0.0, float, True), (0.0, float, True))]
 
 
+@pytest.mark.parametrize('cls', [O, M])
+def test_mod_has_a_gap_only_where_the_exact_result_has_one(cls):
+    """IV-68: `%` splits the dividend at 0, and to nearest the box pieces `(-2, 0)` and `(-inf, -2 + 4.2e-257)` were
+    rounded before the union, both open at -2, so the interior point -2 was lost: `(-inf, -2.0) | (-2, 0]`"""
+    tiny = 4.244776083817099e-257
+
+    def open_piece(lo, hi):
+        return cls.from_cuts((Cut(lo, Side.ABOVE), Cut(hi, Side.BELOW)))
+    for dividend, divisor, zero in ((-2, -2, 0), (-2, -2.0, 0.0), (-2.0, -2, 0.0)):
+        for got in (open_piece(dividend, tiny) % open_piece(-math.inf, divisor),
+                    divmod(open_piece(dividend, tiny), open_piece(-math.inf, divisor))[1]):
+            assert _ends(got) == [((-math.inf, float, False), (zero, type(zero), True))]
+            assert -2 in got
+    # mirrored, a positive divisor
+    assert _ends(open_piece(-tiny, 2) % open_piece(2, math.inf)) == [((0, int, True), (math.inf, float, False))]
+    # a gap the exact result has stays: 2 % 3 .. 4 % 3 never reaches (1, 2)
+    assert _ends(cls(2, 4.0) % 3) == [((0.0, float, True), (1.0, float, True)), ((2, int, True), (3, int, False))]
+    # to nearest a box's end that rounds past another box's exact end still counts (D-29, D-138): python's
+    # `-1e-20 % 3` is 3.0, so the 3 is closed; and `(-1.3e-179, 0) % 5/3` is `(5/3 - 1.3e-179, 5/3)`, whose low end
+    # rounds to 1.6666666666666667, past 5/3: that was a piece of its own beside `[0.0, 5/3)`
+    nearest = cls is M
+    assert _ends(cls(-1e-20, 5.0) % 3) == [((0.0, float, True), (3, int, nearest))]
+    # the exact union's end, 2 - 0.09999999999999999, rounds to 1.9, short of the other box's exact end 19/10: 1.9 is inside
+    # the exact result, so closed (python's `-0.09999999999999999 % (2 - F(1, 10**18))` is 1.9)
+    if nearest:
+        assert _ends(cls(F(-1, 10), -0.09999999999999999) % open_piece(0, 2)) == [((0.0, float, True), (1.9, float, True))]
+    dividend = open_piece(-1.3199842219447736e-179, 0.0).cuts + open_piece(0.0, 3.0).cuts
+    assert _ends(cls.from_cuts(dividend) % F(5, 3)) == [
+        ((0.0, float, True), (1.6666666666666667, float, False) if nearest else (F(5, 3), F, False))]
+
+
 def test_floordiv_keeps_the_integer_an_exact_corner_gives():
     """`(1.5, 5) // 1`: 5 is `5 // 1`, exact; 1 comes from 1.5, and 2, 3, 4 lie inside a piece with a float end"""
     for cls in (O, M):
@@ -237,10 +268,17 @@ def _cut_set(cuts):
 @pytest.mark.parametrize('outward', [True, False])
 @settings(max_examples=120, deadline=None)
 @given(a=mixed_tuples, b=mixed_tuples, c=mixed_tuples)
-# CI fuzz run 48965999176 (2026-12-12): `(-2, 4.2e-257) % (-inf, -2)` to nearest is `(-inf, -2.0) | (-2, 0]`,
-# the box `[0, 4.2e-257) % (-inf, -2)` = `(-inf, -2 + 4.2e-257)` rounded onto the other box's exact -2, both open
+# CI fuzz run 48965999176 (2026-12-12): `(-2, 4.2e-257) % (-inf, -2)` to nearest was `(-inf, -2.0) | (-2, 0]`,
+# the box `[0, 4.2e-257) % (-inf, -2)` = `(-inf, -2 + 4.2e-257)` rounded onto the other box's exact -2 (IV-68)
 @example(a=(Cut(-2, Side.ABOVE), Cut(4.244776083817099e-257, Side.BELOW)),
          b=(Cut(-math.inf, Side.ABOVE), Cut(-2, Side.BELOW)), c=())
+# the same with a float divisor end: the hole was between two ends whose value the exact result holds inside
+@example(a=(Cut(-2, Side.ABOVE), Cut(4.244776083817099e-257, Side.BELOW)),
+         b=(Cut(-math.inf, Side.ABOVE), Cut(-2.0, Side.BELOW)), c=())
+# to nearest the high end was 10**-400 / 2, one box's exact end but inside the exact result, whose own end (10**-400,
+# from the float 0.0 dividend end's box) rounds to 0.0 (IV-68)
+@example(a=(Cut(0.0, Side.BELOW), Cut(F(1, 10 ** 400), Side.BELOW)),
+         b=(Cut(-F(12, 11), Side.BELOW), Cut(1.65, Side.ABOVE)), c=())
 def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
     arity, fn = OPS[name]
     operands = (a, b, c)[:arity]
@@ -250,17 +288,15 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
     exact_cuts_set = _cut_set(exact)
     why = (name, outward, [list(pieces(x)) for x in operands], list(pieces(result)), list(pieces(exact)))
     assert bool(result) == bool(exact), why
-    float_values = {cut.value for cut in result if is_float(cut.value)}
     for cut in result:
         if not is_float(cut.value) and not _inf(cut.value):  # an exact end: the exact result's own cut
             # (to nearest, a float piece rounded onto an exact end of another merges into it, and the kernel's tie
-            # rule keeps the exact number with the union's flag: a flag to nearest is conservative, the value exact;
-            # or, both flags open, they do not merge and leave out the point, a gap the exact result fills: the
-            # exact end of a piece of the exact result before the union, met by a float end of the same value.
-            # `%` rounds each box's piece before the union, as it did before IV-62, which made that end -2.0)
-            assert (cut.value, cut.side) in exact_cuts_set if outward else (
-                cut.value in {v for v, _ in exact_cuts_set}
-                or (cut.value in float_values and kernel.contains_point(exact, cut.value))), why
+            # rule keeps the exact number with the union's flag: a flag to nearest is conservative, the value exact)
+            assert (cut.value, cut.side) in exact_cuts_set if outward else cut.value in {v for v, _ in exact_cuts_set}, why
+    if outward or name != 'mod' or ops.mixed(*operands):
+        # a gap only where the exact result has one: each exact piece is rounded to one piece, and some merge. all-float
+        # `%` to nearest rounds each box's piece before the union and can leave out a point (kept as is, D-134)
+        assert len(list(pieces(result))) <= len(list(pieces(exact))), why
     if outward:
         assert is_subset(exact, result), why  # containment: never lost
         assert is_subset(result, before), why  # tighten only: never wider than before

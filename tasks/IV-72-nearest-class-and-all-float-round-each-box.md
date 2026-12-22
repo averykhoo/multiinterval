@@ -25,3 +25,5 @@ Nearest class only; OutwardMultiInterval is sound. Whether all-float results may
 - multiinterval/modulo.py::_nearest_union; multiinterval/ops.py (the applicator)
 
 ## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): 2026-12-22: also, an exact end can keep the wrong type (old code the same, D-134 item 4): [-46/9, -2.5) % {[0.49999999999999994, 1/2), (3, 3 + 10**-20)} to nearest ends its first piece at exact 1/2, open, where the true end is 1/2 + 10**-20 (float 0.5). tests/test_mixed_operand_ends.py's oracle rejects this input, as the old one did, so a fuzz run can find it. The oracle does not see a filled real gap or a moved interior float end.

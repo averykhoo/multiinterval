@@ -33,7 +33,9 @@ result float, rounded once at the end (to nearest, or outward with `outward=True
 end's flag is conservative, not a promise. with operands that mix floats and exact ends, only an end
 whose value was computed from a float end is rounded (IV-62): `[1/7, 0.25] % 3/7` is `[1/7, 0.25]`, and
 `[0, 5.5] % 3/7` is `[0.0, 3/7)`: a value computed from exact ends alone stays exact, and the 0 a box
-reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). `//` likewise keeps an
+reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). to nearest such a mix gives one
+piece per piece of the exact result, so it has a gap only where the exact one has (IV-68); all-float operands
+still round each box's piece before the union (D-134). `//` likewise keeps an
 integer an exact quotient end gives.
 
 `floor` enumerates the integers a set holds, up to `FLOOR_ENUMERATION_CAP` of them; above that, or
@@ -63,10 +65,12 @@ again: the direction a value was approached from is lost at a degenerate point, 
 '[1]'
 """
 import math
+from bisect import bisect_right
 from fractions import Fraction
 from itertools import product
 from typing import Any
 from typing import List
+from typing import Set
 from typing import Tuple
 
 from multiinterval import kernel
@@ -76,6 +80,8 @@ from multiinterval import steps
 from multiinterval.applicator import is_infinite
 from multiinterval.applicator import split_pieces
 from multiinterval.applicator import warn
+from multiinterval.cuts import Cut
+from multiinterval.cuts import Side
 from multiinterval.cuts import Value
 from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import EmptySetPropagationWarning
@@ -147,12 +153,64 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     # -1/6 from both, the point [-1/6], not -1/6 beside the rounded -0.16666666666666666
     exact_values = {v for p, _ in boxes for v in (p[0], p[2])
                     if per_end and not isinstance(v, _FromFloat) and v != 0 and not is_infinite(v)}
+    if per_end and not outward:
+        return _nearest_union(boxes, exact_values)
     out = []
     for p, box_float in boxes:
         lo, lo_closed, hi, hi_closed = (_round_tagged(p, outward, box_float, exact_values) if per_end
                                         else round_piece(p, outward) if rounded else p)
         out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
     return kernel.normalize(out)
+
+
+def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any]) -> Cuts:
+    """
+    to nearest with floats and exact ends mixed: the boxes' exact union, each of its pieces rounded to one piece
+    (IV-68). rounding each box before the union lost a point where two boxes overlap by less than an ulp:
+    `(-2, 4e-257) % (-inf, -2)` is `(-2, 0)` from one box and `(-inf, -2 + 4e-257)` from the other, whose end
+    rounds onto -2, open on both sides.
+
+    an end of the union is kept or rounded as `_round_tagged` does it. a box's float end that rounds past it still
+    counts, as python's own answers do: `[-1e-20, 5.0] % 3` is `[0.0, 3]`, since `-1e-20 % 3` is 3.0 to nearest
+    """
+    exact_zeros = set()  # the 0 cuts a box with no float end gives: exact, as (is a start, closed)
+    exact = []
+    rounded = []
+    for p, box_float in boxes:
+        lo, lo_closed, hi, hi_closed = p
+        if not box_float:
+            exact_zeros |= {(start, closed) for v, start, closed in ((lo, True, lo_closed), (hi, False, hi_closed)) if v == 0}
+        exact.append(kernel.piece(_untagged(lo), _untagged(hi), lo_closed, hi_closed))
+        lo, lo_closed, hi, hi_closed = _round_tagged(p, False, box_float, exact_values)
+        rounded.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+
+    def keep(v: Value, start: bool, closed: bool) -> bool:
+        return (start, closed) in exact_zeros if v == 0 else v in exact_values
+
+    union = kernel.normalize(exact)
+    starts = union[::2]
+    out = []
+    for pair in zip(starts, union[1::2]):
+        low, high = ops.round_ends(pair, keep, outward=False)
+        out.append((low, high))
+    for (box_start, _), (box_low, box_high) in zip(exact, rounded):
+        i = bisect_right(starts, box_start) - 1  # the union's piece this box lies in
+        low, high = out[i]
+        out[i] = _further(low, box_low, box_low < low), _further(high, box_high, box_high > high)
+    return kernel.normalize(out)
+
+
+def _further(end: Cut, box_end: Cut, past: bool) -> Cut:
+    """
+    the union's rounded end, or a box's where that is further out (`past`): a float (or the infinity it overflowed
+    to), or the same value closed. a box's own exact end inside the union is not an end of the result, but it shows that
+    the union reaches past `end`'s value, which is then inside it: `end`, closed. at equal cuts the exact one (D32)
+    """
+    if past:
+        if isinstance(box_end.value, float) or box_end.value == end.value:
+            return box_end
+        return Cut(end.value, Side.BELOW if box_end < end else Side.ABOVE)
+    return box_end if box_end == end and isinstance(end.value, float) else end
 
 
 def _mod_by_scalar(dividend_pieces: List[Piece], y: Piece) -> Cuts:
@@ -385,12 +443,16 @@ def _round_tagged(p: Piece, outward: bool, box_float: bool, exact_values: Any = 
         lo, lo_closed = _round_value(lo, lo_closed, DOWN, outward)
     if (isinstance(hi, _FromFloat) and hi not in exact_values) or (box_float and hi == 0):
         hi, hi_closed = _round_value(hi, hi_closed, UP, outward)
-    lo, hi = (Fraction(v) if isinstance(v, _FromFloat) else v for v in (lo, hi))  # a kept tagged end, plain
+    lo, hi = _untagged(lo), _untagged(hi)  # a kept tagged end, plain
     if lo == hi:
         return lo, True, hi, True
     if lo > hi:  # to nearest, a rounded end beside an exact one can cross it (`functions._settled`)
         return hi, hi_closed, lo, lo_closed
     return lo, lo_closed, hi, hi_closed
+
+
+def _untagged(v: Any) -> Any:
+    return Fraction(v) if isinstance(v, _FromFloat) else v
 
 
 def _round_value(v: Any, closed: bool, direction: int, outward: bool) -> Tuple[float, bool]:
