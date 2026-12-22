@@ -285,3 +285,17 @@ def test_pandas_and_numpy_scalars_on_the_left_are_the_numeric_ones(lo, hi, h, aw
         assert (result if cls is M else result.seconds) == seconds
         if cls is D:
             assert result.tz == (t.tzinfo if aware else None)
+
+
+@pytest.mark.parametrize('kind', [T, D])
+@pytest.mark.parametrize('seconds, message', [
+    (M(0, 10 ** 5000), 'is past the range of a pandas'),
+    (M(Fraction(1, 10 ** 5000)), 'is not a whole number of nanoseconds'),
+    (M(10 ** 5000, float('inf')), 'has an infinite end'),
+    (M(0) | M(10 ** 5000), 'is one piece; .* has 2'),
+])
+def test_to_pandas_of_an_int_past_the_int_str_limit(kind, seconds, message):
+    """the documented ValueError, not python's `Exceeds the limit (4300 digits)` (IV-77), and short"""
+    with pytest.raises(ValueError, match=message) as e:
+        kind.from_seconds(seconds).to_pandas()
+    assert len(str(e.value)) < 200

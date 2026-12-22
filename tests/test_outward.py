@@ -36,6 +36,7 @@ from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
+from multiinterval import HullWarning
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import kernel
@@ -524,3 +525,39 @@ def test_rounded_restores_isotonicity_across_grids():
         assert not fa.issubset(fb), (fa, fb)  # the cross-grid shape: not isotone
         assert fa.issubset(fb.rounded()), (fa, fb.rounded())
         assert f(a.rounded()).issubset(f(b.rounded())), (f(a.rounded()), f(b.rounded()))
+
+
+THIRD, TINY = Fraction(1, 3), Fraction(1, 10 ** 30)
+
+
+@pytest.mark.parametrize('f, a, b, others', [
+    # every end exact: the value is irrational at A's end and rational at B's (IV-77)
+    (lambda s: s.sqrt(), O(Fraction(1, 9) + TINY, 1), O(Fraction(1, 9), 1), ()),
+    (lambda s, base: base ** s, O(6 + TINY), O(6, 7), (O(THIRD),)),
+    (lambda s, y: s.hypot(y), O(Fraction(3, 7) + TINY), O(Fraction(3, 7), 1), (O(Fraction(4, 7)),)),
+    (lambda s, y: s + y, O(1.0, 2.0), O(1, 2.5), (O(THIRD),)),  # a float piece in a float piece, B's low end exact
+    (lambda s: 1 / s, O(3.0, 4), O(3, 4), ()),  # an int is exact, though it is a double's value
+    # every end of A and B a float, the other operand exact: B reaches a value that operand alone gives
+    (lambda s, y: y % s, O(27.0), O(5.0, 27.0), (O(Fraction(25, 3)),)),
+    (lambda s, y: s.hypot(y), O(5e-324, 1.0), O(0.0, 1.0), (O(Fraction(5, 6)),)),
+])
+def test_inclusion_within_the_cover_and_on_floats(f, a, b, others):
+    """the class docstring's promise: f(A) is not within f(B) here, but within its double cover, and with every
+    operand rounded first (the exact one too) within f(B)"""
+    assert a.issubset(b)
+    fa, fb = f(a, *others), f(b, *others)
+    assert not fa.issubset(fb), (fa, fb)
+    assert fa.issubset(fb.rounded()), (fa, fb.rounded())
+    floats = [x.rounded() for x in others]
+    assert f(a.rounded(), *floats).issubset(f(b.rounded(), *floats))
+
+
+def test_inclusion_counts_an_overflow_as_rounded_and_excepts_hulls():
+    """the class docstring's two provisos: an overflow to inf is a rounding, and a hull can stick out of a list"""
+    fa, fb = O(0, 1e300) ** 2, O(0, 10 ** 301) ** 2
+    assert fa.sup == math.inf and not fa.issubset(fb) and fa.issubset(fb.rounded())
+    with pytest.warns(HullWarning):
+        fa = O(-5, 999).trunc()  # 1005 values: the piece above 0 is a hull
+    with pytest.warns(HullWarning):
+        fb = O.parse('(-inf, 999]').trunc()  # the piece below 0 is a hull, so the one above is listed
+    assert not fa.issubset(fb.rounded())

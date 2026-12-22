@@ -827,6 +827,27 @@ def test_numpy_ndigits_past_int64(np):
             assert a.round_ties_away(np.int64(nd)) == a.round_ties_away(nd)
 
 
+NUMPY_INTS = ('int8', 'int16', 'int32', 'int64', 'uint8', 'uint16', 'uint32', 'uint64')
+
+
+@pytest.mark.parametrize('dtype', NUMPY_INTS)
+def test_numpy_ndigits_of_every_int_type(np, dtype):
+    """a numpy ndigits is the python int of its value, in every class, decoration included: the decorated `round`
+    negated the raw one, which wraps for an unsigned type and for int8's -128, and took a power of ten in its type
+    (IV-77: `com` for `dac`, or a ZeroDivisionError, an OverflowError or a ValueError)"""
+    kind = getattr(np, dtype)
+    info = np.iinfo(kind)
+    sets = (M(-500, -250), M(1.23, 1.234), M(Fraction(1, 3), Fraction(5, 2)), M(0.125), M(5))
+    for n in (-128, -20, -3, -2, -1, 0, 1, 2, 3, 19, 20, 127, 128, 255):
+        if not info.min <= n <= info.max:
+            continue
+        for a in (x for s in sets for x in (s, O.from_cuts(s.cuts), D(s))):
+            for f in (lambda x, k: x.round(k), lambda x, k: x.round_ties_away(k), round):
+                with warnings.catch_warnings():
+                    warnings.simplefilter('ignore')
+                    assert _form(f(a, kind(n))) == _form(f(a, n)), (a, n)
+
+
 def test_numpy_pown_rev_degrees(np):
     """`pown_rev` takes int(n) first: an int64 degree past -2 overflowed inside (the M16d review's
     sabotage: dropping `int(n)` stayed green, 2026-09-28)"""

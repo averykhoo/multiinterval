@@ -297,15 +297,31 @@ Interval(float('-inf'), float('inf'))
 * **rounding**: `MultiInterval` rounds a float result to nearest; `OutwardMultiInterval` rounds it
   outward to the tightest float enclosure of the exact result, and an end that rounding moved is
   open. mixing the two gives an `OutwardMultiInterval`, by an operator or by a method taking another
-  set (`MI(0.1).hypot(OMI(0.1))` is outward, as `OMI(0.1).hypot(MI(0.1))`). an exact end stays
-  exact, so the outward class is isotone within one grid; across grids (a float piece of `A` inside
-  an exact piece of `B`), `f(A)` lies within the tightest double cover of `f(B)`, which
-  `f(B).rounded()` gives: round the inputs first (`A.rounded()`: every end a double, outward) and
-  `A ⊆ B` gives `f(A) ⊆ f(B)`. to nearest, as python's float, a value past the
-  largest double is `inf` (`MultiInterval(1e308) * 10` is `[inf]`, the point, so `& (0, inf)` leaves
-  nothing); the outward class keeps it as `(MAX, inf)`. the reverse ops meet `x` before rounding, as
-  1788 does: a part of the answer inside `x` that rounds wholly onto one double is that double, even
-  an end `x` excludes
+  set (`MI(0.1).hypot(OMI(0.1))` is outward, as `OMI(0.1).hypot(MI(0.1))`). an end that only exact
+  numbers give stays exact where it is rational, and a rounded end can lie an ulp past it. so in the
+  outward class `A ⊆ B` gives, for an `f` that works point by point (the ops and functions, not
+  `finite` or the complement), `f(A)` within `f(B).rounded()`, the tightest double cover of `f(B)`,
+  and within `f(B)` itself only when every finite end of every operand is a float (`A.rounded()`
+  makes them so, outward: round the inputs first, an exact constant too), or when no end of `f(A)`
+  was rounded (an overflow to `inf` is a rounding). a result with a `HullWarning` or a
+  `PrecisionLimitWarning` is wider than its tightest, and can stick out further:
+
+  ```python
+  >>> e = Fraction(1, 10**30)
+  >>> A, B = OMI(Fraction(1, 9) + e, 1), OMI(Fraction(1, 9), 1)   # every end exact, A inside B
+  >>> A.sqrt(), B.sqrt()                                          # sqrt(1/9 + e) is irrational: rounded down
+  (OutwardMultiInterval.parse('(0.3333333333333333, 1]'), OutwardMultiInterval.parse('[1/3, 1]'))
+  >>> A.sqrt().issubset(B.sqrt()), A.sqrt().issubset(B.sqrt().rounded())
+  (False, True)
+  >>> A.rounded().sqrt().issubset(B.rounded().sqrt())
+  True
+
+  ```
+
+  to nearest, as python's float, a value past the largest double is `inf` (`MultiInterval(1e308) * 10`
+  is `[inf]`, the point, so `& (0, inf)` leaves nothing); the outward class keeps it as `(MAX, inf)`.
+  the reverse ops meet `x` before rounding, as 1788 does: a part of the answer inside `x`
+  that rounds wholly onto one double is that double, even an end `x` excludes
 * **a faster backend, optional** (M16e): `pip install multiinterval[fast]` adds gmpy2, and
   `MULTIINTERVAL_BACKEND=gmpy2` (or `auto`: gmpy2 when it imports, else the pure path, silently) picks
   it at `import multiinterval`. it computes the same doubles as the default pure-python path, only
@@ -329,13 +345,13 @@ Interval(float('-inf'), float('inf'))
   `EmptySetPropagationWarning`, `PowerLimitWarning`, `PrecisionLimitWarning`)
 * **text form**: `repr` evaluates back and `str` is what `MultiInterval.parse` reads. an int too long
   for python to write in decimal (past `sys.get_int_max_str_digits()`, 4300 digits by default) is
-  written in hex (`0x...`), which `parse` reads, so `repr` never raises; `parse` keeps python's limit
-  on a decimal literal. a number in that text is one python's `int`, `float` or `Fraction` reads, in
-  ASCII digits (`-5`, `1_000`, `.5`, `1e-05`, `1 / 3`, `inf`; also `∞` and hex), and two items need
-  `,` `;` `|` or `∪` between them: white space only pads, so `[1 2]`, `- 5` and `[0.1.2]` are
-  `ValueError`s. a separator stands only between two items or two numbers, so a trailing or
-  doubled one is a `ValueError` too (`[1,]`, `{1,}`, `{1,,2}`), while `{}` and `[]` are the empty
-  set (`multiinterval.fmt` has the grammar)
+  written in hex (`0x...`), which `parse` reads, so neither `repr` nor `str` of a set, a time set or
+  a `Size` raises; `parse` keeps python's limit on a decimal literal. a number in that text is one
+  python's `int`, `float` or `Fraction` reads, in ASCII digits (`-5`, `1_000`, `.5`, `1e-05`,
+  `1 / 3`, `inf`; also `∞` and hex), and two items need `,` `;` `|` or `∪` between them: white space only
+  pads, so `[1 2]`, `- 5` and `[0.1.2]` are `ValueError`s. a separator stands only between two items
+  or two numbers, so a trailing or doubled one is a `ValueError` too (`[1,]`, `{1,}`, `{1,,2}`),
+  while `{}` and `[]` are the empty set (`multiinterval.fmt` has the grammar)
 * **1788's signals** (M13g): `UndefinedOperation` raises `UndefinedOperationError`, a `ValueError`,
   so a 1788 constructor or `DecoratedInterval` given invalid input stops, as `MI(2, 1)` does; hence
   there is no NaI. `PossiblyUndefinedOperation` would be `PossiblyUndefinedOperationWarning`, an

@@ -140,6 +140,16 @@ def _value_repr(v: Any) -> str:
         return hex(v)
 
 
+def shortened(text: str, limit: int = 100) -> str:
+    """a text for an error message, its middle left out when it is longer than `limit`"""
+    return text if len(text) <= limit else f'{text[:20]}...{text[-10:]}'
+
+
+def shown(v: Any) -> str:
+    """a number's repr for an error message: never raising, a huge one shortened"""
+    return shortened(_value_repr(v))
+
+
 def below(value: Value) -> Cut:
     """the cut just below `value`: a closed start or an open end"""
     return Cut(value, Side.BELOW)

@@ -1107,3 +1107,39 @@ def test_tz_dates_property(first, days, start_closed, end_closed, tz):
     assert a.tz is (tz if a else None)
     if a:
         assert a.inf.tzinfo is tz and seconds_of_aware(a.inf) == lo
+
+
+# INTS PAST PYTHON'S INT-STR LIMIT (4300 digits), IV-77
+
+HUGE = 10 ** 5000
+
+
+@pytest.mark.parametrize('kind', [T.from_seconds, D.from_seconds, lambda s: D.from_seconds(s, tz=UTC)])
+def test_huge_seconds_print_and_read_out(kind):
+    """`str` prints them in hex, as the numeric class does; a read-out raises its documented error, which names the
+    raw accessor and shortens the number"""
+    a = kind(M(0, HUGE))
+    assert str(a).endswith(f', {hex(HUGE)} s]') and repr(a.size) == repr(a.seconds.size)
+    assert 'from_seconds' in repr(a)
+    for read, accessor in ((lambda: a.sup, 'sup_seconds'), (lambda: a.total_duration, 'total_seconds'),
+                           (lambda: kind(M(HUGE)).degenerate_points, 'seconds.degenerate_points')):
+        with pytest.raises(OverflowError, match=f'`{accessor}` gives it exactly') as e:
+            read()
+        assert len(str(e.value)) < 200 and '0x31e2' in str(e.value)
+    assert a.sup_seconds == a.total_seconds == HUGE
+
+    tiny = kind(M(0, Fraction(1, HUGE)))
+    assert f'+1/{hex(HUGE // 10 ** 6)}us' in str(tiny)
+    for read, accessor in ((lambda: tiny.sup, 'sup_seconds'), (lambda: tiny.total_duration, 'total_seconds')):
+        with pytest.raises(ValueError, match=f'whole number of microseconds.*`{accessor}` gives it exactly') as e:
+            read()
+        assert len(str(e.value)) < 200
+
+    with pytest.raises(ValueError, match='is unbounded: it has no total length; `size` gives its rays') as e:
+        kind(M(HUGE, inf)).total_seconds
+    assert len(str(e.value)) < 200
+
+
+def test_an_ordinary_read_out_error_shows_the_whole_number():
+    with pytest.raises(OverflowError, match=f'^{10 ** 30} s is outside the range of timedelta'):
+        T.from_seconds(M(0, 10 ** 30)).sup

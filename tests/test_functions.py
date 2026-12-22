@@ -50,6 +50,8 @@ from multiinterval.ops import absolute
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
+from multiinterval.rounding import float_cuts
+from multiinterval.rounding import round_rational
 from tests.oracles import sample
 from tests.strategies import cut_tuples
 from tests.strategies import exact_cut_tuples
@@ -57,6 +59,7 @@ from tests.test_elementary import _atan  # at import time: decorating its @given
 from tests.test_elementary import _pi  # running one is hypothesis's nested-@given error
 
 INF = math.inf
+TINY = Fraction(1, 10 ** 30)  # far below an ulp of the numbers here
 FINITE = normalize([piece(-INF, INF, False, False)])
 # the functions with no limit at ±inf
 TRIG = PERIODIC + tuple(RECIPROCAL_TRIG)
@@ -405,14 +408,57 @@ def test_ends_are_sharp_on_exact_sets(name, a):
                 assert any(exact(name, x) == v for x in ends if contains_point(a, x)), (name, show(a), v)
 
 
+@st.composite
+def nested_close(draw):
+    """(A, B), A ⊆ B, B exact: each piece of A is one of B with its ends where they are or moved in by far less than an
+    ulp, or by up to one onto a double (a float end), or it is a sliver at one end of B's piece"""
+    b = draw(exact_cut_tuples)
+
+    def moved(v, inward):
+        how = draw(st.sampled_from(['kept', 'exact', 'exact', 'double']))
+        if v in (-INF, INF) or how == 'kept':
+            return v
+        if how == 'double':
+            return round_rational(v, inward)
+        return v + inward * draw(st.sampled_from([TINY, Fraction(1, 2 ** 70), Fraction(1, 3 * 10 ** 17)]))
+
+    out = []
+    for lo, lo_closed, hi, hi_closed in pieces(b):
+        ends = draw(st.sampled_from(['both', 'both', 'low', 'high']))
+        inner_lo = moved(lo, UP) if ends != 'high' or hi == INF else hi - TINY
+        inner_hi = moved(hi, DOWN) if ends != 'low' or lo == -INF else lo + TINY
+        if inner_lo <= inner_hi:
+            out.append(piece(inner_lo, inner_hi, draw(st.booleans()), draw(st.booleans())))
+    return intersection(normalize(out), b), b
+
+
+def _none_rounded(cuts) -> bool:
+    return not any(isinstance(cut.value, float) and cut.value not in (-INF, INF) for cut in cuts)
+
+
 @pytest.mark.parametrize('name', NAMES)
-@settings(max_examples=30, deadline=None)
-@given(a=exact_cut_tuples, b=exact_cut_tuples)
-def test_isotone(name, a, b):
+@settings(max_examples=60, deadline=None)
+@given(nested=st.one_of(nested_close(), st.tuples(exact_cut_tuples, exact_cut_tuples).map(
+    lambda ab: (intersection(*ab), ab[0]))))
+@example(nested=(normalize([piece(Fraction(1, 9) + TINY, 1)]), normalize([piece(Fraction(1, 9), 1)])))  # IV-77: sqrt
+@example(nested=(normalize([piece(Fraction(1, 27) + TINY, 1)]), normalize([piece(Fraction(1, 27), 1)])))  # cbrt
+@example(nested=(normalize([piece(-1 + TINY, 0)]), normalize([piece(-1, 0)])))  # exp10
+def test_isotone(name, nested):
+    """
+    the outward class's promise (its docstring), A ⊆ B: f(A) lies within the double cover of f(B); within f(B) itself
+    where no end of f(A) was rounded, and where every finite end of A and B is a float. not always within f(B): an
+    exact end of f(B) stays exact and f(A)'s beside it may be irrational, so a double an ulp past it (IV-77; no input
+    here overflows, or gets a HullWarning or a PrecisionLimitWarning)
+    """
+    a, b = nested
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
-        small, large = apply(name, intersection(a, b)), apply(name, a)
-    assert is_subset(small, large), (name, show(a), show(b))
+        small, large = apply(name, a, outward=True), apply(name, b, outward=True)
+        small_floats, large_floats = (apply(name, float_cuts(x, outward=True), outward=True) for x in (a, b))
+    assert is_subset(small, float_cuts(large, outward=True)), (name, show(a), show(b), show(small), show(large))
+    if _none_rounded(small):
+        assert is_subset(small, large), (name, show(a), show(b), show(small), show(large))
+    assert is_subset(small_floats, large_floats), (name, show(a), show(b), show(small_floats), show(large_floats))
 
 
 @pytest.mark.parametrize('name', NAMES)
@@ -1159,3 +1205,11 @@ def test_hypot_isotone_and_symmetric(a, b, c):
     if a and b and c:
         assert is_subset(hypot(intersection(a, c), b) if intersection(a, c) else EMPTY, hypot(a, b))
         assert hypot(a, b) == hypot(b, a)
+
+
+def test_log_base_past_the_int_str_limit_is_refused_with_its_reason():
+    """not python's `Exceeds the limit (4300 digits)` (IV-77); an ordinary base reads as before"""
+    with pytest.raises(ValueError, match=r'finite base > 0 other than 1, got -0x31e2\w+\.\.\.0000000000$'):
+        MultiInterval(2).log(-10 ** 5000)
+    with pytest.raises(ValueError, match=r'finite base > 0 other than 1, got -2\.5$'):
+        MultiInterval(2).log(-2.5)

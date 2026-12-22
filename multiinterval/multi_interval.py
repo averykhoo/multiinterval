@@ -1076,11 +1076,14 @@ class OutwardMultiInterval(MultiInterval):
     is an OutwardMultiInterval, whichever side it is on: of an operator, or of a method taking
     another set (`M.hypot(O)`, `M.union(O)`)
 
-    inclusion isotone within one grid: `A ⊆ B` gives `f(A) ⊆ f(B)` when every float piece of A lies
-    in a float piece of B (an exact A inside anything included). across grids, a float piece of A
-    inside an exact piece of B, f(A) lies within the tightest double cover of f(B) (`f(B).rounded()`),
-    not always within f(B): an exact result keeps its exact ends, a rounded one sticks out by up to an
-    ulp. `rounded()` puts a set on the double grid, outward
+    inclusion: for an f that works point by point (the ops and functions, not `finite` or the
+    complement), `A ⊆ B` gives f(A) within the tightest double cover of f(B) (`f(B).rounded()`), and
+    within f(B) itself when every finite end of every operand is a float (`rounded()` makes them so,
+    outward; an exact constant is an operand too), or when no end of f(A) was rounded (an overflow to
+    `inf` is a rounding). otherwise it may not be: f(B) can keep an exact end where f(A) has a rounded
+    one, an ulp past it, also with every end of A and B exact, as in the last example (a square root is
+    irrational at A's end and rational at B's). a result with a `HullWarning` or a
+    `PrecisionLimitWarning` is wider than its tightest, and can stick out further
 
     an end that rounding moved is open, because nothing attains it: the exact sum below lies strictly
     between the two neighbouring doubles
@@ -1089,6 +1092,13 @@ class OutwardMultiInterval(MultiInterval):
     OutwardMultiInterval.parse('(0.3, 0.30000000000000004)')
     >>> MultiInterval(0.1) + 0.2
     MultiInterval.parse('[0.30000000000000004]')
+    >>> from fractions import Fraction
+    >>> A = OutwardMultiInterval(Fraction(1, 9) + Fraction(1, 10 ** 30), 1)
+    >>> B = OutwardMultiInterval(Fraction(1, 9), 1)
+    >>> A.issubset(B), A.sqrt().issubset(B.sqrt()), A.sqrt().issubset(B.sqrt().rounded())
+    (True, False, True)
+    >>> A.sqrt(), B.sqrt()
+    (OutwardMultiInterval.parse('(0.3333333333333333, 1]'), OutwardMultiInterval.parse('[1/3, 1]'))
     """
     __slots__ = ()
     _outward = True

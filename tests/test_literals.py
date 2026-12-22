@@ -398,3 +398,11 @@ def test_the_signals():
         text_to_interval('[2, 1]')
     with pytest.raises(ValueError, match='numsToInterval'):
         nums_to_interval(2, 1)
+
+
+def test_nums_to_interval_refuses_an_int_past_the_int_str_limit_as_any_other():
+    """`UndefinedOperationError`, not python's plain ValueError about 4300 digits (IV-77)"""
+    for lo, hi in ((10 ** 5000, 0), (float('nan'), 10 ** 5000)):
+        with pytest.raises(UndefinedOperationError, match='invalid bounds for 1788 numsToInterval') as e:
+            nums_to_interval(lo, hi)
+        assert len(str(e.value)) < 200
