@@ -472,4 +472,4 @@ needs `pytest`, `hypothesis`, `python-flint`, `gmpy2`, `numpy` and `pandas` (`pi
 the library itself needs none of them. the library's own
 warnings are errors inside the suite. `HYPOTHESIS_PROFILE=fuzz` runs every hypothesis test
 randomized at `FUZZ_MULTIPLIER` (default 10; 100 until 2026-09-27) times its examples, as
-`.github/workflows/fuzz.yml` does on every push to `master` and `tools/prepush.sh` does locally.
+`.github/workflows/fuzz.yml` does on every push to `master` or a work branch and `tools/prepush.sh` does locally.

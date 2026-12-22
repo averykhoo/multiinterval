@@ -40,7 +40,7 @@ jobs:
   gate:
     name: gate (${{ matrix.os }}, python ${{ matrix.python }})
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 30
+    timeout-minutes: 60  # windows takes more than 20 (2026-12-22), linux about 8
     strategy:
       fail-fast: false
       matrix:
@@ -53,8 +53,8 @@ jobs:
           - os: ubuntu-24.04-arm
             python: "3.12"
           # the declared floor itself (requires-python): "3.12" above is the newest patch, which hid that 3.12.0 to
-          # 3.12.4 are wrong (IV-70)
-          - os: ubuntu-latest
+          # 3.12.4 are wrong (IV-70). on 24.04, since setup-python has no 3.12.5 for ubuntu-latest (26.04 on 2026-12-22)
+          - os: ubuntu-24.04
             python: "3.12.5"
           - os: ubuntu-24.04-arm
             python: "3.14"

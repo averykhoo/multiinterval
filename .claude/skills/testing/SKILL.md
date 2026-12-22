@@ -15,8 +15,10 @@ repo root. timings are from this shared laptop under load, 2026-09-30.
 |---|---|---|
 | session start, before a commit or push | `$PY tools/gate.py status` | under a second |
 | while editing | the touched test file(s): `$PY -m pytest -q tests/test_x.py` | seconds to minutes |
-| before a commit | the gate, in two recorded calls (below) | ~1 min + ~10-14 min |
-| before a push | `bash tools/prepush.sh`, in the background | ~26 min on 8 workers (83 serial); docs only: seconds; + the gmpy2 phase if a backend file changed |
+| before a commit on a work branch | the test files of what changed, `bash tools/lint.sh` (D-146) | ~1 min |
+| push of a work branch (`claude/**`) | CI runs the whole gate and the fuzz on it; both green before `master` | ci ~12 min, fuzz ~1 h |
+| only without CI, or a commit straight on `master` | the gate, in two recorded calls (below) | ~1 min + ~10-14 min |
+| only without CI, before a push to `master` | `bash tools/prepush.sh`, in the background | ~26 min on 8 workers (83 serial); docs only: seconds; + the gmpy2 phase if a backend file changed |
 | after a push | a babysitter agent on `bash tools/ci_watch.sh <sha>` | ci ~12 min, fuzz ~30-56 min |
 | CI only | the exhaustive harnesses (below) | 20 s to 12 min each on CI |
 

@@ -1,10 +1,10 @@
-# randomized fuzzing on every push to master and every pull request (the second so a Dependabot PR can be
+# randomized fuzzing on every push to master or a claude/** work branch and every pull request (the last so a Dependabot PR can be
 # merged by .github/workflows/dependabot-automerge.yml only once fuzz passed on it; D-128), not in the gate: HYPOTHESIS_PROFILE=fuzz makes
 # tests/conftest.py run every hypothesis test randomized with FUZZ_MULTIPLIER (default 10) times its
 # gate examples. the ci profile the gate gets is derandomized, so only this job tries new inputs in
 # CI. no schedule (the owner, 2026-09-29: it runs autonomously or not at all, and nobody reads a
-# scheduled run's email): the same run happens locally before each push (tools/prepush.sh), and the
-# session that pushed watches this one (tools/ci_watch.sh). .hypothesis/ (the example database,
+# scheduled run's email): it is green on a work branch before the same code goes to master (D-146; tools/prepush.sh
+# is the same run locally, where CI is not to be had), and the session that pushed watches it (tools/ci_watch.sh). .hypothesis/ (the example database,
 # kept under CI by the fuzz profile) is carried between runs, so a failing example found once is
 # replayed first by every later run until it is fixed; each one found is pinned as an @example on
 # the gate test that found it.
@@ -12,7 +12,7 @@ name: fuzz
 
 on:
   push:
-    branches: [master]
+    branches: [master, "claude/**"]
     # a push of markdown and references/ only cannot change what the fuzz finds (owner, 2026-09-30):
     # skipped, as tools/prepush.sh skips it locally. github skips only if every changed file matches
     # context.toml, docs/ledger/ and docs/archive/ are the record engine's: tools/gate.py::SRC_IGNORED
@@ -30,11 +30,11 @@ on:
 permissions:
   contents: read
 
-# one run at a time on master, never cancelled; a PR's runs have their own group (a shared one would cancel the
-# older of two pending PR runs), and a newer push to the PR cancels its older run
+# one run at a time on master, never cancelled; each PR and each work branch has its own group (a shared one would
+# cancel the older of two pending runs), and a newer push to it cancels its older run
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || 'master' }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/master' }}
 
 jobs:
   fuzz:

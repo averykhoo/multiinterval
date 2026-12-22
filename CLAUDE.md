@@ -16,13 +16,17 @@ front of me?" so memory does not have to. every gate and fuzz run goes through `
 push still needs. read it at session start and before every commit and push; a run made outside
 `tools/gate.py` is not in it.
 
-## gate (before every commit)
+## gate (owner, 2026-12-22, D-146: run less locally, CI's branch runs do the rest)
 
-`python -m pytest -q` from the repo root, as two recorded calls (past the 10-minute tool limit in
-one): `tools/gate.py run gate:itf` (~1 min), then `tools/gate.py run gate:rest` (~10-14 min, in the
-background). commit when `tools/gate.py status --require commit` exits 0. python is
-`C:/Users/user/anaconda3/envs/intervals/python.exe`. then the record engine's lint (seconds), so the whole
-gate is `python -m pytest -q && context-engine lint`.
+* **before a commit on a work branch** (`claude/**`): the test files of what changed, `bash tools/lint.sh`, and
+  `context-engine lint`. about a minute. a change to a module many others import (`kernel`, `ops`, `cuts`,
+  `rounding`, `elementary`) names more test files than its own.
+* **the whole gate** is `python -m pytest -q && context-engine lint`: CI runs it on every push of the branch, on every
+  python and system of `ci.yml`. locally it is needed only where CI is not to be had, or for a commit made straight on
+  `master`: two recorded calls, `tools/gate.py run gate:itf` (~1 min) and `tools/gate.py run gate:rest` (~10-14 min;
+  they can run side by side), then `tools/gate.py status --require commit`.
+
+python is `C:/Users/user/anaconda3/envs/intervals/python.exe` on the owner's machine.
 
 ## lint: `tools/lint.sh` (IV-60, S-1)
 
@@ -40,9 +44,15 @@ to look at, it does not fail anything.
 
 ## push (owner, 2026-09-29: fuzzing runs fully autonomously or not at all)
 
-nobody reads CI email. a push is only done by a session that stays to see its runs finish:
+nobody reads CI email. a push is only done by a session that stays to see its runs finish.
 
-1. **before**: `tools/prepush.sh` on the committed tree (background it). it runs what the ledger says
+**a work branch** (`claude/**`) is pushed once the commit checks above pass; CI then runs the gate (`ci`) and the fuzz
+(`fuzz`, x10, about an hour) on it. a new push cancels the branch's older runs, so let a run you need finish first.
+fix a red one on the branch. a branch may hold a commit CI finds red; `master` may not:
+
+1. **before `master`**: `ci` and `fuzz` are both green on the branch, on the very code that goes to `master` (a later
+   commit of only markdown or records does not start a new fuzz and does not need one). where CI is not to be had,
+   the local run instead: `tools/prepush.sh` on the committed tree (background it). it runs what the ledger says
    is missing: the fuzz job of `.github/workflows/fuzz.yml` run locally (`HYPOTHESIS_PROFILE=fuzz`,
    x10, every test, so it covers the gate; on `GATE_WORKERS` pytest-xdist processes, default 8 (D34):
    27798 in 28 s + 7182 in 1547 s, about 26 min on this laptop, 2026-10-08 at `662e5f1`; serial it was
@@ -51,7 +61,7 @@ nobody reads CI email. a push is only done by a session that stays to see its ru
    since `origin/master` (owner, 2026-09-30: docs skip the fuzz); and the whole suite on the forced
    gmpy2 backend (`gate:gmpy2`, 206 s on 8 workers, 2026-10-08) when a file of `tools/gate.py::BACKEND_FILES`
    changed since the base (owner, 2026-10-03: Q16(e); CI's `gate-gmpy2` job runs it on every push).
-   push only if it exits 0 (its last step is `tools/gate.py status --require push`).
+   it must exit 0 (its last step is `tools/gate.py status --require push`).
 2. **push** `master` (pushing still needs the owner's go).
 3. **after**: a babysitter agent runs `tools/ci_watch.sh <sha>` in the background: it waits for both
    workflows of the commit (`ci`, about 12 min; `fuzz`, about an hour), prints each result, and for
