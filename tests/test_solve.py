@@ -829,6 +829,38 @@ def test_ends_beyond_the_doubles():
     assert solve(lambda x: [x - z], [big]) == (RootBox((O(z),), True),)
 
 
+def test_exact_boxes_with_no_double_inside():
+    """IV-76: where the preconditioner is the identity, and in `_by_rows`, a step is exact, and the ends grew
+    without a limit: at a multiple zero, and where doubles cannot tell the jacobian's entries apart"""
+    b = 10 ** 20
+    z = b + Q(7, 3)
+    x = M(b + 1, b + 5)
+
+    def short(F):
+        def G(*args):
+            for t in args:
+                s = t.value.interval if isinstance(t, Dual) else t
+                assert all(isinstance(cut.value, float) or cut.value.denominator.bit_length() <= 5000
+                           for cut in s.cuts), 'the exact ends grow'
+            return F(*args)
+        return G
+    for F in (lambda x, y: ((x - z) ** 3, y - x), lambda x, y: ((x - z) ** 3, (y - z) ** 3)):
+        assert solve(short(F), [x, x]) == (RootBox((O(z), O(z)), True),)
+    # with u = x - b and v = y - b: u + v = 5 = u v, so u and v are (5 -+ sqrt 5) / 2
+    roots = solve(short(lambda x, y: (x + y - 2 * b - 5, x * y - (b * b + 5 * b + 5))), [x, x], max_steps=60)
+    u, eps = Q((5 + 5 ** 0.5) / 2), Q(1, 10 ** 9)
+    for p, q in ((u, 5 - u), (5 - u, u)):
+        assert any(r.box[0] & M(b + p - eps, b + p + eps) and r.box[1] & M(b + q - eps, b + q + eps) for r in roots)
+
+
+@pytest.mark.parametrize('sign', [1, -1])
+def test_an_exact_end_below_the_doubles_is_split(sign):
+    """IV-76: `(1e-400, 2]` was given up on as a component that cannot be split (5535 unproved boxes)"""
+    z, tiny = sign * Q(3, 2), Q(1, 10 ** 400)
+    xs = [M(tiny, 2), M(0, 2)] if sign > 0 else [M(-2, -tiny), M(-2, 0)]
+    assert solve(lambda x, y: (x - z, y - x), xs, max_steps=100) == (RootBox((O(z), O(z)), True),)
+
+
 def test_arguments_are_checked():
     F = lambda x, y: (x, y)  # noqa: E731
     # review S5: solve's own wording (MultiInterval's constructor refuses a bool too, in its own)

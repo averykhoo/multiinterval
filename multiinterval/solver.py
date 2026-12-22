@@ -28,6 +28,15 @@ longer narrows it, or it cannot be split (no float strictly inside), or after `m
 `f` is exactly 0 is output alone, as a unique zero: a zero on a split point is a closed end of its
 piece, and no newton set fits inside the interior there.
 
+**exact ends are kept short.** on a piece with int or Fraction ends and no float inside, a step is
+exact arithmetic, and its ends are several times longer than the last step's: without a limit an
+irrational or a multiple zero is never done. so a step's end longer than 256 bits is rounded
+outward, within the piece, to 128 significant bits, or to `tol / 2 ** 20` where that is finer
+(`_shorten`). what a step gives may always be widened within the piece: no zero is lost, and a
+proof was made before the rounding. the ends then lie on a grid, so the narrowing ends
+(with `tol=0` it may end early: at a zero some 2 ** 128 times farther from 0 than the piece is wide, the
+piece stays as it is)
+
 **C¹, proved by decorations.** the mean value theorem needs `f` differentiable, which an enclosure of
 `f'` does not say (`abs` at 0 has one). so `f` is evaluated on a `Dual` of two `DecoratedInterval`s,
 and the step runs only where both the value and the derivative are decorated dac or com: every op,
@@ -61,6 +70,7 @@ from typing import Iterator
 from typing import Optional
 from typing import Tuple
 
+from multiinterval import kernel
 from multiinterval.applicator import silenced
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import _rows
@@ -75,6 +85,8 @@ from multiinterval.reverse import mul_rev
 _MAX = 1.7976931348623157e308  # the largest float
 _SPAN = 16  # a piece wider than this factor in magnitude is split in the middle of its exponents
 _PAST_TOL = 8  # newton steps on a piece already narrower than tol, to prove its zero unique
+_LONG = 256  # an exact end with more bits (numerator and denominator) is rounded outward by `_shorten`
+_SHORT = 128  # to so many significant bits, or more where tol asks for them
 _ROW_SWEEPS = 4  # sweeps of `_by_rows` over every row and coordinate, while one narrows
 
 
@@ -140,7 +152,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
             if smooth and piece.is_finite and not wide:
                 point = _point_in(piece)
                 if point is not None:
-                    narrowed, proved = _newton_step(piece, slope, point, _value_at(f, point))
+                    narrowed, proved = _newton_step(piece, slope, point, _value_at(f, point), tol)
                     unique = unique or proved
                     if not narrowed:
                         continue
@@ -158,8 +170,9 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
                     # a simple zero it converges quadratically, and a step or two more proves the
                     # zero unique; at a multiple zero only linearly (x ** 2 at 0 by 3/8 a step)
                     width = narrowed.wid()
-                    # 2 * width, not wid() / 2: an exact piece wider than the doubles would overflow
-                    if 2 * width <= piece.wid() and (width > tol or past < _PAST_TOL):
+                    # 2 * width, not wid() / 2: an exact piece wider than the doubles would overflow. a width of
+                    # inf (float ends too far apart) says nothing about halving: the piece is bisected
+                    if width < math.inf and 2 * width <= piece.wid() and (width > tol or past < _PAST_TOL):
                         work.append((narrowed, False, past + (width <= tol)))
                         continue
                     piece = narrowed
@@ -170,16 +183,76 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
     return tuple(sorted(roots, key=lambda root: root.interval.sort_key))
 
 
-def _newton_step(piece: MultiInterval, slope: MultiInterval, point: Any, value: MultiInterval) -> Tuple[MultiInterval, bool]:
+def _newton_step(piece: MultiInterval, slope: MultiInterval, point: Any, value: MultiInterval,
+                 tol: Any = 0) -> Tuple[MultiInterval, bool]:
     """
     the piece narrowed by one newton step from `point` (f's `value` there, `slope` f''s set over the
     piece), and whether the step proves the piece holds exactly one zero: the newton set is non-empty
     and inside the interior, and `0 ∉ slope`. the last is not implied by the others: a `slope` with
     0 as an isolated point (`{0} ∪ [1, 2]`) gives a bounded newton set, yet rolle's argument needs no
-    0 at all
+    0 at all. the narrowed piece's long ends are shortened (`_shorten`), the proof is on the set as it was
     """
     image = point + mul_rev(slope, -value)
-    return piece & image, bool(image) and 0 not in slope and image.issubset(piece.interior)
+    return _cut_to(piece, image, tol), bool(image) and 0 not in slope and image.issubset(piece.interior)
+
+
+def _exponent(v: Any) -> int:
+    """the `e` with `2 ** (e - 1) <= abs(v) < 2 ** e`, as `math.frexp` gives it, for an exact v of any size too;
+    v is finite and not 0"""
+    if isinstance(v, float):
+        return math.frexp(v)[1]
+    p, q = abs(v.numerator), v.denominator
+    e = p.bit_length() - q.bit_length()  # 2 ** (e - 1) < p / q < 2 ** (e + 1)
+    return e + (p >= q << e if e >= 0 else p << -e >= q)
+
+
+def _power_of_two(e: int) -> Any:
+    """`2 ** e`, a float where there is one, else exact"""
+    if -1074 <= e < 1024:
+        return 2.0 ** e
+    return 1 << e if e >= 0 else Fraction(1, 1 << -e)
+
+
+def _cut_to(piece: MultiInterval, image: MultiInterval, tol: Any) -> MultiInterval:
+    """`piece ∩ image`, or a set between that and the piece whose exact ends are short (`_shorten`)"""
+    cut = piece & image
+    short = _shorten(cut, tol)
+    return cut if short is cut else piece & short
+
+
+def _shorten(s: MultiInterval, tol: Any) -> MultiInterval:
+    """
+    s, with every exact end of more than `_LONG` bits rounded outward to a multiple of a power of two, for
+    `_SHORT` significant bits or, where that is finer, for a step of `tol / 2 ** 20`; a point stays. s itself
+    where no end is long, so always where the ends are floats. an exact step's ends would grow without a limit
+    (see the module docstring); these lie on a grid, which a set narrowed again and again runs out of
+    """
+    if not any(_is_long(cut.value) for cut in s.cuts):
+        return s
+    if not isinstance(tol, Fraction):
+        tol = Fraction(float(tol)) if math.isfinite(tol) else 0  # by float: Fraction refuses numpy's float32
+    finest = _exponent(tol) - 20 if tol > 0 else None
+
+    def rounded(v: Any, closed: bool, up: bool) -> Tuple[Any, bool]:
+        if not _is_long(v):
+            return v, closed
+        e = _exponent(v) - _SHORT
+        step = Fraction(2) ** (e if finest is None else min(e, finest))
+        w = (math.ceil(v / step) if up else math.floor(v / step)) * step
+        return (v, closed) if w == v else (int(w) if w.denominator == 1 else w, False)
+
+    pieces = []
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(s.cuts):
+        if lo != hi:
+            lo, lo_closed = rounded(lo, lo_closed, up=False)
+            hi, hi_closed = rounded(hi, hi_closed, up=True)
+        pieces.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+    return type(s).from_cuts(kernel.normalize(pieces))
+
+
+def _is_long(v: Any) -> bool:
+    """an exact end of more than `_LONG` bits (±inf is a float)"""
+    return not isinstance(v, float) and v.numerator.bit_length() + v.denominator.bit_length() > _LONG
 
 
 def _finish(f: Callable[..., Any], piece: MultiInterval, unique: bool, roots: list, work: list) -> None:
@@ -235,7 +308,7 @@ def _point_in(piece: MultiInterval) -> Any:
     return mid if mid in piece else None
 
 
-def _magnitude_split(piece: MultiInterval, below_one: bool = False) -> Optional[float]:
+def _magnitude_split(piece: MultiInterval, below_one: bool = False) -> Any:
     """
     on a piece spanning more than a factor of 16 in magnitude, a point in the middle of its
     exponents: 0 if the piece holds it, else ±1 if an end is 0 (and the other beyond ±1), else ±2 **
@@ -247,8 +320,13 @@ def _magnitude_split(piece: MultiInterval, below_one: bool = False) -> Optional[
     of f, both zeros unproved, and takes 28, both proved (2026-10-04). `solve` does not: its boxes
     narrowed by gauss-seidel to `(-1, -1e-300)` would be split through every exponent, in each
     coordinate (the circle on `[-1e300, 1e300]²`: 3433 calls against 103, 2026-10-04)
+
+    an exact end below the smallest double or past the largest counts with its own exponent, and the point is
+    exact where no float is `2 ** e` there. the ends' exponents differ by 4 or more, so the point is strictly
+    inside the piece, and neither side of a split at it is empty
     """
-    lo, hi = max(piece.inf, -_MAX), min(piece.sup, _MAX)
+    lo = -_MAX if piece.inf == -math.inf else piece.inf
+    hi = _MAX if piece.sup == math.inf else piece.sup
     if lo < 0 < hi:
         return 0 if max(-lo, hi) > _SPAN * min(-lo, hi) else None
     sign, lo, hi = (1, lo, hi) if lo >= 0 else (-1, -hi, -lo)
@@ -256,7 +334,7 @@ def _magnitude_split(piece: MultiInterval, below_one: bool = False) -> Optional[
         return None
     if lo == 0:
         return sign
-    return sign * 2.0 ** ((math.frexp(lo)[1] + math.frexp(hi)[1]) // 2)
+    return sign * _power_of_two((_exponent(lo) + _exponent(hi)) // 2)
 
 
 def _bisect(piece: MultiInterval, below_one: bool = False) -> Optional[Tuple[MultiInterval, MultiInterval]]:
@@ -392,12 +470,12 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
                     fm = _values(F, tuple(map(OutwardMultiInterval, m)))
                     Mx, b = _precondition(J, fm)
                     unique = unique or _krawczyk(box, Mx, b, m)
-                    narrowed = _gauss_seidel(box, Mx, b, m)
+                    narrowed = _gauss_seidel(box, Mx, b, m, tol)
                     if not narrowed:
                         continue
                     if len(narrowed) > 1:
                         # the regions are cut between the pieces before the rows narrow each of them
-                        pieces = [(_by_rows(p, J, fm, m), r) for p, r in zip(narrowed, _regions(region, narrowed))]
+                        pieces = [(_by_rows(p, J, fm, m, tol), r) for p, r in zip(narrowed, _regions(region, narrowed))]
                         work.extend((p, False, past, turn, r) for p, r in reversed(pieces) if p is not None)
                         continue
                     narrowed = narrowed[0]
@@ -408,11 +486,11 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
                             roots.append(RootBox(narrowed, True))
                         continue
                     if 2 * _width(narrowed) > _width(box) > tol:
-                        narrowed = _by_rows(narrowed, J, fm, m)
+                        narrowed = _by_rows(narrowed, J, fm, m, tol)
                         if narrowed is None:
                             continue
                     width = _width(narrowed)
-                    if 2 * width <= _width(box) and (width > tol or past < _PAST_TOL):
+                    if width < math.inf and 2 * width <= _width(box) and (width > tol or past < _PAST_TOL):
                         work.append((narrowed, False, past + (width <= tol), turn, region))
                         continue
                     box = narrowed
@@ -560,17 +638,17 @@ def _krawczyk(box: Any, Mx: Any, b: Any, m: Any) -> bool:
     return True
 
 
-def _gauss_seidel(box: Any, Mx: Any, b: Any, m: Any) -> tuple:
+def _gauss_seidel(box: Any, Mx: Any, b: Any, m: Any, tol: Any = 0) -> tuple:
     """the preconditioned gauss-seidel step with `mul_rev` (see `solve`): the boxes it leaves, none
     if a row is empty, two if a row is two pieces (the sweep stops there, the other components as
-    narrowed so far), else the narrowed box"""
+    narrowed so far), else the narrowed box. long exact ends are shortened as `newton`'s are"""
     Z = list(box)
     for i in range(len(box)):
         c = -b[i]
         for j in range(len(box)):
             if j != i:
                 c = c - Mx[i][j] * (Z[j] - m[j])
-        z = Z[i] & (m[i] + mul_rev(Mx[i][i], c))
+        z = _cut_to(Z[i], m[i] + mul_rev(Mx[i][i], c), tol)
         if not z:
             return ()
         if len(z.pieces) > 1:
@@ -579,7 +657,7 @@ def _gauss_seidel(box: Any, Mx: Any, b: Any, m: Any) -> tuple:
     return (tuple(Z),)
 
 
-def _by_rows(box: Any, J: Any, fm: Any, m: Any) -> Any:
+def _by_rows(box: Any, J: Any, fm: Any, m: Any, tol: Any = 0) -> Any:
     """
     the box narrowed by F's own rows (IV-15): for a row i and a coordinate j, `Z[j] = hull(Z[j] ∩ (m[j] +
     mul_rev(J[i][j], -F(m)[i] - Σ_{k≠j} J[i][k] (Z[k] - m[k]))))`; None if one is empty, so the box has no zero.
@@ -608,7 +686,7 @@ def _by_rows(box: Any, J: Any, fm: Any, m: Any) -> Any:
             for k in range(n):
                 if k != j:
                     c = c - J[i][k] * (Z[k] - m[k])
-            z = Z[j] & (m[j] + mul_rev(J[i][j], c))
+            z = _cut_to(Z[j], m[j] + mul_rev(J[i][j], c), tol)
             if not z:
                 return None
             Z[j] = z.hull

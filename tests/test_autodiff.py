@@ -41,6 +41,7 @@ from multiinterval import kernel
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import _constant
 from multiinterval.autodiff import derivative
+from multiinterval.autodiff import gradient
 
 O = OutwardMultiInterval
 INF = math.inf
@@ -242,6 +243,111 @@ def test_pown_and_rootn_enclose_value_and_derivative(case):
     theirs = (lambda s: _power(s, n)) if name == 'pown' else (lambda s: _root(s, n))
     _check(y.value, lambda: _coefficient(theirs(_variable(p)), 0), f'{name} {n} value at {p}')
     _check(y.derivative, lambda: _coefficient(theirs(_variable(p)), 1), f'{name} {n} derivative at {p}')
+
+
+# DIVISION WHERE A SQUARE LEAVES THE DOUBLES (IV-76)
+
+any_double = st.builds(lambda m, e, s: s * m * 10.0 ** e, st.floats(1, 9.9), st.integers(-307, 307),
+                       st.sampled_from([1, -1]))
+QUOTIENTS = {  # f(t, c), and f' as a fraction
+    'x / c': (lambda t, c: t / c, lambda x, c: 1 / c),
+    'c / x': (lambda t, c: c / t, lambda x, c: -c / x ** 2),
+    '1 / x': (lambda t, c: 1 / t, lambda x, c: -1 / x ** 2),
+    'reciprocal': (lambda t, c: t.reciprocal(), lambda x, c: -1 / x ** 2),
+    'rootn -1': (lambda t, c: t.rootn(-1), lambda x, c: -1 / x ** 2),
+}
+
+
+def _nearest(q: Fraction) -> float:
+    try:
+        return float(q)
+    except OverflowError:
+        return INF if q > 0 else -INF
+
+
+@pytest.mark.parametrize('name', QUOTIENTS)
+@settings(max_examples=100, deadline=None)
+@given(any_double, any_double)
+@example(1.0, 1e-170)
+@example(1.0, 1e200)
+@example(1e-170, 1.0)
+@example(-1e200, 1e300)
+@example(1e200, 1e-200)
+def test_quotient_derivatives_at_any_magnitude(name, x, c):
+    """the double nearest to f'(x), or within 3 ulps, inf only where that is; outward, a few ulps around f'(x)"""
+    f, slope = QUOTIENTS[name]
+    true = slope(Fraction(x), Fraction(c))
+    nearest = _nearest(true)
+    d = derivative(lambda t: f(t, c), MultiInterval(x))
+    assert d.is_degenerate and (d.inf == nearest or abs(d.inf - nearest) <= 3 * math.ulp(nearest)), (d, nearest)
+    out = derivative(lambda t: f(t, c), O(x))
+    assert true in out
+    if math.isfinite(nearest) and abs(nearest) > 1e-300 and abs(true) < Fraction(10) ** 308:
+        assert out.wid() <= 8 * math.ulp(nearest), out
+
+
+@settings(max_examples=150, deadline=None)
+@given(any_double, st.sampled_from([-1, -2, -3, -4, -7, -30]), st.sampled_from([1.0, 1e170, 1e-170]))
+@example(1e-230, -3, 1.0)
+@example(1e-170, -1, 1.0)
+@example(1.0, -1, 1e170)
+def test_negative_root_derivatives_at_any_magnitude(x, n, k):
+    x = abs(x) if n % 2 == 0 else x
+    assume(1e-300 < abs(k * x) < 1e300)
+    f = lambda t: (k * t).rootn(n)  # noqa: E731
+    true = lambda: _coefficient(_root(_arb(k) * _variable(x), n), 1)  # noqa: E731
+    _check(derivative(f, O(x)), true, f'rootn {n}')
+    d = derivative(f, MultiInterval(x))
+    assert d.is_degenerate
+    if d.inf == -INF:
+        _check(O(-INF, -1.797e308), true, f'rootn {n} to nearest')
+    elif abs(d.inf) > 1e-300:
+        _check(O(d.inf) * O(1 - 1e-14, 1 + 1e-14), true, f'rootn {n} to nearest')
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.errors.IntervalWarning')
+def test_quotient_derivatives_keep_the_sign_across_a_pole():
+    """the form without a square names the divisor twice, so it is taken on each side of 0 (and piece) by itself"""
+    tiny, huge = MultiInterval(-1e-170, 1e-170), MultiInterval(-1e200, -1e180) | MultiInterval(1e180, 1e200)
+    for f in (lambda t: 1 / t, lambda t: t.reciprocal(), lambda t: t.rootn(-1)):
+        assert derivative(f, tiny) == MultiInterval(-INF)
+        assert derivative(f, O(-1e-170, 1e-170)).sup <= -1.7976931348623157e308
+        assert derivative(f, huge).sup <= 0 and derivative(f, O.from_cuts(huge.cuts)).sup <= 0
+        assert derivative(f, DecoratedInterval(tiny)).decoration is Decoration.TRV
+        assert derivative(f, DecoratedInterval(huge)).decoration is Decoration.COM
+        assert derivative(f, MultiInterval(0)) == MultiInterval()
+    # each piece by itself: no product of the reciprocals of two pieces
+    d = derivative(lambda t: 1 / t, O(1e170) | O(1e160))
+    assert len(d.pieces) == 2 or d.wid() < 1e-319
+    d = derivative(lambda t: 1e300 / t, O(1e160) | O(1e155))
+    assert len(d.pieces) == 2 and all(p.wid() < 1e-15 * abs(p.inf) for p in d.pieces)
+    # an even root has nothing below 0, so no derivative of the other sign at 0
+    assert derivative(lambda t: t.rootn(-2), MultiInterval(-1, 1)) == MultiInterval(-INF, Fraction(-1, 2))
+    assert derivative(lambda t: t.rootn(-2), MultiInterval(-1, 0)) == MultiInterval()
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.errors.IntervalWarning')
+def test_quotient_by_a_constant():
+    """`u' / c`, the constant named once; in a gradient too, where the divisor is another variable"""
+    assert derivative(lambda t: t / MultiInterval(1, 2), 5) == MultiInterval(Fraction(1, 2), 1)
+    assert derivative(lambda t: t / MultiInterval(-1, 1), 5) == 1 / MultiInterval(-1, 1)
+    assert gradient(lambda x, y: x / y, [3, MultiInterval(1, 2)])[0] == MultiInterval(Fraction(1, 2), 1)
+    assert gradient(lambda x, y: x / y, [1.0, 1e-170])[0] == MultiInterval(1e170)
+    assert derivative(lambda t: t / 1e-200, 1e200) == MultiInterval(1e200)   # where t / c is inf
+    assert derivative(lambda t: t / 0, 1) == MultiInterval()
+    d = derivative(lambda t: t / 3, DecoratedInterval(MultiInterval(1, INF)))
+    assert d.decoration is Decoration.TRV
+
+
+@pytest.mark.filterwarnings('ignore::multiinterval.errors.IntervalWarning')
+def test_a_derivative_can_be_missing_where_an_op_has_none():
+    """the documented limit (IV-76): the chain rule needs every op differentiable at its argument, not just f; the
+    decorations say so"""
+    for f in (lambda x: x.cbrt() * x, lambda x: abs(x).sqrt() * x, lambda x: x.cbrt() ** 3):
+        assert derivative(f, O(0)) == O()
+        assert derivative(f, DecoratedInterval(O(0))).decoration is Decoration.TRV
+    f = lambda x: abs(abs(x) + x) - (abs(x) + x)  # noqa: E731
+    assert derivative(f, 0) == MultiInterval(-1)
 
 
 def test_every_op_of_the_table_is_a_dual_method():
@@ -508,3 +614,10 @@ def test_dual_equality_and_hash():
         assert d == same and not d != same and hash(d) == hash(same) and len({d, same}) == 1
         assert d != Dual(d.value, d.value) and d != Dual(d.derivative, d.derivative)
         assert d.__eq__(3) is NotImplemented and d != 3 and d != d.value
+
+
+def test_abs_at_an_isolated_zero_is_decorated_dac():
+    """the documented exception (IV-76): a function is continuous on a single point, so dac proves nothing there"""
+    from multiinterval import DecoratedInterval
+    assert str(derivative(abs, DecoratedInterval(MultiInterval(0)))) == '[0]_dac'
+    assert str(derivative(abs, DecoratedInterval(MultiInterval(-1, 1)))).endswith('_def')

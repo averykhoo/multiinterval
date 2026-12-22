@@ -5,15 +5,20 @@ and its derivative, each a set
 `Dual.variable(x)` seeds the derivative with `[1]`; then every op on a `Dual` computes the op's set on
 the value and the chain rule's set on the derivative, with the library's own arithmetic. so for `f`
 written with `+ - * / **`, `abs` and the elementary functions, `f(Dual.variable(X)).derivative`
-encloses `{f'(x) : x ∈ X, f differentiable at x}`: every piece of every sub-expression is evaluated
-as a set, and the sets enclose, exactly for int and Fraction and outward in an `OutwardMultiInterval`
-(to nearest in a `MultiInterval` with float ends, which is not an enclosure). it is the derivative's
+encloses `{f'(x) : x ∈ X, every op of f differentiable at its argument there}`: every piece of every
+sub-expression is evaluated as a set, and the sets enclose, exactly for int and Fraction and outward in
+an `OutwardMultiInterval` (to nearest in a `MultiInterval` with float ends, which is not an enclosure).
+at a point where an op inside f has a kink, a pole or a vertical tangent, `f'(x)` can be missing even if
+f itself is differentiable there: `x.cbrt() * x` at 0 gives the empty set, though its derivative is 0, and
+`abs(abs(x) + x) - (abs(x) + x)`, which is 0 everywhere, gives -1 there. and it is the derivative's
 *values*, not a proof that f is differentiable: `abs` at 0 gives `sign(0) = 0`, a value that is not a
 derivative. the parts may be `DecoratedInterval`s, and then the two decorations are that proof: a
 value and a derivative both decorated dac or better say that every op, and every op of the chain
-rule's formula, was defined and continuous on the input, so `f` is C¹ there (`multiinterval.solver`
-relies on it). a derivative formula is undefined exactly where its op is not differentiable (`sqrt`
-at 0 divides by 0; `abs` at 0 gives `sign`, not continuous there), so there it is trv or def
+rule's formula, was defined and continuous on the input, so `f` is C¹ there and no derivative is
+missing (`multiinterval.solver` relies on it). an isolated point of the input is the exception: every
+function is continuous on it, so `abs` over `[0]` alone has a dac derivative, and proves nothing. a derivative formula is undefined exactly where its op is
+not differentiable (`sqrt` at 0 divides by 0; `abs` at 0 gives `sign`, not continuous there), so on a
+set around it that is trv or def
 
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
 numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this)
@@ -26,6 +31,7 @@ numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and 
 >>> print(derivative(lambda t: 1 / t, M(-1, 1)))   # -1/t**2 over both sides of the pole
 [-inf, -1]
 """
+import math
 from numbers import Real
 from typing import Any
 from typing import Callable
@@ -33,11 +39,16 @@ from typing import List
 from typing import Tuple
 
 from multiinterval import numpy_compat
+from multiinterval.applicator import silenced
 from multiinterval.decorated import DecoratedInterval
+from multiinterval.errors import IntervalWarning
 from multiinterval.multi_interval import MultiInterval
 from multiinterval.multi_interval import _is_integral
+from multiinterval.rounding import is_infinite
 
 _PART = (MultiInterval, DecoratedInterval)
+_ZERO = MultiInterval(0).cuts
+_SMALL, _LARGE = 2.0 ** -1021, 2.0 ** 1022  # a product between them has all its bits, and a sum of two is finite
 
 
 def _constant(like: Any, value: Any) -> Any:
@@ -252,12 +263,14 @@ class Dual:
 
     def __truediv__(self, other: Any) -> 'Dual':
         """`(u / v)' = (u' v - u v') / v ** 2`, the square a pown, so `1 / x` gives `-1 / x ** 2`,
-        never positive (the form `(u' - (u / v) v') / v` loses the sign across a pole)"""
+        never positive (the form `(u' - (u / v) v') / v` loses the sign across a pole). by a constant it is
+        `u' / v`, and where the square or a product leaves the doubles, the other form on each side of 0 by
+        itself (`_quotient_rule`)"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        u, v = self._value, other._value
-        return Dual(u / v, (self._carried() * v - u * other._carried()) / v ** 2)
+        q = self._value / other._value
+        return Dual(q, _quotient_rule(self._value, other._value, q, self._carried(), other._carried()))
 
     def __rtruediv__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -266,8 +279,12 @@ class Dual:
         return other / self
 
     def reciprocal(self) -> 'Dual':
-        """`(1 / u)' = -u' / u ** 2`"""
-        return self._chain(self._value.reciprocal(), -1 / self._value ** 2)
+        """`(1 / u)' = -u' / u ** 2`; where the square leaves the doubles, `-u' / u / u` on each side of 0"""
+        u, r = self._value, self._value.reciprocal()
+        if _in_range((u, u)):
+            return self._chain(r, -1 / u ** 2)
+        du = self._carried()
+        return Dual(r, _by_sides(u, r, lambda u: r, lambda u, r: -du / u / u))
 
     def __neg__(self) -> 'Dual':
         return Dual(-self._value, -self._carried())
@@ -324,6 +341,14 @@ class Dual:
     def rootn(self, n: int) -> 'Dual':
         r = self._value.rootn(n)  # the core checks n: any Integral but bool
         n = int(n)  # so `n - 1` is exact, never an int64 that wraps (M16d)
+        if n < 0:
+            # `r u' / (n u)`: `r ** (n - 1)` is out of the doubles for a tiny or huge u (at n = -1 it is `u ** 2`).
+            # an even root has no value below 0, so a side `u <= 0` has no derivative, not one of the wrong sign at 0
+            du = self._carried()
+
+            def slope(u: Any, r: Any) -> Any:
+                return r * du / n / (0 if n % 2 == 0 and _set(u) and _set(u).sup <= 0 else u)
+            return Dual(r, _by_sides(self._value, r, lambda u: u.rootn(n), slope))
         return self._chain(r, 1 / (n * r ** (n - 1)))
 
     def exp(self) -> 'Dual':
@@ -426,6 +451,85 @@ class Dual:
         return self._chain(self._value.acoth(), 1 / (1 - self._value ** 2))
 
 
+def _set(part: Any) -> Any:
+    """a part's bare set"""
+    return part.interval if isinstance(part, DecoratedInterval) else part
+
+
+def _by_sides(v: Any, q: Any, value: Callable[[Any], Any], slope: Callable[[Any, Any], Any]) -> Any:
+    """
+    `slope(v, q)` for `q = value(v)`, taken on each piece of v, and on each side of 0, by itself and joined, for a
+    slope that names v twice, as `(1 / v) / v`: over `[-1, 1]` at once the two would take opposite signs, and over
+    `{ [1] , [3] }` different pieces. a piece across 0 is split into two that both hold it, so 0 gives each side
+    its own limit, and its decoration trv
+    """
+    s = _set(v)
+    if len(s.cuts) <= 2 and not (s and s.inf < 0 < s.sup):
+        return slope(v, q)
+    cls = type(s)
+    parts = [p for piece in s.pieces for p in
+             ((piece & cls(-math.inf, 0), piece & cls(0, math.inf)) if piece.inf < 0 < piece.sup else (piece,))]
+    if isinstance(v, DecoratedInterval):
+        parts = [DecoratedInterval(p, v.decoration) for p in parts]
+    with silenced(IntervalWarning):  # the value over all of v has warned
+        slopes = [slope(p, value(p)) for p in parts]
+    if isinstance(slopes[0], _Tangent):
+        return _Tangent((_join(ds) for ds in zip(*(d.parts for d in slopes))), slopes[0].owner)
+    return _join(slopes)
+
+
+def _join(sets: Any) -> Any:
+    """the union of the sets; of decorated ones, with the worst decoration"""
+    if isinstance(sets[0], DecoratedInterval):
+        return DecoratedInterval(_join([s.interval for s in sets]), min(s.decoration for s in sets))
+    return sets[0].union(*sets[1:])
+
+
+def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
+    """
+    the derivative of `q = u / v`: `(du v - u dv) / v ** 2`, or `(du - q dv) / v` by sides of 0 (`_by_sides`)
+    where a product or the square may leave the doubles. there the second is a subset of the first, but has more
+    rounding error where the difference cancels (`(x + 1) / x` at a large x), so it is not used everywhere. for a
+    constant v it is `du / v`, with v named once, so on all of v at once
+    """
+    if isinstance(du, _Tangent) or isinstance(dv, _Tangent):
+        like = du if isinstance(du, _Tangent) else dv
+        return _Tangent((_quotient_rule(u, v, q, a, b) for a, b in zip(like._with(du), like._with(dv))), like.owner)
+
+    if _set(dv).cuts == _ZERO:
+        return (du - u * dv) / v  # `u dv` is 0, but empty or trv where u is infinite, as in `u * v`
+    if _in_range((v, v), (du, v), (u, dv)):
+        return (du * v - u * dv) / v ** 2
+
+    def slope(v: Any, q: Any) -> Any:
+        # an end of q that is infinite, 0.0 or subnormal may be lost to the range: `u dv / v` is the same set
+        kept = all(not isinstance(cut.value, float) or _SMALL <= abs(cut.value) < math.inf for cut in _set(q).cuts)
+        return (du - (q * dv if kept else u * dv / v)) / v
+    return _by_sides(v, q, lambda v: u / v, slope)
+
+
+def _in_range(*products: Tuple[Any, ...]) -> bool:
+    """whether the ends of each product of sets, nonzero and finite ones, stay well inside the normal doubles. by
+    the factors' ends: a 0.0 or inf in the product itself may be exact or lost to the range"""
+    for factors in products:
+        least = most = 1.0
+        for s in factors:
+            ends = [_magnitude(cut.value) for cut in _set(s).cuts if cut.value != 0 and not is_infinite(cut.value)]
+            if ends:
+                least, most = least * min(ends), most * max(ends)
+        if least < _SMALL or most > _LARGE:
+            return False
+    return True
+
+
+def _magnitude(v: Any) -> float:
+    """`abs(v)` as a float, inf past the doubles"""
+    try:
+        return abs(float(v))
+    except OverflowError:
+        return math.inf
+
+
 def _pow(base: Dual, exponent: Dual) -> Dual:
     """`u ** v`, pow: `(u ** v)' = u ** v (v' log u + v u' / u)`"""
     u, v = base.value, exponent.value
@@ -436,7 +540,7 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
 def derivative(f: Callable[..., Any], x: Any) -> Any:
     """
     `f'` over `x` (a set or a number): `f(Dual.variable(x)).derivative`, the set that encloses the
-    derivative's values (see the module docstring); `[0]` if `f` returns a number
+    derivative's values where every op of f is differentiable (see the module docstring); `[0]` if `f` returns a number
     """
     variable = Dual.variable(x)
     y = f(variable)
