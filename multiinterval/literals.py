@@ -65,6 +65,7 @@ from multiinterval import elementary
 from multiinterval.applicator import warn
 from multiinterval.cuts import Value
 from multiinterval.cuts import normalize_value
+from multiinterval.cuts import shown
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.errors import UndefinedOperationError
 from multiinterval.multi_interval import MultiInterval
@@ -481,7 +482,8 @@ def nums_to_interval(lo: Any, hi: Any) -> MultiInterval:
     try:
         lo, hi = normalize_value(lo), normalize_value(hi)
     except ValueError:  # the only one normalize_value raises is for nan
-        raise UndefinedOperationError(f'invalid bounds for 1788 numsToInterval: {lo!r}, {hi!r}: nan') from None
+        raise UndefinedOperationError(f'invalid bounds for 1788 numsToInterval: {shown(lo)}, {shown(hi)}: '
+                                      f'nan') from None
     if lo > hi or lo == INF or hi == -INF:
-        raise UndefinedOperationError(f'invalid bounds for 1788 numsToInterval: {lo!r}, {hi!r}')
+        raise UndefinedOperationError(f'invalid bounds for 1788 numsToInterval: {shown(lo)}, {shown(hi)}')
     return _bare(lo, hi)

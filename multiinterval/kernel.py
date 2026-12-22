@@ -21,12 +21,14 @@ from typing import Union
 
 from multiinterval.cuts import Cut
 from multiinterval.cuts import Value
+from multiinterval.cuts import _value_repr
 from multiinterval.cuts import above
 from multiinterval.cuts import as_end
 from multiinterval.cuts import as_start
 from multiinterval.cuts import below
 from multiinterval.cuts import end_cut
 from multiinterval.cuts import flag
+from multiinterval.cuts import shown
 from multiinterval.cuts import start_cut
 
 Cuts = Tuple[Cut, ...]
@@ -47,7 +49,7 @@ def piece(lo: Value, hi: Value, lo_closed: bool = True, hi_closed: bool = True) 
     """
     start, end = start_cut(lo, lo_closed), end_cut(hi, hi_closed)
     if start.value > end.value:
-        raise ValueError(f'interval start {lo!r} is after end {hi!r}')
+        raise ValueError(f'interval start {shown(lo)} is after end {shown(hi)}')
     return start, end
 
 
@@ -318,6 +320,10 @@ class Size(NamedTuple):
     rays: int
     length: Union[int, Fraction, float]
     points: int
+
+    def __repr__(self) -> str:
+        # NamedTuple's own, but for a length past python's int-str limit, in hex (its own raises there)
+        return f'{type(self).__name__}(rays={self.rays!r}, length={_value_repr(self.length)}, points={self.points!r})'
 
     def __add__(self, other: Any) -> 'Size':
         if not isinstance(other, Size):

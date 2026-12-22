@@ -44,6 +44,8 @@ from multiinterval.cuts import Cut
 from multiinterval.cuts import Value
 from multiinterval.cuts import as_end
 from multiinterval.cuts import as_start
+from multiinterval.cuts import shortened
+from multiinterval.cuts import shown
 from multiinterval.kernel import Cuts
 from multiinterval.kernel import normalize
 from multiinterval.kernel import pairs
@@ -174,7 +176,7 @@ def _parse_int(body: str, text: str) -> int:
 
 
 def _shown(text: str) -> str:
-    return text if len(text) <= 40 else f'{text[:20]}...{text[-10:]}'
+    return shortened(text, 40)
 
 
 def _tokenize(text: str) -> List[Tuple[str, str]]:
@@ -273,7 +275,7 @@ class _Parser:
             return []  # `[]` and `()` are empty
         if len(numbers) == 1:
             if lo_closed != hi_closed:
-                raise self.error(f'half-open degenerate interval at {numbers[0]!r}')
+                raise self.error(f'half-open degenerate interval at {shown(numbers[0])}')
             return [piece(numbers[0], numbers[0], lo_closed, hi_closed)]  # `(x)` is empty
         if len(numbers) > 2:
             raise self.error('more than two numbers in one interval')

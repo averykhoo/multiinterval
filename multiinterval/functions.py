@@ -60,6 +60,7 @@ from multiinterval.applicator import warn
 from multiinterval.cuts import Value
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import normalize_value
+from multiinterval.cuts import shown
 from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
@@ -203,7 +204,7 @@ def _check_base(base: Any) -> Value:
     except ValueError:  # nan
         value = None
     if value is None or not (0 < value < INF) or value == 1:
-        raise ValueError(f'a logarithm needs a finite base > 0 other than 1, got {base!r}')
+        raise ValueError(f'a logarithm needs a finite base > 0 other than 1, got {shown(base)}')
     return value
 
 

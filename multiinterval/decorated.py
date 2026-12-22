@@ -758,7 +758,7 @@ def _step(x: 'DecoratedInterval', name: str, ndigits: Optional[int] = None) -> '
     defined = _inside(x, _REALS)
     restricted = everywhere = defined
     if defined:
-        unit = Fraction(1) if ndigits is None else Fraction(10) ** -ndigits
+        unit = Fraction(1) if ndigits is None else Fraction(10) ** -int(ndigits)  # numpy's ints wrap
         for p in _exact(x):
             values = _quietly(step, p, *args)
             if not (values.is_degenerate and values.is_contiguous):

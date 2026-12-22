@@ -854,3 +854,9 @@ def test_a_non_str_is_a_type_error_that_names_a_str(text_parser, value):
     with pytest.raises(TypeError) as error:
         text_parser(value)
     assert str(error.value) == f'expected a str, got {type(value).__name__}'
+
+
+def test_half_open_point_past_the_int_str_limit_is_refused_with_its_reason():
+    """`[0x..., )` of one huge number: not python's `Exceeds the limit (4300 digits)` (IV-77)"""
+    with pytest.raises(ValueError, match=r'half-open degenerate interval at 0x31e2\w+\.\.\.0000000000$'):
+        parse(f'[{hex(10 ** 5000)})')

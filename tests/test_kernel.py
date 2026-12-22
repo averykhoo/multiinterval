@@ -332,3 +332,32 @@ def test_restrict_keeps_the_operands_own_cuts(a, region):
 def test_normalize_tie_table(pieces_, expected):
     result = normalize(piece(*p) for p in pieces_)
     assert result == expected and types(result) == types(expected)
+
+
+@pytest.mark.parametrize('s, text', [
+    (Size(0, 0, 0), 'Size(rays=0, length=0, points=0)'),
+    (Size(1, -1, 0), 'Size(rays=1, length=-1, points=0)'),
+    (Size(0, Fraction(1, 3), 1), 'Size(rays=0, length=Fraction(1, 3), points=1)'),
+    (Size(2, 0.1, -1), 'Size(rays=2, length=0.1, points=-1)'),
+    (Size(0, inf, 1), 'Size(rays=0, length=inf, points=1)'),
+])
+def test_size_repr_is_the_named_tuples(s, text):
+    assert repr(s) == str(s) == f'{s}' == text
+    assert eval(repr(s), {'Size': Size, 'Fraction': Fraction, 'inf': inf}) == s
+
+
+@pytest.mark.parametrize('length', [10 ** 5000, -(10 ** 5000), Fraction(1, 10 ** 5000), Fraction(10 ** 5000, 3)],
+                         ids=['int', 'negative', 'denominator', 'numerator'])
+def test_size_repr_past_the_int_str_limit(length):
+    """an int part python will not write in decimal is in hex, so `repr` neither raises nor loses it (IV-77)"""
+    s = Size(0, length, 1)
+    assert repr(s).startswith('Size(rays=0, length=') and '0x' in repr(s)
+    assert eval(repr(s), {'Size': Size, 'Fraction': Fraction}) == s
+
+
+def test_reversed_piece_names_a_huge_end_shortened():
+    """python's own `Exceeds the limit (4300 digits)` hid the reason (IV-77); an ordinary end reads as before"""
+    with pytest.raises(ValueError, match=r'^interval start 0x31e2\w+\.\.\.0000000000 is after end 0$'):
+        piece(10 ** 5000, 0)
+    with pytest.raises(ValueError, match=r'^interval start Fraction\(1, 3\) is after end 0\.25$'):
+        piece(Fraction(1, 3), 0.25)

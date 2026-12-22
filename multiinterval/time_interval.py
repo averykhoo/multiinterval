@@ -115,6 +115,7 @@ from typing import Self
 from typing import Tuple
 from typing import TypeVar
 
+from multiinterval import fmt
 from multiinterval import kernel
 from multiinterval.cuts import Cut
 from multiinterval.cuts import Value
@@ -123,6 +124,7 @@ from multiinterval.cuts import end_cut
 from multiinterval.cuts import flag
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import normalize_value
+from multiinterval.cuts import shortened
 from multiinterval.cuts import start_cut
 from multiinterval.kernel import Size
 from multiinterval.multi_interval import MultiInterval
@@ -310,14 +312,19 @@ def _nat_refused(method: F) -> F:
 def _whole_microseconds(v: Value, accessor: str) -> int:
     us = Fraction(v) * _US
     if us.denominator != 1:
-        raise ValueError(f'{v} s is not a whole number of microseconds, so it has no datetime or timedelta; '
+        raise ValueError(f'{_shown(v)} s is not a whole number of microseconds, so it has no datetime or timedelta; '
                          f'`{accessor}` gives it exactly')
     return int(us)
 
 
 def _fraction_text(v: Value) -> str:
-    v = Fraction(v)
-    return str(v.numerator) if v.denominator == 1 else f'{v.numerator}/{v.denominator}'
+    """exact, and never raising: an int part past python's int-str limit is in hex"""
+    return fmt.format_value(Fraction(v))
+
+
+def _shown(v: Value) -> str:
+    """the value for an error message, a huge one shortened"""
+    return shortened(_fraction_text(v))
 
 
 class _Bound:
@@ -619,7 +626,7 @@ class _TimeInterval:
         """the exact length in seconds, the gaps left out; ValueError when unbounded"""
         size = self._mi.size
         if size.rays:
-            raise ValueError(f'{self} is unbounded: it has no total length; `size` gives its rays')
+            raise ValueError(f'{self._shown()} is unbounded: it has no total length; `size` gives its rays')
         return size.length
 
     @property
@@ -629,8 +636,8 @@ class _TimeInterval:
         try:
             return _dt.timedelta(microseconds=us)
         except OverflowError:
-            raise OverflowError(f'{self.total_seconds} s is past timedelta; `total_seconds` gives it exactly') \
-                from None
+            raise OverflowError(f'{_shown(self.total_seconds)} s is past timedelta; `total_seconds` gives it '
+                                f'exactly') from None
 
     # READ-OUTS
 
@@ -644,7 +651,7 @@ class _TimeInterval:
         try:
             return self._from_us(us)
         except OverflowError:
-            raise OverflowError(f'{v} s is outside the range of {self._scalar_name} (in the display zone); '
+            raise OverflowError(f'{_shown(v)} s is outside the range of {self._scalar_name} (in the display zone); '
                                 f'`{accessor}` gives it exactly') from None
         except ValueError as e:  # a tzinfo under which no datetime reads as this instant
             raise ValueError(f'{e}; `{accessor}` gives it exactly') from None
@@ -702,23 +709,24 @@ class _TimeInterval:
         """
         import pandas as pd
         if len(self._mi) != 1:
-            raise ValueError(f'a pd.Interval is one piece; {self} has {len(self._mi)}: [p.to_pandas() for p in A]')
+            raise ValueError(f'a pd.Interval is one piece; {self._shown()} has {len(self._mi)}: '
+                             f'[p.to_pandas() for p in A]')
         if not self._mi.is_finite:
-            raise ValueError(f'{self} has an infinite end, and pandas has no infinite {self._pandas_name}')
+            raise ValueError(f'{self._shown()} has an infinite end, and pandas has no infinite {self._pandas_name}')
         (lo, lo_closed, hi, hi_closed), = kernel.pieces(self._mi.cuts)
         return pd.Interval(self._pandas_end(pd, lo), self._pandas_end(pd, hi), closed=_CLOSED[lo_closed, hi_closed])
 
     def _pandas_end(self, pd: Any, v: Value) -> Any:
         ns = Fraction(v) * _NS
         if ns.denominator != 1:
-            raise ValueError(f'{v} s is not a whole number of nanoseconds, so it has no pandas '
+            raise ValueError(f'{_shown(v)} s is not a whole number of nanoseconds, so it has no pandas '
                              f'{self._pandas_name}; `seconds` gives it exactly')
         try:
             if ns % 1000 == 0:  # a whole microsecond: through datetime, unit 'us' (to year 9999)
                 return self._pandas_scalar(pd, self._out(v, 'seconds'))
             return self._pandas_ns(pd, int(ns))  # unit 'ns': 1677 to 2262
         except (OverflowError, pd.errors.OutOfBoundsDatetime, pd.errors.OutOfBoundsTimedelta):
-            raise ValueError(f'{v} s is past the range of a pandas {self._pandas_name}; `seconds` gives it '
+            raise ValueError(f'{_shown(v)} s is past the range of a pandas {self._pandas_name}; `seconds` gives it '
                              f'exactly') from None
 
     # FORMATTING
@@ -765,6 +773,10 @@ class _TimeInterval:
         if not texts:
             return '{}'
         return texts[0] if len(texts) == 1 else '{ ' + ' , '.join(texts) + ' }'
+
+    def _shown(self) -> str:
+        """`str(self)` for an error message, a huge one shortened"""
+        return shortened(str(self), 1000)
 
     def _end_text(self, v: Value) -> str:
         if v == math.inf:
