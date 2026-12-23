@@ -962,7 +962,7 @@ class MultiInterval:
                 out.append(kernel.piece(lo - distance, hi + distance, lo_closed, hi_closed))
                 continue
             if any(isinstance(end, float) is not is_float and not ops.is_infinite(end) for end in (lo, hi)):
-                return self._wrap(ops.add(self._cuts, kernel.piece(-distance, distance)))  # floats and exact ends
+                return self._wrap(ops.mixed_sum(ops.ADD, self._cuts, kernel.piece(-distance, distance)))
             new_lo, new_hi = ops._sub(lo, distance), ops._add(hi, distance)  # python's own `inf + 10 ** 400` raises
             assert new_lo is not None and new_hi is not None  # only inf - inf has no value
             out.append(kernel.piece(new_lo, new_hi, lo_closed, hi_closed))

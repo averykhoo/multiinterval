@@ -1094,7 +1094,8 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         def end(v: Any, closed: bool, from_float: bool, start: bool) -> Tuple[Value, bool]:
             return (fn if from_float else exact_fn).end(v, closed, DOWN if start else UP)
         ys = _square_ends(b)
-        corners = [(x + y, xc and yc, xf or yf) for x, xc, xf in _square_ends(a) for y, yc, yf in ys]
+        corners = [(x + y, xc and yc, xf or yf, x_side + y_side)
+                   for x, xc, xf, x_side in _square_ends(a) for y, yc, yf, y_side in ys]
         return ops.outer_ends(squares, _near_squares(corners), end)
     with silenced(Warning):  # outward, the probe: which ends of the squares come from exact ends alone
         keep = ops.exact_ends(ops.add(ops.power(a, 2, outward=True), ops.power(b, 2, outward=True), outward=True))
@@ -1111,9 +1112,12 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
 
 def _square_ends(a: Cuts) -> List[ops.Corner]:
     """the ends of the squares of a's pieces; the 0 a piece reaches is the exact 0, from a float 0.0 too (D-35 (c))"""
-    out: List[ops.Corner] = [(0, True, False) for lo, _, hi, _ in kernel.pieces(a) if lo < 0 < hi]
-    return out + [(v * v, closed, from_float and not (closed and v == 0))
-                  for v, closed, from_float in ops.finite_ends(a)]
+    out: List[ops.Corner] = [(0, True, False, -1) for lo, _, hi, _ in kernel.pieces(a) if lo < 0 < hi]
+    for v, closed, from_float, side in ops.finite_ends(a):
+        # squaring turns the ends below 0 round, and a 0 is where the squares start
+        out.append((v * v, closed, from_float and not (closed and v == 0),
+                    side if v > 0 else -side if v < 0 else -abs(side)))
+    return out
 
 
 def _near_squares(corners: List[ops.Corner]) -> ops.Near:
