@@ -161,7 +161,7 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         # a box can locate an end by the divisor's float end where an exact end gives the same value (quotient 0):
         # `[34/25, 1.7] % [5/2, 3.0]` starts at 34/25 % 5/2, exact (IV-83). an open corner counts too: where `x % y`
         # is not 0, x / y is no integer, so % is continuous there and the value is a limit
-        exact_values |= {v for v, _, from_float in corners if not from_float and v != 0}
+        exact_values |= {v for v, _, from_float, _ in corners if not from_float and v != 0}
         return _nearest_union(boxes, exact_values, corners)
     out = []
     for p, box_float in boxes:
@@ -181,10 +181,10 @@ def _remainders(a: Cuts, b: Cuts) -> List[ops.Corner]:
     out: List[ops.Corner] = []
     for pair in kernel.pairs(b):
         unbounded = is_infinite(pair[0].value) or is_infinite(pair[1].value)
-        for (x, x_closed, x_float), (y, y_closed, y_float) in product(xs, ops.finite_ends(pair)):
+        for (x, x_closed, x_float, _), (y, y_closed, y_float, _) in product(xs, ops.finite_ends(pair)):
             if y != 0:  # an open end of the divisor
                 v = x % y
-                out.append((v, x_closed and y_closed, x_float or (y_float and not (unbounded and v == x != 0))))
+                out.append((v, x_closed and y_closed, x_float or (y_float and not (unbounded and v == x != 0)), 0))
     return out
 
 
@@ -231,7 +231,10 @@ def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any], corn
 
 
 def _with_corners(lo: Value, hi: Value, rounded: Pair, near: ops.Near) -> Pair:
-    """`rounded`, the piece `lo` to `hi` of the exact result as it was rounded, out to the corners in that piece"""
+    """
+    `rounded`, the piece `lo` to `hi` of the exact result as it was rounded, out to the corners in that piece. they are
+    closed, so none of them is the number between two pieces, and none needs its side (`ops.Corner`)
+    """
     starts, ends = ([corner for corner in near(v) if lo <= corner[0] <= hi] for v in (lo, hi))
     if not starts and not ends:
         return rounded
@@ -599,20 +602,20 @@ def _nearest_floor(quotient: Cuts, a: Cuts, b: Cuts) -> Cuts:
     (`ops.outer_ends`): `x // y` of two closed ends lies in the result. below that a float is the same number,
     and the types stay as D-134 has them
     """
-    corners: List[ops.Corner] = [(Fraction(x) / y, x_closed and y_closed, x_float or y_float)
-                                 for (x, x_closed, x_float), (y, y_closed, y_float)
+    corners: List[ops.Corner] = [(Fraction(x) / y, x_closed and y_closed, x_float or y_float, 0)
+                                 for (x, x_closed, x_float, _), (y, y_closed, y_float, _)
                                  in product(ops.finite_ends(a), ops.finite_ends(b)) if y != 0]
-    quotients = {v for v, _, from_float in corners if not from_float and v != 0}
+    quotients = {v for v, _, from_float, _ in corners if not from_float and v != 0}
     zeros: ops.ExactEnd = ops.exact_ends(kernel.EMPTY)
     if any(cut.value == 0 for cut in quotient):
         with silenced(Warning):  # the exact call has warned already
             zeros = ops.exact_ends(ops.div(a, b, outward=True))
     floored, exact = _typed_floor(
         quotient, lambda v, start, closed: v in quotients or (v == 0 and zeros(v, start, closed)))
-    if all(-2 ** 53 <= v <= 2 ** 53 for v, _, _ in corners):
+    if all(-2 ** 53 <= v <= 2 ** 53 for v, _, _, _ in corners):
         return ops.round_ends(floored, lambda v, start, closed: exact(v), outward=False)
-    floors: List[ops.Corner] = [(math.floor(v), closed, from_float) for v, closed, from_float in corners if closed]
-    floors += [(cut.value, True, not exact(cut.value)) for cut in floored if not is_infinite(cut.value)]
+    floors: List[ops.Corner] = [(math.floor(v), True, from_float, 0) for v, closed, from_float, _ in corners if closed]
+    floors += [(cut.value, True, not exact(cut.value), 0) for cut in floored if not is_infinite(cut.value)]
     return ops.outer_ends(floored, ops.by_double(floored, floors))
 
 
