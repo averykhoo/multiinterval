@@ -226,7 +226,12 @@ def _check(name, n, c, x=None):
             continue
         assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
                    for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
-    for a, _, b, _ in kernel.pieces(parts):  # and no part of the exact answer is lost
+    # and no part of the exact answer is lost, but one whose enclosure runs into another's (D-152 item 3)
+    grown = kernel.normalize([kernel.piece(_down(a), _up(b), a_closed and _down(a) == a, b_closed and _up(b) == b)
+                              for a, a_closed, b, b_closed in kernel.pieces(true)])
+    for a, _, b, _ in kernel.pieces(kernel.intersection(grown, window.cuts)):
+        if not kernel.intersection(parts, _closed(a, b)):
+            continue
         assert kernel.intersection(result.cuts, _closed(_down(a), _up(b))), \
             f'{where} holds nothing of [{float(a)!r}, {float(b)!r}]'
 
@@ -520,3 +525,11 @@ def test_only_ends_next_to_each_other_cost_a_third_value(monkeypatch, c, calls):
     monkeypatch.setattr(reverse, '_end', lambda *args, **kwargs: seen.append(args) or end(*args, **kwargs))
     reverse.branch_preimage(c.cuts, reverse._SIN.branch(0), isinstance(c, OutwardMultiInterval))
     assert len(seen) == calls
+
+
+def test_two_parts_of_x_with_one_enclosure_hold_one_solution():
+    """the double 1.0 of the first piece's solutions lies outside x, and the second piece's fills their enclosure
+    (D-152 item 3)"""
+    c = M(1, 1.0000000000000002, start_closed=False) | M(1.0000000000000004, F(9007199254740997, 9007199254740992),
+                                                         start_closed=False)
+    _check('pown', 2, c, M(1 + F(1, 10 ** 40), INF))

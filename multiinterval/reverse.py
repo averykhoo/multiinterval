@@ -196,23 +196,21 @@ def branch_preimage(c: Cuts, branch: Branch, outward: bool) -> Cuts:
     >>> format_cuts(branch_preimage(parse('[-1, 9/4]'), named('sqrt', _NON_NEGATIVE), outward=False))
     '[0, 3/2]'
     """
-    out = []
+    out, sources = [], iter(kernel.pairs(c))
+    source: Any = None  # the piece of c that (lo, hi) comes from
     for lo, lo_closed, hi, hi_closed in kernel.pieces(kernel.intersection(c, branch.image)):
+        while source is None or source[1].value < hi:
+            source = next(sources)
         low_end, high_end = (lo, lo_closed), (hi, hi_closed)
         if not branch.increasing:
             low_end, high_end = high_end, low_end
         low, high = _end(branch, *low_end, DOWN, outward), _end(branch, *high_end, UP, outward)
-        if is_float(lo) != is_float(hi) and not outward and ops.mixed(_piece_up_to(hi, c)):
+        if is_float(lo) != is_float(hi) and not outward and ops.mixed(source):
             piece = functions.reaching(partial(_end, branch, outward=False), low_end, high_end, low, high)
         else:
             piece = functions._settled(*low, *high)
         out.append(kernel.piece(piece[0], piece[2], piece[1], piece[3]))
     return kernel.normalize(out)
-
-
-def _piece_up_to(v: Value, c: Cuts) -> Cuts:
-    """the piece of c that holds the points just below v, for a v with such points in c"""
-    return next(p for p in kernel.pairs(c) if p[1].value >= v)
 
 
 def negate(cuts: Cuts) -> Cuts:
