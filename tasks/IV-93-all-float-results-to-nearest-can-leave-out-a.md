@@ -1,0 +1,28 @@
+---
+type: Task
+id: IV-93
+title: All-float results to nearest can leave out a closed end's own answer by one double (%, cos, far sin_rev)
+pri: LATER
+state: open
+deps: []
+source: session 2026-12-23c
+created: 2026-12-23
+moved: 2026-12-23c
+updated: 2026-12-23c
+---
+
+To nearest, a result of all-float operands can leave out by one double the answer python gives at a closed end (found while checking IV-72, IV-81 and IV-88; 2.1.1 has the first too):
+
+- `(-0.3, -1e-20] % 0.1` is `[0.0, 0.1)`; `-1e-20 % 0.1` is 0.1.
+- `cos` over `(0.0, 2 * math.pi]` is `[-1, 1.0)`; the closed end gives 1.0.
+- `sin_rev((-0.9166283267264026, 0.5934365632513043), [3506925376518223.5, 3506925376525256.5])` ends at `...5255.5)`.
+
+## Traps
+
+Mixed operands are done (IV-81, IV-83, IV-88); exact and outward results must stay as they are. D-134 item 1 kept all-float results bit for bit: changing them is the owner's to approve, as D-158 did for gaps.
+
+## Read first
+
+D-134, D-157, D-161, D-162; `.scratch/2026-12-23c/iv88.md` if it still exists
+
+## Log
