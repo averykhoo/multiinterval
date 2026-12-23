@@ -15,7 +15,7 @@ write that heading by hand.
   and is not released: that waits for the owner's go. Every publish gets the D-93 installed trial.
 - Decisions D-148 to D-157 are PROVISIONAL and wait for the owner's review.
 - What is left on the board mostly waits for an owner's decision: IV-72 (all-float results), IV-75 item 1 (D-26),
-  IV-81 (D-116), IV-15's output form, IV-21 (deferred, D-128). IV-88 can be built as it is.
+  IV-81 (D-116), IV-15's output form, IV-21 (deferred, D-128). IV-88 (NOW) can be built without the owner.
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
   lint (D-146).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the
@@ -30,10 +30,9 @@ write that heading by hand.
 
 ## Pushed state (2026-12-23; `git log origin/master..origin/claude/ecstatic-euler-uypenz` regenerates it)
 
-- `origin/master` is `b8524f2` (2026-12-23): session 2026-12-22a's work, merged on the owner's go. Its ci and docs runs
-  are green (the API reference site was deployed); its fuzz x10 is red on one test, whose oracle was wrong (IV-89).
-- IV-89's fix is on `claude/ecstatic-euler-uypenz` only: `master` stays red in `fuzz` until it is merged, which needs
-  the branch's ci and fuzz green (`tools/ci_watch.sh <the branch's code commit>`) and the owner's go.
+- `master` holds all work up to session 2026-12-23b: session 2026-12-22a's (`b8524f2`) and IV-89's test fix
+  (`c097878`), both merged on the owner's go. ci, macos and fuzz x10 were green on the branch for that code (`5cad008`).
+  `b8524f2` itself is red in `fuzz` (IV-89, a wrong test oracle). See `master`'s own runs with `tools/ci_watch.sh`.
 - A macOS job on 3.14 or 3.12 that ends with 0 steps got no runner; it says nothing about the code (D-148).
 - On the owner's machine, to delete or keep (context-engine ASK-26): the worktree `intervals-ce-cutover` (branch
   `ce-cutover`), `C:/Users/user/ce11-rehearsal` and the backup `C:/Users/user/intervals-backup-2026-11-02`.
