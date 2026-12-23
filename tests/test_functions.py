@@ -432,8 +432,13 @@ def nested_close(draw):
     return intersection(normalize(out), b), b
 
 
-def _none_rounded(cuts) -> bool:
-    return not any(isinstance(cut.value, float) and cut.value not in (-INF, INF) for cut in cuts)
+def _unrounded_images(name, a):
+    """the images of the pieces of `a` that have no rounded end. asked per piece, not of f(a): the union of the images can
+    swallow a rounded end, which then shows only as a gap that closed (IV-89)"""
+    for lo, lo_closed, hi, hi_closed in pieces(a):
+        image = apply(name, normalize([piece(lo, hi, lo_closed, hi_closed)]), outward=True)
+        if not any(isinstance(cut.value, float) and cut.value not in (-INF, INF) for cut in image):
+            yield image
 
 
 @pytest.mark.parametrize('name', NAMES)
@@ -443,21 +448,24 @@ def _none_rounded(cuts) -> bool:
 @example(nested=(normalize([piece(Fraction(1, 9) + TINY, 1)]), normalize([piece(Fraction(1, 9), 1)])))  # IV-77: sqrt
 @example(nested=(normalize([piece(Fraction(1, 27) + TINY, 1)]), normalize([piece(Fraction(1, 27), 1)])))  # cbrt
 @example(nested=(normalize([piece(-1 + TINY, 0)]), normalize([piece(-1, 0)])))  # exp10
+@example(nested=(normalize([piece(-INF, -2, False, False), piece(-2 + TINY, -1, False, False)]),  # exp10, IV-89:
+                 normalize([piece(-INF, -2, False, False), piece(-2, -1, False, False)])))  # a swallowed rounded end
 def test_isotone(name, nested):
     """
     the outward class's promise (its docstring), A ⊆ B: f(A) lies within the double cover of f(B); within f(B) itself
-    where no end of f(A) was rounded, and where every finite end of A and B is a float. not always within f(B): an
-    exact end of f(B) stays exact and f(A)'s beside it may be irrational, so a double an ulp past it (IV-77; no input
+    where every finite end of A and B is a float, and so does the image of each piece of A that has no rounded end. not
+    always within f(B): an exact end of f(B) stays exact and f(A)'s beside it may be irrational, so a double an ulp past it (IV-77; no input
     here overflows, or gets a HullWarning or a PrecisionLimitWarning)
     """
     a, b = nested
     with warnings.catch_warnings():
         warnings.simplefilter('ignore')
         small, large = apply(name, a, outward=True), apply(name, b, outward=True)
+        unrounded = list(_unrounded_images(name, a))
         small_floats, large_floats = (apply(name, float_cuts(x, outward=True), outward=True) for x in (a, b))
     assert is_subset(small, float_cuts(large, outward=True)), (name, show(a), show(b), show(small), show(large))
-    if _none_rounded(small):
-        assert is_subset(small, large), (name, show(a), show(b), show(small), show(large))
+    for image in unrounded:
+        assert is_subset(image, large), (name, show(a), show(b), show(image), show(large))
     assert is_subset(small_floats, large_floats), (name, show(a), show(b), show(small_floats), show(large_floats))
 
 

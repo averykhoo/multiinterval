@@ -1081,7 +1081,8 @@ class OutwardMultiInterval(MultiInterval):
     complement, `^`, or the set that `difference`, `cancel_minus` or `cancel_plus` takes away), `A ⊆ B` gives f(A) within the tightest double cover of f(B) (`f(B).rounded()`), and
     within f(B) itself when every finite end of every operand is a float (`rounded()` makes them so,
     outward; an exact constant is an operand too), or when no end of f(A) was rounded (an overflow to
-    `inf` is a rounding). otherwise it may not be: f(B) can keep an exact end where f(A) has a rounded
+    `inf` is a rounding, and a rounded end counts also where it does not show, because two parts of the
+    image met over it and closed a gap). otherwise it may not be: f(B) can keep an exact end where f(A) has a rounded
     one, an ulp past it, also with every end of A and B exact, as in the last example (a square root is
     irrational at A's end and rational at B's). a result with a `HullWarning` or a
     `PrecisionLimitWarning` is wider than its tightest, and can stick out further
