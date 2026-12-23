@@ -29,9 +29,18 @@ own derivative is carried along. so an inner derivative that used the outer `Dua
 `Dual` of the outer run, and its variable's `value` is one; where every op, and every op of the chain rules' formulas
 (of the inner derivative's own chain rule too, for the outer one), is differentiable, it encloses, and the decorations
 prove, as above. an op whose derivative has a kink has none there for the outer one: the second derivative of `abs` at 0
-is the empty set, trv. an inner derivative at a number is at a point of the outer `Dual`'s kind (class, and decorated or not)
-if its function uses that `Dual`, and is called again for it; if not, at a `MultiInterval`, as by itself, which computes
-floats to nearest: write `OutwardMultiInterval(1)` for 1 to have it enclosed
+is the empty set, trv. where the inner function is undefined its derivative is trv, whatever it names.
+
+an inner derivative at a number is at a point of the kind of what it runs in (class, and decorated or not), whether it uses
+that `Dual` or not: in the function of a derivative over an `OutwardMultiInterval`, or of `newton` or `solve`, it encloses,
+and over a `DecoratedInterval` it is decorated. by itself it is at a `MultiInterval`, which computes floats to nearest. so
+it is in a thread that the function starts, if it does not use the outer `Dual`, unless the thread runs in a copy of the
+context (`contextvars.copy_context().run`), and so is one at a `MultiInterval` that is named: `derivative(g, MultiInterval(1))`
+
+a function may be memoised (`functools.lru_cache`): while a derivative runs, its `Dual`s equal no others, so one is not
+answered with another's. (but a cache takes a set of a `MultiInterval` for the same `OutwardMultiInterval`, which are equal,
+and a number for itself wherever the function is called, so what was computed to nearest for the one is not enclosed for
+the other: do not call one memoised function with both)
 
 what does not nest raises `NestedDerivativeError`, a `TypeError`:
 
@@ -125,10 +134,10 @@ class _OnePassRefused(TypeError):
 
 class _OfNumbers:
     """
-    of a derivative at numbers: they are points of a bare `MultiInterval`, unless its function meets an outer `Dual`
-    of another kind. then `kind` is set to that one's set, the call is void whatever became of the `_KindRefused`,
-    and it is made anew at points of that kind: decorated ones do not mix with bare ones, and what an inner derivative
-    computes to nearest would not be enclosed for an `OutwardMultiInterval` outside
+    of a derivative at numbers. they are points of the kind of what it runs in (`_NUMBERS`), and where its function meets
+    an outer `Dual` of another kind all the same, as in a helper thread, which does not know what it runs in, `kind`
+    is set to that one's set, the call is void whatever became of the `_KindRefused`, and it is made anew at points of
+    that kind
     """
     __slots__ = ('kind',)
 
@@ -151,23 +160,65 @@ class _Pass:
     `F` may swallow that). `closed`, a solver's: its function may not use an outer Dual. `mixed` once it met one, or if
     it runs at one. `read` once a derivative of its Duals was read as a bare set, `foreign` once one of another running
     pass was, inside this one: a Dual made by hand may be of either. `loose` for the tag of a Dual made by hand
-    where no pass runs, which is one of its own, done from the start. `numbers`, see `_OfNumbers`: None unless it runs at numbers
+    where no pass runs, which is one of its own, done from the start. `numbers`, see `_OfNumbers`: None unless it runs at
+    numbers. `like` and `derived`, see `_NUMBERS`. `inside` if it runs in another function's call, or at a Dual.
+    `dropped` once a Dual of it became a constant, see `_called`
     """
-    __slots__ = ('began', 'outer', 'refused', 'done', 'closed', 'mixed', 'read', 'foreign', 'loose', 'numbers')
+    __slots__ = ('began', 'outer', 'refused', 'done', 'closed', 'mixed', 'read', 'foreign', 'loose', 'numbers', 'like', 'derived',
+                 'inside', 'dropped')
 
     def __init__(self, outer: Optional['_Pass'] = None, closed: bool = False, mixed: bool = False,
-                 loose: bool = False, numbers: Optional[_OfNumbers] = None) -> None:
+                 loose: bool = False, numbers: Optional[_OfNumbers] = None, like: Any = None) -> None:
         self.began = next(_clock)
         self.outer = outer
         self.closed = closed
         self.mixed = mixed
         self.numbers = numbers
+        self.like = like
         self.done = self.loose = loose
-        self.refused = self.read = self.foreign = False
+        self.refused = self.read = self.foreign = self.derived = self.inside = self.dropped = False
 
 
 # the innermost pass running in this thread or task
 _CURRENT: ContextVar[Optional[_Pass]] = ContextVar('multiinterval_derivative_pass', default=None)
+
+
+class _Points:
+    """a solver's call of its function at bare sets (`_at_points`)"""
+    __slots__ = ('like', 'derived')
+
+    def __init__(self, like: Any) -> None:
+        self.like = like
+        self.derived = False
+
+
+# what the function running in this thread or task was called with: a pass, or a solver's points. a derivative at a number
+# in it is at a point of the kind of `like`: decorated sets do not mix with bare ones, and what a `MultiInterval` computes to
+# nearest is not enclosed for an `OutwardMultiInterval` outside. `derived` once a derivative has run in it
+_NUMBERS: ContextVar[Any] = ContextVar('multiinterval_derivative_numbers', default=None)
+
+
+class _Strays:
+    """`last`, a new number for each pass that ran in nothing this module knows of: by itself, or in a helper thread of a
+    solver's function, which is why the solver looks"""
+    last = 0
+
+
+def _kind(box: Any) -> Any:
+    """the entry of the box whose kind a number beside them has: the first that is not to nearest"""
+    for c in box:
+        like = c
+        while isinstance(like, Dual):
+            like = like._value
+        if type(like) is not MultiInterval and type(getattr(like, 'interval', None)) is not MultiInterval:
+            return like
+    return box[0]
+
+
+def _point(x: Any) -> Any:
+    """the number x as a point, for a derivative at it"""
+    inside = _NUMBERS.get()
+    return MultiInterval(x) if inside is None else _constant(inside.like, x)
 
 
 class _Helper(threading.local):
@@ -181,15 +232,64 @@ _HELPER = _Helper()
 
 
 @contextmanager
-def _running(closed: bool = False, mixed: bool = False, numbers: Optional[_OfNumbers] = None) -> Iterator[_Pass]:
-    """a new pass, the current one inside the block and over after it"""
-    run = _Pass(_CURRENT.get(), closed, mixed, numbers=numbers)
-    token = _CURRENT.set(run)
+def _running(box: Any, closed: bool = False, numbers: Optional[_OfNumbers] = None) -> Iterator[_Pass]:
+    """a new pass at the box, the current one inside the block and over after it"""
+    inside = _NUMBERS.get()
+    run = _Pass(_CURRENT.get(), closed, any(isinstance(c, Dual) for c in box), numbers=numbers, like=_kind(box))
+    if inside is None:
+        _Strays.last = run.began
+    else:
+        inside.derived = True
+    run.inside = run.mixed or inside is not None
+    token, points = _CURRENT.set(run), _NUMBERS.set(run)
     try:
         yield run
     finally:
         run.done = True
         _CURRENT.reset(token)
+        _NUMBERS.reset(points)
+
+
+def _at_points(F: Callable[..., Any], box: Any) -> Tuple[Any, bool]:
+    """
+    what a solver's `F` gives at a box of bare sets, and whether it took a derivative. one in a helper thread of F's own is
+    not known to be the solver's, and at a number would be to nearest: if one ran by itself anywhere in the process
+    meanwhile, F's values are computed again as those of a pass, whose Duals it meets
+    """
+    points = _Points(box[0])
+    token = _NUMBERS.set(points)
+    strays = _Strays.last
+    try:
+        ys = F(*box)
+    finally:
+        _NUMBERS.reset(token)
+    if _Strays.last != strays:
+        ys = _values_by_duals(F, box)
+        return ([_bare(y) for y in ys] if isinstance(ys, list) else _bare(ys)), True
+    return ys, points.derived
+
+
+def _bare(y: Any) -> Any:
+    return y.interval if isinstance(y, DecoratedInterval) else y
+
+
+def _values_by_duals(F: Callable[..., Any], box: Any) -> Any:
+    """the decorated values of a solver's `F`, one or a sequence of them, at a box of bare sets: those of one pass"""
+    box = tuple([DecoratedInterval(c) for c in box])
+    with _running(box, closed=True) as run:
+        ys = _called(F, _seeds(box, run, [(1,)] * len(box)), run)
+
+    def value(y: Any) -> Any:
+        return _parts(y, run)[0] if isinstance(y, Dual) else y
+    return [value(y) for y in ys] if isinstance(ys, (list, tuple)) else value(ys)
+
+
+def _is_defined(F: Callable[..., Any], box: Any) -> bool:
+    """whether a solver's `F` is defined all over a box of bare sets, by its decorated values. where it takes derivatives
+    its bare ones do not show it: the derivative of `x * y + x.sqrt()` by y is x, also below 0"""
+    ys = _values_by_duals(F, box)
+    return all(y.decoration >= Decoration.DEF for y in (ys if isinstance(ys, list) else [ys])
+               if isinstance(y, DecoratedInterval))
 
 
 class _Tangent:
@@ -303,12 +403,17 @@ def _meets(inner: _Pass, other: 'Dual') -> None:
     run: Optional[_Pass] = inner
     outermost = None
     while run is not None and run is not owner:
-        if run.numbers is not None:
+        if run.numbers is not None and _class_of(run.like) != _class_of(kind):
             outermost = run.numbers
         run = run.outer
     if outermost is not None:
         outermost.kind = kind
         raise _KindRefused
+
+
+def _class_of(x: Any) -> Tuple[Any, Any]:
+    """the class of a set, or a decorated one's and that of its interval"""
+    return type(x), type(_bare(x))
 
 
 def _apart(a: _Pass, b: _Pass) -> bool:
@@ -340,8 +445,8 @@ def _is_of(loose: _Pass, run: _Pass) -> bool:
 
 def _closed() -> NestedDerivativeError:
     return NestedDerivativeError(
-        'the function given to newton or solve used the Dual of an outer derivative that is still running: its zeros '
-        'move with that variable, and a Root does not say how')
+        'the function given to newton or solve used a Dual that is not one of its arguments (of a derivative outside, or '
+        'made by hand): its zeros move with that variable, and a Root does not say how')
 
 
 def _by_hand() -> NestedDerivativeError:
@@ -409,6 +514,7 @@ def _times_zero(d: Any) -> Any:
         parts = [_settled(part) for part in d.parts]
         if all(_is_zero(part) for part in parts) and len({
                 (getattr(part, 'decoration', None), *(type(cut.value) for cut in _set(part).cuts)) for part in parts}) == 1:
+            d.owner.dropped = True
             return parts[0]
     return d
 
@@ -454,8 +560,11 @@ class Dual:
                     owner.loose or part._derivative.owner.began >= owner.began):
                 raise NestedDerivativeError('a Dual is two MultiIntervals or two DecoratedIntervals, or Duals of a '
                                             'derivative outside the one it is made in')
-        object.__setattr__(self, '_value', _settled(value))
-        object.__setattr__(self, '_derivative', _Tangent((_settled(derivative),), owner))
+        value, derivative = _settled(value), _settled(derivative)
+        object.__setattr__(self, '_value', value)
+        # where no pass runs one with the derivative 0 is a constant
+        constant = owner.loose and _is_zero(derivative)
+        object.__setattr__(self, '_derivative', derivative if constant else _Tangent((derivative,), owner))
 
     @classmethod
     def variable(cls, x: Any) -> 'Dual':
@@ -511,10 +620,18 @@ class Dual:
         return self
 
     def __eq__(self, other: object) -> bool:
-        """equal parts, equal Duals (a MultiInterval and an OutwardMultiInterval part compare as they do alone)"""
+        """equal parts, equal Duals (a MultiInterval and an OutwardMultiInterval part compare as they do alone). while a
+        derivative runs, its Duals equal no others: a memoised function (`lru_cache`) would give one of another derivative"""
         if not isinstance(other, Dual):
             return NotImplemented
+        if self._runs_in() is not other._runs_in():
+            return False
         return self._value == other._value and self._look() == other._look()
+
+    def _runs_in(self) -> Optional[_Pass]:
+        """the running pass whose variable it varies with, or None"""
+        d = self._derivative
+        return d.owner if isinstance(d, _Tangent) and not d.owner.done else None
 
     def __hash__(self) -> int:
         return hash((self._value, self._look()))
@@ -1207,10 +1324,9 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
 
 
 def _seeds(box: Tuple[Any, ...], run: _Pass, seeds: Any) -> List[Dual]:
-    """the arguments of a pass: `x_k` with the derivatives `seeds[k]`, or None for a constant. (one at a Dual of an outer
-    pass is this pass's all the same, so that its `value` is that Dual)"""
-    return [_new(c, _Tangent([_constant(c, s) for s in seed or (0,)], run)) if seed or isinstance(c, Dual) else Dual.constant(c)
-            for c, seed in zip(box, seeds)]
+    """the arguments of a pass: `x_k` with the derivatives `seeds[k]`. (the pass's own also where they are 0, so that a
+    derivative inside that uses one is a `Dual`, as in the one pass, and the `value` of one at an outer `Dual` is that)"""
+    return [_new(c, _Tangent([_constant(c, s) for s in seed], run)) for c, seed in zip(box, seeds)]
 
 
 def _at_a_kind(go: Callable[[Tuple[Any, ...], Optional[_OfNumbers]], Any], box: Tuple[Any, ...], numbers: bool) -> Any:
@@ -1225,15 +1341,28 @@ def _at_a_kind(go: Callable[[Tuple[Any, ...], Optional[_OfNumbers]], Any], box: 
     except Exception:
         if of.kind is None:
             raise
-    return go(tuple([_constant(of.kind, c.cuts[0].value) for c in box]), None)
+    return go(tuple([_constant(of.kind, _bare(c).cuts[0].value) for c in box]), None)
 
 
 def _plain_pass(F: Callable[..., Any], box: Tuple[Any, ...], j: int, closed: bool = False,
                 numbers: Optional[_OfNumbers] = None) -> Tuple[Any, _Pass]:
-    """`F(c_1, ..., Dual.variable(x_j), ..., c_n)` with `c_k = Dual.constant(x_k)`, and the pass, now over, that the
-    variable's derivative belonged to; `closed` for a solver's"""
-    with _running(closed, any(isinstance(c, Dual) for c in box), numbers) as run:
-        return F(*_seeds(box, run, [(1,) if k == j else None for k in range(len(box))])), run
+    """`F(c_1, ..., Dual.variable(x_j), ..., c_n)` with the derivative 0 for each `c_k`, and the pass, now over, that they
+    belonged to; `closed` for a solver's"""
+    with _running(box, closed, numbers) as run:
+        return _called(F, _seeds(box, run, [(int(k == j),) for k in range(len(box))]), run), run
+
+
+def _called(F: Callable[..., Any], duals: List[Dual], run: _Pass) -> Any:
+    """
+    what F gives at the Duals of `run`. `0 * x` is a constant, so where all that a derivative inside used of `run`'s was that,
+    what it gives is a set (`derivative(lambda y: x * w * y, 1)` at x = 0, x a set and w `run`'s), and it stands for a constant
+    """
+    ys = F(*duals)
+    if not (run.dropped and run.derived):
+        return ys
+    if isinstance(ys, (list, tuple)):
+        return [Dual.constant(y) if isinstance(y, _PART) else y for y in ys]
+    return Dual.constant(ys) if isinstance(ys, _PART) else ys
 
 
 def _parts(y: Dual, run: _Pass) -> Tuple[Any, Tuple[Any, ...]]:
@@ -1275,6 +1404,33 @@ def _lifted(d: Any, run: _Pass) -> Any:
     return Dual.constant(d) if run.mixed and not isinstance(d, Dual) else d
 
 
+def _given(ds: Any, box: Tuple[Any, ...], y: Any, run: _Pass) -> Tuple[Any, ...]:
+    """
+    the derivatives of the output y that `run` gives, where something outside goes on with them: all trv if `y`'s value or
+    the box is. they are derivatives only where y is defined, which they need not show (of `x * y + x.sqrt()` by y it
+    is x), and the outer function's value is made of them alone. (by itself a derivative goes with a value that says so)
+    """
+    if (run.inside or run.mixed) and isinstance(_constant(box[0], 0), DecoratedInterval) and any(
+            _innermost(v).decoration < Decoration.DEF for v in (*box, y) if isinstance(v, (Dual, DecoratedInterval))):
+        return tuple(map(_undefined, ds))
+    return tuple(ds)
+
+
+def _innermost(d: Any) -> Any:
+    """a Dual's value as a set"""
+    while isinstance(d, Dual):
+        d = d._value
+    return d
+
+
+def _undefined(d: Any) -> Any:
+    """a decorated derivative with all its parts trv"""
+    if isinstance(d, Dual):
+        of = d._derivative
+        return _new(_undefined(d._value), of._made(map(_undefined, of.parts)) if isinstance(of, _Tangent) else _undefined(of))
+    return DecoratedInterval(d.interval, Decoration.TRV)
+
+
 def derivative(f: Callable[..., Any], x: Any) -> Any:
     """
     `f'` over `x` (a set or a number): `f(Dual.variable(x)).derivative`, the set that encloses the
@@ -1289,17 +1445,17 @@ def derivative(f: Callable[..., Any], x: Any) -> Any:
     """
     number = isinstance(x, Real) and not isinstance(x, bool)
     if number:
-        x = MultiInterval(x)
+        x = _point(x)
     if not isinstance(x, (Dual, *_PART)):
         raise TypeError(f'expected a MultiInterval, a DecoratedInterval or a number, got {type(x).__name__}')
 
     def go(box: Tuple[Any, ...], numbers: Optional[_OfNumbers]) -> Any:
         y, run = _plain_pass(f, box, 0, numbers=numbers)
         if isinstance(y, Real) and not isinstance(y, bool):
-            return _lifted(_constant(box[0], 0), run)
+            return _given((_lifted(_constant(box[0], 0), run),), box, y, run)[0]
         if not isinstance(y, Dual):
             raise TypeError(f'f returned {type(y).__name__}, not a Dual or a number')
-        return _parts(y, run)[1][0]
+        return _given(_parts(y, run)[1], box, y, run)[0]
     return _at_a_kind(go, (x,), number)
 
 
@@ -1307,8 +1463,8 @@ def derivative(f: Callable[..., Any], x: Any) -> Any:
 # (IV-65), or n passes, pass j with x_j the variable, where F looks at a derivative
 
 def _box(xs: Any) -> Tuple[Any, ...]:
-    """xs as n sets of one kind: a number is a point of the first set's kind (a `MultiInterval` if
-    every entry is a number); a bare set beside a decorated one is refused here, up front, since `f`
+    """xs as n sets of one kind: a number is a point of the first set's kind (if every entry is a number, of what
+    this runs in, or a `MultiInterval`: `_point`); a bare set beside a decorated one is refused here, up front, since `f`
     need not combine the two (a `lambda x, y: x` would never meet the bare `y`)"""
     if not isinstance(xs, (list, tuple)):
         raise TypeError(f'xs is a list or a tuple of sets or numbers, got {type(xs).__name__}')
@@ -1320,7 +1476,9 @@ def _box(xs: Any) -> Tuple[Any, ...]:
     sets = [x for x in xs if isinstance(x, (Dual, *_PART))]
     if len({isinstance(_constant(x, 0), DecoratedInterval) for x in sets}) > 1:
         raise TypeError('xs is MultiIntervals or DecoratedIntervals, not one of each')
-    like = sets[0] if sets else MultiInterval(0)
+    if not sets:
+        return tuple([_point(x) for x in xs])
+    like = sets[0]
     return tuple(x if isinstance(x, (Dual, *_PART)) else _constant(like, x) for x in xs)
 
 
@@ -1335,10 +1493,10 @@ def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any],
     """
     n = len(box)
     if n > 1:
-        with _running(closed, any(isinstance(c, Dual) for c in box), numbers) as run:
+        with _running(box, closed, numbers) as run:
             try:
-                ys = outputs(F(*_seeds(box, run, [[int(j == k) for j in range(n)] for k in range(n)])))
-                rows, values = _read(ys, box, run)
+                ys = outputs(_called(F, _seeds(box, run, [[int(j == k) for j in range(n)] for k in range(n)]), run))
+                rows, values = _read(ys, box, box, run)
                 if not run.refused:  # F may have looked and gone on
                     return [row * n if len(row) == 1 else row for row in rows], values
             except Exception as e:
@@ -1351,7 +1509,7 @@ def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any],
     for j in range(n):
         out, run = _plain_pass(F, box, j, closed, numbers)
         ys = outputs(out)
-        rows, more = _read(ys, box[j:j + 1], run)
+        rows, more = _read(ys, box[j:j + 1], box, run)
         columns.append([row[0] for row in rows])
         values.extend(more)
     if len({len(column) for column in columns}) > 1:
@@ -1359,7 +1517,7 @@ def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any],
     return list(zip(*columns)), values
 
 
-def _read(ys: Any, xs: Tuple[Any, ...], run: _Pass) -> Tuple[List[Tuple[Any, ...]], List[Any]]:
+def _read(ys: Any, xs: Any, box: Any, run: _Pass) -> Tuple[List[Tuple[Any, ...]], List[Any]]:
     """the partials by xs of each output of `run` (one, if they are the same), and the values of those that are Duals"""
     rows, values = [], []
     for y in ys:
@@ -1368,7 +1526,7 @@ def _read(ys: Any, xs: Tuple[Any, ...], run: _Pass) -> Tuple[List[Tuple[Any, ...
             values.append(value)
         else:
             row = tuple([_lifted(_constant(x, 0), run) for x in xs])
-        rows.append(row)
+        rows.append(row if run.closed else _given(row, box, y, run))
     return rows, values
 
 
@@ -1401,8 +1559,8 @@ def gradient(f: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     c_n)` with `c_k = Dual.constant(x_k)`. an `f` that looks at a Dual's derivative (reads
     `.derivative`, prints, hashes, pickles or compares the Dual) gets those n calls instead, after a first
     one that is thrown away. inside the function of another derivative it may use that one's `Dual`s
-    ("derivatives nest" in the module docstring). `f` takes n positional arguments and returns a `Dual` or a number (a constant, whose partials are `[0]`). at
-    n == 1 it is `(derivative(f, x),)`, the same pass
+    ("derivatives nest" in the module docstring). `f` takes n positional arguments and returns a `Dual` or a number (a
+    constant, whose partials are `[0]`). at n == 1 it is `(derivative(f, x),)`, the same pass
 
     decorated, the entries carry the C¹ proof of `derivative`, now in n variables and relative to
     the box: a value and every partial dac or better say every op, and every op of its chain rule's

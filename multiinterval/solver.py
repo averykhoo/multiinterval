@@ -73,7 +73,9 @@ from typing import Tuple
 from multiinterval import kernel
 from multiinterval.applicator import silenced
 from multiinterval.autodiff import Dual
+from multiinterval.autodiff import _at_points
 from multiinterval.autodiff import _closed
+from multiinterval.autodiff import _is_defined
 from multiinterval.autodiff import _parts
 from multiinterval.autodiff import _plain_pass
 from multiinterval.autodiff import _rows
@@ -119,7 +121,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
     with no float inside stop by themselves, but a continuum of zeros is bisected down to `tol`).
     `max_steps` counts **pieces** taken off the stack, not calls of `f`: a piece costs at most two
     calls (on a decorated `Dual` over it, and at a point), and one output unproved up to two more
-    (at its closed ends)
+    (at its closed ends). where `f` takes derivatives, a zero at a point is one call more
 
     >>> from multiinterval import MultiInterval as M
     >>> [str(r.interval) for r in newton(lambda x: x.sin(), M(-4, 4))]  # -pi, 0, pi
@@ -151,7 +153,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
                 continue
             if piece.is_degenerate:
                 # a point: its zero is certain when the value is exactly [0]
-                roots.append(Root(piece, value == type(value)(0)))
+                roots.append(Root(piece, value == type(value)(0) and _is_zero_at(f, piece.inf)))
                 continue
             # a piece wide in magnitude is split by its exponents, not stepped; but one already within
             # tol (below 1 in magnitude) is output next, and a step may still prove its zero first
@@ -269,7 +271,7 @@ def _finish(f: Callable[..., Any], piece: MultiInterval, unique: bool, roots: li
     if not unique:
         cls = type(piece)
         ends = {end for end, closed in ((piece.inf, piece.inf_closed), (piece.sup, piece.sup_closed))
-                if closed and _value_at(f, end) == cls(0)}
+                if closed and _is_zero_at(f, end)}
         if ends:
             roots.extend(Root(cls(end), True) for end in ends)
             work.extend((p, False, _PAST_TOL) for p in piece.difference(*map(cls, ends)).pieces)
@@ -291,14 +293,26 @@ def _evaluate(f: Callable[..., Any], piece: MultiInterval) -> Tuple[MultiInterva
 
 def _value_at(f: Callable[..., Any], point: Any) -> MultiInterval:
     """f's set at a single point, in the outward class"""
-    y = f(OutwardMultiInterval(point))
+    return _point_value(f, OutwardMultiInterval(point))[0]
+
+
+def _is_zero_at(f: Callable[..., Any], point: Any) -> bool:
+    """whether f is defined and exactly 0 at the point"""
+    at = OutwardMultiInterval(point)
+    value, derived = _point_value(f, at)
+    return value == OutwardMultiInterval(0) and (not derived or _is_defined(f, (at,)))
+
+
+def _point_value(f: Callable[..., Any], at: OutwardMultiInterval) -> Tuple[Any, bool]:
+    """f's set there, and whether f took a derivative"""
+    y, derived = _at_points(f, (at,))
     if isinstance(y, Real) and not isinstance(y, bool):
-        return OutwardMultiInterval(y)
+        return OutwardMultiInterval(y), derived
     if isinstance(y, Dual):
         raise _closed()
     if not isinstance(y, MultiInterval):
         raise TypeError(f'f returned {type(y).__name__} for a MultiInterval, not a MultiInterval or a number')
-    return y
+    return y, derived
 
 
 def _point_in(piece: MultiInterval) -> Any:
@@ -468,7 +482,7 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
                 continue
             if all(c.is_degenerate for c in box):
                 # a point: its zero is certain when every value is exactly [0]
-                roots.append(RootBox(box, all(v == type(v)(0) for v in values)))
+                roots.append(RootBox(box, _is_zero_of(F, box)))
                 continue
             J = None
             if not any(_wide(c) for c in box):
@@ -540,8 +554,20 @@ def _outputs(ys: Any, n: int) -> Any:
 
 def _values(F: Callable[..., Any], box: Any) -> tuple:
     """F's sets over the box (or at a point), a number as its point in the outward class"""
+    return _box_values(F, box)[0]
+
+
+def _is_zero_of(F: Callable[..., Any], point: Any) -> bool:
+    """whether F is defined and exactly 0 at the point, a box of degenerate sets"""
+    values, derived = _box_values(F, point)
+    return all(v == type(v)(0) for v in values) and (not derived or _is_defined(F, point))
+
+
+def _box_values(F: Callable[..., Any], box: Any) -> Tuple[tuple, bool]:
+    """`_values`, and whether F took a derivative"""
+    ys, derived = _at_points(F, box)
     values = []
-    for y in _outputs(F(*box), len(box)):
+    for y in _outputs(ys, len(box)):
         if isinstance(y, Real) and not isinstance(y, bool):
             y = OutwardMultiInterval(y)
         if isinstance(y, Dual):
@@ -549,7 +575,7 @@ def _values(F: Callable[..., Any], box: Any) -> tuple:
         if not isinstance(y, MultiInterval):
             raise TypeError(f'F returned {type(y).__name__} for a MultiInterval, not a MultiInterval or a number')
         values.append(y)
-    return tuple(values)
+    return tuple(values), derived
 
 
 def _jacobian(F: Callable[..., Any], box: Any) -> Tuple[Any, bool]:
@@ -824,7 +850,7 @@ def _finish_box(F: Callable[..., Any], box: Any, unique: bool, region: Any, root
     2n boxes; else krawczyk's test on the box inflated within its region"""
     if not unique:
         point = _simplest_point(box)
-        if point is not None and all(v == type(v)(0) for v in _values(F, point)):
+        if point is not None and _is_zero_of(F, point):
             roots.append(RootBox(point, True))
             for k in range(len(box)):
                 p = point[k].inf

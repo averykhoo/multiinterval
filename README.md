@@ -210,7 +210,8 @@ Interval(float('-inf'), float('inf'))
   no derivative (`log` over `[-2, 1]` has `[1, inf]`). derivatives nest to any depth: an inner
   `derivative`, `gradient` or `jacobian` may use the outer `Dual`, and may be taken at it, so
   `derivative(lambda x: x * derivative(lambda y: x * y, 1), 3)` is `[6]` and
-  `derivative(lambda x: derivative(lambda y: y ** 3, x), 2)` is the second derivative `[12]`. `newton` and `solve` take
+  `derivative(lambda x: derivative(lambda y: y ** 3, x), 2)` is the second derivative `[12]`. at a number an
+  inner one computes in the outer one's class, so it encloses where that does. `newton` and `solve` take
   functions with derivatives inside; one of them inside a derivative raises `NestedDerivativeError` (a `TypeError`) where
   its function uses the outer `Dual`, as does a `Dual` made by hand that may be of either derivative. an outer `x.value` in the
   inner function is not seen: it gives the right inner derivative, but drops its dependence on x, so the outer derivative is

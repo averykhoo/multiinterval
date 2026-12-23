@@ -19,6 +19,7 @@ import pickle
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
+from functools import lru_cache
 
 import pytest
 from flint import arb
@@ -521,14 +522,15 @@ def test_the_parts_of_what_an_inner_derivative_gives():
 
 
 def test_an_inner_derivative_at_a_number():
-    """its point is of the outer Dual's kind, at any depth, where the two meet; a bare `MultiInterval` where they do not"""
+    """its point is of the outer Dual's kind, at any depth, where the two meet; a `MultiInterval` by itself. it is called again only
+    in a thread that does not know the outer one"""
     calls = []
 
     def f(x):
         return x * derivative(lambda y: calls.append(y) or y.exp() * x, 1)  # e x**2
     for x in (O(1), DecoratedInterval(O(1)), DecoratedInterval(M(1))):
         d = derivative(f, x)
-        assert type(d) is type(x) and len(calls) == 2
+        assert type(d) is type(x) and len(calls) == 1
         calls.clear()
         d = d.interval if isinstance(d, DecoratedInterval) else d
         assert type(d) is type(getattr(x, 'interval', x)) and abs(float(d.mid()) - 2 * math.e) < 1e-12
@@ -538,7 +540,13 @@ def test_an_inner_derivative_at_a_number():
     calls.clear()
     with ctx.workprec(200):
         assert _inside(derivative(f, O(1)), 2 * arb(1).exp())
-    assert abs(float(derivative(f, M(1)).mid()) - 2 * math.e) < 1e-12 and len(calls) == 3  # twice in O above, once here
+    assert abs(float(derivative(f, M(1)).mid()) - 2 * math.e) < 1e-12 and len(calls) == 2
+    calls.clear()
+    with ThreadPoolExecutor(1) as pool:
+        for x in (O(1), DecoratedInterval(O(1)), DecoratedInterval(M(1))):
+            assert derivative(lambda x: pool.submit(f, x).result(), x) == derivative(f, x)  # noqa: B023 called in the loop
+    assert len(calls) == 3 * (2 + 1)
+    calls.clear()
     assert [r.unique for r in newton(lambda x: f(x) - 1, O(0, 4))] == [True]
     assert gradient(lambda x: gradient(lambda y, z: x * y * z, [2, 3])[0], [DecoratedInterval(O(5))]) == (
         DecoratedInterval(O(3)),)
@@ -950,3 +958,265 @@ def test_higher_derivatives_over_wide_sets(name, body):
                 assert p not in x or _inside(d.interval, ball) is not False, (name, x, p, d, ball)
             if edge and any(p in x and edge(Q(p)) == 0 for p in points):  # no derivative there, and it says so
                 assert d.decoration < Decoration.DAC, (name, x, d)
+
+
+# AT A NUMBER in the function of a derivative or a solver
+
+SLOPED = {  # g, and g' in arb
+    'exp': (lambda u: u.exp(), lambda c: c.exp()),
+    'sin': (lambda u: u.sin(), lambda c: c.cos()),
+    'u**3': (lambda u: u ** 3, lambda c: 3 * c * c),
+    'atan(sinh)': (lambda u: u.sinh().atan(), lambda c: 1 / c.cosh()),
+    '1/(1 + u*u)': (lambda u: 1 / (1 + u * u), lambda c: -2 * c / (1 + c * c) ** 2),
+}
+
+
+def _in_a_thread(f):
+    """f() in a thread that has no context of the caller"""
+    out = []
+    thread = threading.Thread(target=lambda: out.append(f()))
+    thread.start()
+    thread.join()
+    return out[0]
+
+
+INNER = {  # d/dy (x y - g(y)) at c, so x - g'(c)
+    'derivative': lambda g, x, c: derivative(lambda y: x * y - g(y), c),
+    'apart': lambda g, x, c: x - derivative(g, c),
+    'gradient': lambda g, x, c: gradient(lambda y, z: x * y - g(y) * z, [c, 1])[0],
+    'jacobian': lambda g, x, c: jacobian(lambda z, y: (z, x * y - g(y)), [1, c])[1][1],
+    'two deep': lambda g, x, c: derivative(lambda y: derivative(lambda z: (x * z - g(z)) * y, c), 1),
+    'looked at': lambda g, x, c: gradient(lambda y, z: (x * y - g(y)) * z if y.derivative is not None else y, [c, 1])[0],
+    'thread': lambda g, x, c: _in_a_thread(lambda: derivative(lambda y: x * y - g(y), c)),
+}
+
+
+@settings(max_examples=150, deadline=None)
+@given(st.sampled_from(sorted(SLOPED)), st.sampled_from(sorted(INNER)), st.floats(-3, 3, allow_subnormal=False),
+       st.sampled_from([1, 3, Q(1, 7), -2]))
+@example('u**3', 'derivative', 0.1, 1)
+@example('u**3', 'thread', 0.1, 1)
+def test_a_solver_loses_no_zero_to_a_derivative_at_a_number(name, how, c, scale):
+    """the zero of scale x - g'(c): in the root there is, which is unique, by newton and by solve; and an outer
+    derivative of it times x encloses"""
+    g, slope = SLOPED[name]
+
+    def f(x):
+        return INNER[how](g, scale * x, c)
+
+    def holds(s, ball):
+        return _inside(s, ball) is not False
+    with ctx.workprec(300):
+        zero = slope(_arb(c)) / _arb(scale)
+        found = newton(f, M(-300, 300))
+        assert len(found) == 1 and found[0].unique and holds(found[0].interval, zero), (found, zero)
+        for F, second in ((lambda x, w: (f(x), w - x), zero), (lambda x, w: (f(x) + w, w), _arb(0)),
+                          (lambda x, w: (w - 2, f(x)), _arb(2))):
+            boxes = solve(F, [M(-300, 300)] * 2)
+            assert len(boxes) == 1 and boxes[0].unique, boxes
+            assert holds(boxes[0].box[0], zero) and holds(boxes[0].box[1], second), (boxes, zero)
+        for x in (O(2), DecoratedInterval(O(2))):  # d/dx x (scale x - g'(c))
+            d = derivative(lambda x: x * f(x), x)
+            assert holds(getattr(d, 'interval', d), 4 * _arb(scale) - slope(_arb(c))), d
+
+
+def test_the_kind_of_a_number():
+    """that of what runs: put back after an exception, not another thread's, and a class that is named is kept"""
+    def at_one(kinds):
+        derivative(lambda y: kinds.append(type(y.value)) or y, 1)
+        gradient(lambda y, z: kinds.append(type(z.value)) or y, [1, 2])
+        return kinds
+    assert at_one([]) == [M, M]
+    for x, kind in ((O(1), O), (M(1), M), (DecoratedInterval(O(1)), DecoratedInterval)):
+        kinds = []
+        derivative(lambda x: at_one(kinds) and x, x)
+        assert kinds == [kind] * 2
+        with pytest.raises(ZeroDivisionError):
+            derivative(lambda x: 1 // 0, x)
+        assert at_one([]) == [M, M]
+    kinds = []
+    newton(lambda x: at_one(kinds) and x, M(-1, 2))
+    solve(lambda x, y: at_one(kinds) and (x, y), [M(-1, 2)] * 2)
+    assert set(kinds) == {O, DecoratedInterval} and at_one([]) == [M, M]
+    with pytest.raises(ZeroDivisionError):
+        newton(lambda x: 1 // 0 if isinstance(x, M) else x, M(-1, 2))
+    assert at_one([]) == [M, M]
+    kinds = []
+    derivative(lambda x: x * derivative(lambda y: kinds.append(type(y.value)) or y, M(1)), O(1))
+    derivative(lambda x: _in_a_thread(lambda: at_one(kinds)) and x, O(1))
+    assert kinds == [M] * 3
+
+    def values():  # a generator's steps are run by whoever asks for them
+        while True:
+            yield at_one([])[0]
+    each = values()
+    assert next(each) is M
+    derivative(lambda x: kinds.append(next(each)) or x, O(1))
+    assert kinds[-1] is O and next(each) is M
+
+
+def test_numbers_beside_what_a_function_does_not_vary_with():
+    """a partial by one variable, and `0 * x`: a TypeError of a decorated and a bare set before"""
+    D = DecoratedInterval
+    assert derivative(lambda x: x * derivative(lambda y: y ** 2 + 0 * x, 1), D(O(3))) == D(O(2))
+    assert derivative(lambda x: x * derivative(lambda y: y ** 2 * x ** 0, 1), D(O(3))) == D(O(2))
+    looked = gradient(lambda x, w: x * derivative(lambda y: y * w, 1) if x.derivative is not None else x, [D(O(2)), D(O(3))])
+    assert looked == (D(O(3)), D(O(2)))
+    assert [r.unique for r in newton(lambda x: x - derivative(lambda y: y ** 2, 1), O(0, 5))] == [True]
+
+
+def test_zero_times_the_outer_variable():
+    """`0 * w` does not vary, so an inner derivative of it is a set, which its function may return"""
+    def two_deep(x):
+        return derivative(lambda w: derivative(lambda z: x * w * z, 1), 1)
+    assert two_deep(O(0)) == O(0) and two_deep(O(3)) == O(3)
+    assert [(r.interval, r.unique) for r in newton(two_deep, O(-1, 1))] == [(O(0), True)]
+    assert jacobian(lambda a, b: (derivative(lambda z: 0 * a * z, 1), a * b), [2, 3]) == ((M(0), M(0)), (M(3), M(2)))
+    with pytest.raises(TypeError, match='not a Dual or a number'):
+        derivative(lambda x: derivative(lambda y: x.value * y, 1), 3)
+
+
+# MEMOISED functions
+
+CACHED = {
+    'cube': lambda u: u ** 3, 'exp': lambda u: u.exp() * u, 'over': lambda u: 1 / (u * u + 1),
+    'nested': lambda u: derivative(lambda t: t ** 3 * u, 2), 'second': lambda u: derivative(lambda t: t ** 4, u),
+}
+USES = {
+    'derivative': lambda g, x: derivative(g, x),
+    'twice in one': lambda g, x: derivative(lambda t: g(t) * g(t) + g(x), x),
+    'gradient': lambda g, x: gradient(lambda a, b: g(a) * g(b), [x, x]),
+    'gradient, apart': lambda g, x: gradient(lambda a, b: g(a) - 2 * g(b), [x, x + 1]),
+    'jacobian': lambda g, x: jacobian(lambda a, b: (g(b), g(a) * b), [x, x]),
+    'second derivative': lambda g, x: derivative(lambda t: derivative(g, t), x),
+    'both variables': lambda g, x: derivative(lambda s: g(s) * derivative(lambda t: g(t) * g(s), x), x),
+    'inner apart': lambda g, x: derivative(lambda s: g(s) * derivative(g, x), x),
+    'by hand': lambda g, x: (g(Dual.variable(x)) * Dual.variable(x)).derivative,
+    'constant by hand': lambda g, x: derivative(lambda t: g(t) * g(Dual.constant(x)) * g(Dual.variable(x)).value, x),
+    'newton': lambda g, x: newton(lambda t: g(t) - Q(1, 3), O(0, 3)),
+    'newton, nested': lambda g, x: newton(lambda t: t * derivative(lambda y: g(y) * t, O(1)) - 1
+                                          if isinstance(t, M) else t * derivative(lambda y: g(y) * t, 1) - 1, O(0.25, 3)),
+    'solve': lambda g, x: solve(lambda a, b: (g(a) - Q(1, 3), g(b) - g(a)), [O(0, 2)] * 2, max_steps=40),
+}
+
+
+@settings(max_examples=100, deadline=None)
+@given(st.sampled_from(sorted(CACHED)),
+       st.lists(st.tuples(st.sampled_from(sorted(USES)), st.sampled_from([1, 2, Q(1, 2), 3])), min_size=2, max_size=5),
+       st.sampled_from([M, O, lambda x: DecoratedInterval(O(x))]))
+@example('cube', [('derivative', 3)] * 2, M)
+@example('cube', [('gradient', 2)], M)
+@example('cube', [('newton', 1)] * 2, M)
+def test_a_memoised_function_is_the_function(name, uses, kind):
+    """within a pass, from one to the next, nested, and in the solvers"""
+    f = CACHED[name]
+    g = lru_cache(None)(f)
+    # a `MultiInterval` equals an `OutwardMultiInterval`, so to a cache a Dual by hand of the one is that of the other
+    assume(kind is not M or not any('hand' in use for use, _ in uses) or not any(use[:3] in ('new', 'sol') for use, _ in uses))
+    for use, x in uses:
+        assert USES[use](g, kind(x)) == USES[use](f, kind(x)), use
+
+
+def test_duals_of_a_running_derivative_equal_no_others():
+    kept = []
+
+    def f(x):
+        kept.append(x)
+        assert x == x and x == Dual(x.value, x.derivative) and hash(x) == hash(Dual(x.value, x.derivative))
+        assert x != Dual.constant(M(3)) and Dual.constant(M(3)) == Dual.constant(M(3))
+        assert all(x != before for before in kept[:-1])
+        assert derivative(lambda y: M(int(y == x or x == y)) * y, 3) == M(0)
+        return x
+    derivative(f, 3)
+    derivative(f, 3)
+    assert kept[0] == kept[1] == Dual.variable(M(3)) and hash(kept[0]) == hash(kept[1])
+
+
+# WHERE THE INNER FUNCTION IS UNDEFINED
+
+PARTIAL = {  # a function of x, where it is defined
+    'sqrt': (lambda x: x.sqrt(), lambda r: r >= 0),
+    'log': (lambda x: x.log(), lambda r: r > 0),
+    'log1p': (lambda x: x.log1p(), lambda r: r > -1),
+    'asin': (lambda x: x.asin(), lambda r: abs(r) <= 1),
+    'acosh': (lambda x: x.acosh(), lambda r: r >= 1),
+    'atanh': (lambda x: x.atanh(), lambda r: abs(r) < 1),
+    'acoth': (lambda x: x.acoth(), lambda r: abs(r) > 1),
+    '1 / (x + 2)': (lambda x: 1 / (x + 2), lambda r: r != -2),
+    '(x + 2) ** -3': (lambda x: (x + 2) ** -3, lambda r: r != -2),
+    'x ** 1/2': (lambda x: x ** 0.5, lambda r: r >= 0),
+    'x ** x': (lambda x: x ** x, lambda r: r > 0),
+    '0 * log': (lambda x: 0 * x.log(), lambda r: r > 0),
+    'sqrt(1 - x) of 3': (lambda x: (1 - x).rootn(4), lambda r: r <= 1),
+}
+AROUND = {  # x, of a derivative that does not name h(x) in what it gives
+    'added': lambda h, x: derivative(lambda y: x * y + h(x), 1),
+    'gradient': lambda h, x: gradient(lambda y, z: x * y + h(x) + z, [1, 2])[0],
+    'jacobian': lambda h, x: jacobian(lambda y, z: (z, x * y + h(x)), [1, 2])[1][0],
+    'at it': lambda h, x: x - 5 + derivative(lambda y: 5 * y, h(x)),
+    'a number at it': lambda h, x: x - 5 + gradient(lambda y, z: 5 * z, [h(x), 1 + 0 * x])[1],
+    'two deep': lambda h, x: derivative(lambda y: derivative(lambda z: x * y * z + h(x), 1), 1),
+    'in the middle': lambda h, x: derivative(lambda y: x * y + derivative(lambda z: h(x) + z, 1), 1),
+    'constant': lambda h, x: x + derivative(lambda y: h(x) + 0 * y, 1),
+    'thread': lambda h, x: _in_a_thread(lambda: derivative(lambda y: x * y + h(x), 1)),
+}
+
+
+@settings(max_examples=120, deadline=None)
+@given(st.sampled_from(sorted(PARTIAL)), st.sampled_from(sorted(AROUND)),
+       st.sampled_from([-3, -2, Q(-3, 2), -1, Q(-1, 2), 0, Q(1, 2), 1, 2, 4]), st.sampled_from([(-9, 9), (0, 0), (0, 3), (-3, 1)]))
+@example('sqrt', 'added', -2, (-9, 9))
+def test_no_zero_is_proved_where_the_inner_function_is_undefined(name, how, r, around):
+    h, defined = PARTIAL[name]
+    wide = O(r + around[0], r + around[1])
+
+    def f(x):
+        return AROUND[how](h, x) - r
+    for found in ([(q.interval, q.unique) for q in newton(f, wide, max_steps=40)],
+                  [(q.box[0], q.unique) for q in solve(lambda x, w: (f(x), w - 1), [wide, O(0, 3)], max_steps=40)],
+                  [(q.box[1], q.unique) for q in solve(lambda w, x: (w - x, f(x)), [wide, wide], max_steps=40)]):
+        assert not any(unique and r in s for s, unique in found) or defined(r), found
+        assert any(r in s for s, _ in found) or not defined(r), found
+    if not defined(r):
+        d = derivative(lambda x: x * AROUND[how](h, x), DecoratedInterval(wide))
+        assert d.decoration is Decoration.TRV, d
+
+
+def test_an_output_that_is_defined_keeps_its_decoration():
+    """a jacobian's rows are each decorated by their own output"""
+    seen = []
+
+    def f(x):
+        rows = jacobian(lambda y, z: (x * y + x.sqrt(), x * z), [1, 2])
+        seen.extend(e.value.decoration if isinstance(e, Dual) else e.decoration for row in rows for e in row)
+        return rows[1][1]
+    assert derivative(f, DecoratedInterval(O(-1, 1))) == DecoratedInterval(O(1))
+    assert seen == [Decoration.TRV] * 2 + [Decoration.COM] * 2
+    # by itself a derivative goes with the value, which says it
+    root = DecoratedInterval(O(-1, 1)).sqrt()
+    assert derivative(lambda y: y + root, DecoratedInterval(O(1))) == DecoratedInterval(O(1))
+    # inside another one it does not, whether it uses that one's Dual or not, and nor do the outer derivatives in it
+    assert derivative(lambda x: x * derivative(lambda y: y + root, 1), DecoratedInterval(O(1))).decoration is Decoration.TRV
+    kept = []
+    derivative(lambda x: kept.append(derivative(lambda y: x * y + root, 1).derivative) or x, DecoratedInterval(O(1)))
+    assert kept == [DecoratedInterval(O(1), Decoration.TRV)]
+
+
+def test_a_slope_joined_of_three_derivatives():
+    """d/da d/db of a b ** (a - 1), the slope of b ** a, at b = 0 and a = 1: it jumps there. the 1 that joins it at b = 0
+    is a Dual of a's derivative beside those of b's"""
+    for lift in (O, lambda x: DecoratedInterval(O(x))):
+        d = derivative(lambda a: derivative(lambda b: b * derivative(lambda c: c ** a, b), lift(0)), lift(1))
+        assert d == (DecoratedInterval(O(), Decoration.TRV) if isinstance(d, DecoratedInterval) else O())
+
+
+def test_a_solver_says_what_dual_it_was_given():
+    kept = []
+    derivative(lambda y: kept.append(y) or y, 3)
+    for other in (kept[0], Dual.variable(O(2))):
+        try:
+            newton(lambda x: x - other, O(0, 5))
+        except NestedDerivativeError as e:
+            assert 'not one of its arguments' in str(e) and 'running' not in str(e)
+    with pytest.raises(NestedDerivativeError, match='not one of its arguments'):
+        derivative(lambda x: x * len(newton(lambda y: y - x, O(0, 5))), O(1))
