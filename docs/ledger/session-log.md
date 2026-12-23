@@ -4,10 +4,23 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-23a · kind: open
+## 2026-12-23a · kind: close
 
-- **opened:** 2026-12-23T04:52:50+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-22a
+- **rows:** IV-89 (closed)
+- **receipts:**
+  - guards: 502 passed (tests/test_functions.py), 33 passed (isotone, fuzz profile), lint: green;
+    whole gate left to CI
+  - read: HANDOFF, CLAUDE.md, the fuzz log
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-22a
+- **summary** (the owner digest):
+  - Branch merged to master (b8524f2) on the owner's go; ci and docs green, macOS got no runner,
+    fuzz x10 red on test_isotone[exp10]
+  - IV-89: the test's oracle was wrong, not the library; fixed on the branch
+- **Still owed:**
+  - see ci and fuzz x10 finish on the branch, then the owner's go to merge IV-89 to master
+  - the owner's go for the CORE-MATH check and a release
 - **start head:** b8524f24ddc4af2d0cdf9ba5744c4a8f2bfdf366
 
 ---
