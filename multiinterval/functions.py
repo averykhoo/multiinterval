@@ -27,9 +27,8 @@ inverses, roots, and the two-argument atan2, pow and hypot
   conservative reading, not a promise), or outward with `outward=True` (`OutwardMultiInterval`),
   where an end that rounding moved is open as well. to nearest, a piece with one float and one exact end
   holds f at each of its closed ends: where the float end's double passes the exact end's value, the piece
-  reaches on to that value's enclosure (`reaching`, IV-85). a piece of sin or cos with one
-  extremum inside can still miss it by one double (`lower_end`, IV-81), and so can asin or acos of a piece
-  that reaches past ±1 (D-32)
+  reaches on to that value's enclosure (`reaching`, IV-85; `lower_end` for a piece of sin or cos with one
+  extremum inside, IV-81). asin or acos of a piece that reaches past ±1 can still miss it by one double (D-32)
 * **gaps**: each piece is rounded by itself, so to nearest two pieces whose images overlap by less than an ulp can
   leave out the double between them. that gap is filled where the pieces overlap in |x| (cosh, sech, cos, sec:
   `_settle_even`, IV-75, IV-72). it stays between pieces a periodic function maps onto each other by its period or its
@@ -383,11 +382,11 @@ class _Function:
         the result end `(f(x), closed)` of a piece with one extremum inside: the lower of f at the piece's two ends,
         rounded DOWN (`want` DOWN), or the higher, rounded UP (`want` UP); the ends are ordered by their rounded values
 
-        why that is exact: rounding is monotone, so `round(f(a)) < round(f(b))` in one direction implies `f(a) < f(b)`,
-        and the rounding of the lesser of two values is the lesser of their roundings. so the order of the two values
-        is read from the two doubles `end` already returns, and no value is compared at more than 64-odd bits (the
-        old `elementary.compare` ran two enclosures until they separated, which for two values a few 2^-K apart is
-        K bits; cos over [-1/3, 1/3 + 2^-64000] timed out). when the doubles are equal:
+        why that is exact for two ends that round by one rule: rounding is monotone, so `round(f(a)) < round(f(b))` in one
+        direction implies `f(a) < f(b)`, and the rounding of the lesser of two values is the lesser of their roundings.
+        so the order of the two values is read from the two doubles `end` already returns, and no value is compared at
+        more than 64-odd bits (the old `elementary.compare` ran two enclosures until they separated, which for two values
+        a few 2^-K apart is K bits; cos over [-1/3, 1/3 + 2^-64000] timed out). when the doubles are equal:
 
         * one end's value is exact (an int or Fraction, `exact` gave it, e.g. sin 0) and the other's was rounded in
           the `want` direction from an exact irrational one: the rounded value r (DOWN: the largest double below the
@@ -395,43 +394,35 @@ class _Function:
           exact end is the lower for DOWN and the higher for UP: no compare. so too where both are open, or the type
           would turn on which end comes first (IV-79)
         * else, the flags equal too, the two ends give the same result and either is returned
-        * else (both rounded to nearest, a float end) `elementary.compare` decides, as before
+        * else (both rounded to nearest, two float ends) `elementary.compare` decides: floats are short, so it settles
+          in a few thousand bits, far inside its meter's budget
 
-        where `compare` decides and the two doubles are equal or neighbours, the values may be within 2^-K of each
-        other for any K, so `compare` is metered there (D-116): when its budget runs out it warns
-        (`PrecisionLimitWarning`) and the outer of the two doubles is given, closed (the lower for DOWN, the higher for
-        UP): one of the two candidates, so at most one ulp past the right end, and closed where that may be open
+        where one end is rounded to nearest (a float end of a non-outward class) and the other in the `want` direction,
+        the doubles do not order the values, and they need no order: the outer of the two results is the end, so that
+        the piece holds the value at each closed end, as the other functions do (`reaching`, D-155, D-158, IV-81). equal,
+        it is the closed one, then the exact one. so `[-1.0, 1 - 10**-30]` starts below cos -1.0's double, at the
+        enclosure of the exact end's cos
 
-        monotonicity holds only between roundings in ONE direction: a double to nearest below another rounded DOWN
-        can still stand for the greater value (f(b) just above d rounded DOWN to d, f(a) just below next(d) to nearest next(d)). so when one
-        end is rounded to nearest (a float end of a non-outward class) and the other is not, the doubles say nothing
-        and `compare` decides, as before; floats are short, so it settles in a few thousand bits
-
-        cos is even, so over [-x, x] the two ends share one value, the only way two points do. where one of them is
-        rounded to nearest and the other is not, the outer of the two results is the end, closed if either is there:
-        the union of the two halves' images, as cosh, sech and an even power give it, whichever end is the float (IV-79)
+        cos is even, so over [-x, x] the two ends share one value, the only way two points do: it is closed if either end
+        is there (the union of the two halves' images, as cosh, sech and an even power give it, IV-79)
         """
         (a, a_closed), (b, b_closed) = ends
-        if self.name == 'cos' and a == -b:
-            if self._rounds_directed(a) == self._rounds_directed(b):
-                return self.end(a, a_closed or b_closed, want)
-            (va, ca), (vb, cb) = self.end(a, a_closed, want), self.end(b, b_closed, want)
-            if va == vb:
-                return va, ca or cb
-            return (va, ca) if (va < vb) == (want == DOWN) else (vb, cb)
+        one_rule = self._rounds_directed(a) == self._rounds_directed(b)
+        if one_rule and self.name == 'cos' and a == -b:
+            return self.end(a, a_closed or b_closed, want)
         end_a, end_b = self.end(a, a_closed, want), self.end(b, b_closed, want)
-        if self._rounds_directed(a) == self._rounds_directed(b):  # one rounding rule on both: monotone
-            (va, ca), (vb, cb) = end_a, end_b
-            if va != vb:
-                return end_a if (va < vb) == (want == DOWN) else end_b
-            if is_float(va) != is_float(vb):  # one end exact, the other rounded in the `want` direction
-                return end_b if is_float(va) else end_a
-            if ca == cb:
-                return end_b
-        (va, _), (vb, _) = end_a, end_b
-        order = elementary.compare(self.name, a, b, self.name if _neighbours(va, vb) else None)
-        if order == 0:  # the meter ran out (D-116): the outer double, closed
-            return (min(va, vb) if want == DOWN else max(va, vb)), True
+        (va, ca), (vb, cb) = end_a, end_b
+        if va != vb:
+            return end_a if (va < vb) == (want == DOWN) else end_b
+        if not one_rule and ca != cb:
+            return end_a if ca else end_b
+        if is_float(va) != is_float(vb):  # one end exact, the other rounded onto it
+            return end_b if is_float(va) else end_a
+        if ca == cb:
+            return end_b
+        order = elementary.compare(self.name, a, b, self.name)
+        if order == 0:  # the meter ran out (D-116), which no two doubles make it do at its default budget
+            return va, True
         return end_a if order * -want < 0 else end_b
 
     def _rounds_directed(self, x: Any) -> bool:
@@ -520,12 +511,12 @@ class _Function:
             # order the two ends by their rounded values, as `lower_end` (rounding is monotone): by the DOWN values,
             # then by the UP values, then, flags alike on both, either order gives the same piece; compare last
             # `compare` is metered where the doubles are equal or neighbours, and when it runs out the outer doubles
-            # are given, closed, as in `lower_end`
+            # are given, closed (D-116, `mixed_segment`)
             up_a: Optional[Tuple[Value, bool]]
             up_b: Optional[Tuple[Value, bool]]
             a: Tuple[Any, bool] = left_x
             b: Tuple[Any, bool] = right_x
-            if self._rounds_directed(a[0]) != self._rounds_directed(b[0]):  # one end to nearest: see `lower_end`
+            if self._rounds_directed(a[0]) != self._rounds_directed(b[0]):  # one end to nearest
                 return self.mixed_segment(*((a, b) if is_float(a[0]) else (b, a)))
             down_a, down_b = self.end(*a, DOWN), self.end(*b, DOWN)
             up_a = up_b = None
@@ -562,7 +553,10 @@ class _Function:
         r and a double on one side of f(q) order the two values where they differ: with U >= f(q) and U < r, f(x) is
         above the midpoint of r and the double before it, which is at or above U; so too with D <= f(q) and D > r. (D
         and U are doubles, or both the exact 1 of sec 0.)
-        `compare` is asked only for the rest, r between D and U (`lower_end`, for its meter too)
+        `compare` is asked only for the rest, r between D and U: monotonicity holds only between roundings in one
+        direction, so there the doubles say nothing. where they are equal or neighbours the values may be within 2^-K of
+        each other for any K, so `compare` is metered (D-116): when its budget runs out it warns
+        (`PrecisionLimitWarning`) and the outer doubles are given, closed, at most one ulp past the right ends
         """
         near, below = self.end(*x, DOWN), self.end(*q, DOWN)
         r, down = near[0], below[0]

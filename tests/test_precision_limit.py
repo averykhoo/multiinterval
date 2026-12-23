@@ -17,7 +17,7 @@ the outward one (NEAREST: the even one) and a `PrecisionLimitWarning` naming the
 * C-ADJ: no give-up from an enclosure that is not that narrow (a value near a zero of sin, absolute enclosures)
 * a give-up from absolute enclosures (log near 1) is from the last one; near a zero or a pole of a periodic function
   the residual is never given up, tight at any budget; the atan2 remedy for each m (wave 3b)
-* the compare corner (D-116): the outer double, closed, and warned
+* the compare corner (D-116; cot, sec and csc since IV-81): the outer double, closed, and warned
 * one subprocess: the former stalls (40-74 s each at K = 64000 before) return and warn under a time bound
 
 the inputs are built with gmpy2's MPFR in a private context (no global state), and the tight doubles come from
@@ -475,30 +475,26 @@ def test_the_atan2_remedy_is_named_where_gmpy2_answers(pure, monkeypatch, m):
             assert answer == _tight(value, DOWN)
 
 
-# THE COMPARE CORNER (D-116): one end to nearest, the other directed, their values within 2^-K
+# ONE END TO NEAREST, THE OTHER DIRECTED, their values within 2^-K: the compare corner (D-116), for cot, sec and csc
 
 def _corner(k: int) -> Fraction:
     """pi - 1 - delta, 0 < delta < 2**-k: sin there is sin(1 + delta), just above sin 1.0"""
     return _floor(gmpy2.context(precision=k + 64).const_pi(), k) - 1
 
 
-def test_the_compare_corner_settles_silent(pure):
-    x = _corner(2000)
-    with warnings.catch_warnings():
-        warnings.simplefilter('error', PrecisionLimitWarning)
-        r = M(1.0, x).sin()
-    lo = elementary.rounded('sin', Fraction(1.0), NEAREST)  # sin 1.0 is the lower: the float end, closed
-    assert r == M(lo, 1)
-
-
-def test_the_compare_corner_past_the_budget_gives_the_outer_double_closed(pure):
-    x = _corner(16000)
-    lo_float = elementary.rounded('sin', Fraction(1.0), NEAREST)
-    lo_exact = elementary.rounded('sin', x, DOWN)
-    assert lo_exact in (lo_float, math.nextafter(lo_float, -INF), math.nextafter(lo_float, INF))
-    with pytest.warns(PrecisionLimitWarning, match=r'^sin: the values at two ends of a piece are too close to order'):
-        r = M(1.0, x).sin()
-    assert r == M(min(lo_float, lo_exact), 1)  # closed; the right end is sin 1.0's double, closed
+def test_no_compare_corner_is_left_for_sin(pure):
+    """D-158, IV-81: a float end beside an exact one gives the outer of the two results, open or closed as that one is,
+    without a comparison and so without the warning, at any K (before, the two values were ordered, and past the budget
+    the outer double was given closed, with a warning)"""
+    for k in (2000, 16000):
+        x = _corner(k)
+        lo_float = elementary.rounded('sin', Fraction(1.0), NEAREST)
+        lo_exact = elementary.rounded('sin', x, DOWN)
+        assert lo_exact in (lo_float, math.nextafter(lo_float, -INF))
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', PrecisionLimitWarning)
+            r = M(1.0, x).sin()
+        assert r == M(min(lo_float, lo_exact), 1, start_closed=lo_float <= lo_exact)
 
 
 def _corner_apart(k: int):
@@ -512,17 +508,15 @@ def _corner_apart(k: int):
     return a, _floor(gmpy2.context(precision=k + 64).const_pi(), k) - Fraction(a)
 
 
-def test_the_compare_corner_with_two_doubles_gives_the_lower_one_closed(pure):
-    """the two candidates' doubles differ by one ulp: settled it is D, given up the double below it (the outer), closed"""
-    a, x = _corner_apart(2000)
-    d = elementary.rounded('sin', Fraction(a), NEAREST)
-    assert elementary.rounded('sin', x, DOWN) == math.nextafter(d, -INF)
-    with warnings.catch_warnings():
-        warnings.simplefilter('error', PrecisionLimitWarning)
-        assert M(a, x).sin() == M(d, 1)
-    a, x = _corner_apart(16000)
-    with pytest.warns(PrecisionLimitWarning, match=r'^sin: the values at two ends of a piece'):
-        assert M(a, x).sin() == M(math.nextafter(d, -INF), 1)
+def test_two_doubles_give_the_lower_one(pure):
+    """the two ends' doubles differ by one ulp: the lower one, the exact end's, open (IV-81), whatever K is"""
+    for k in (2000, 16000):
+        a, x = _corner_apart(k)
+        d = elementary.rounded('sin', Fraction(a), NEAREST)
+        assert elementary.rounded('sin', x, DOWN) == math.nextafter(d, -INF)
+        with warnings.catch_warnings():
+            warnings.simplefilter('error', PrecisionLimitWarning)
+            assert M(a, x).sin() == M(math.nextafter(d, -INF), 1, start_closed=False)
 
 
 def test_a_segment_in_the_compare_corner_gives_the_outer_doubles_closed(pure, monkeypatch):
@@ -550,15 +544,15 @@ import sys, time, warnings
 sys.path.insert(0, {tests!r})
 from fractions import Fraction
 from multiinterval import elementary, MultiInterval as M, PrecisionLimitWarning
-from test_precision_limit import SITES, _case, _corner
+from test_precision_limit import SITES, _case
 elementary.backend.fast = None
 elementary._WORK_BUDGET = 1 << 32
 for label in ('sin', 'log', 'atan', 'sinh', 'atan2', 'sin_rev', 'corner'):
-    x = _corner(64000) if label == 'corner' else _case(label, 64000)[0]
+    x = 1 + Fraction(1, 2 ** 64000) if label == 'corner' else _case(label, 64000)[0]
     with warnings.catch_warnings(record=True) as w:
         warnings.simplefilter('always')
         t = time.perf_counter()
-        M(1.0, x).sin() if label == 'corner' else SITES[label][0](x, -1)
+        M(1.0, x).cot() if label == 'corner' else SITES[label][0](x, -1)
         elapsed = time.perf_counter() - t
     print(label, round(elapsed, 2), sum(issubclass(m.category, PrecisionLimitWarning) for m in w))
 '''
