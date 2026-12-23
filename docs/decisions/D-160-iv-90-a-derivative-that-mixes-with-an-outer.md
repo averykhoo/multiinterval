@@ -21,3 +21,7 @@ A `derivative`, `gradient`, `jacobian`, `newton` or `solve` whose function mixes
 7. Cost: about 15% on a derivative of two ops, within noise on larger ones.
 
 Checked by a second agent with an exact oracle. Its first pass found a regression (a hand-made inner `Dual` gave a silent `[0]`), fixed before the merge into the branch; its second pass ran 27,010 mixed cases with no undocumented wrong answer, 13,259 cases that do not mix identical to before, and 278 solver problems with no zero lost. The agent's calls.
+
+## Amendments
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** overtaken by D-166 (IV-95): derivatives nest now, and the error stays only for the cases D-166 lists
