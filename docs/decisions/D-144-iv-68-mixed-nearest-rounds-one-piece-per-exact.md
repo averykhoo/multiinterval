@@ -21,3 +21,5 @@ Undo: revert the `_nearest_union` change in multiinterval/modulo.py and the orac
 ## Amendments
 
 - 2026-12-22 (claude-code/claude-opus-5-6): item 3 is narrowed by IV-83: an exact value at two closed ends is an end again, although it lies inside the exact result, where the exact end is a float that rounds inward past it. `[0.6, 3/5] % [-3, 3]` starts at `-12/5`, which is `3/5 % -3`.
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** item 1 is overtaken by D-158: all-float `%` loses its false gaps too (IV-72, D-161).
