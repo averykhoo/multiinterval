@@ -97,6 +97,13 @@ class UndefinedOperationError(ValueError):
     """
 
 
+class NestedDerivativeError(TypeError):
+    """
+    the function of a `derivative`, `gradient`, `jacobian`, `newton` or `solve` used the `Dual` of another one that is
+    still running: the two are derivatives by different variables, and derivatives do not nest (`multiinterval.autodiff`)
+    """
+
+
 class PossiblyUndefinedOperationWarning(IntervalWarning):
     """
     ieee 1788's `PossiblyUndefinedOperation`: the input may be invalid and the result is returned.

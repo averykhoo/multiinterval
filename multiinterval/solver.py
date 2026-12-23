@@ -73,6 +73,8 @@ from typing import Tuple
 from multiinterval import kernel
 from multiinterval.applicator import silenced
 from multiinterval.autodiff import Dual
+from multiinterval.autodiff import _plain_pass
+from multiinterval.autodiff import _result
 from multiinterval.autodiff import _rows
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
@@ -105,8 +107,9 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
     """
     the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order: every zero
     of `f` in `x` is in one of them (see the module docstring for the method and what `f` may use). an `f`
-    that takes a derivative of a function using its own argument (`derivative(lambda y: x + y, 1)`) is not
-    supported: its derivative is wrong (see `multiinterval.autodiff`), and zeros can be lost
+    that takes a derivative of a function using its own argument (`derivative(lambda y: x + y, 1)`) raises
+    `NestedDerivativeError`; one that uses `x.value` there is not seen, its derivative is wrong (see
+    `multiinterval.autodiff`), and zeros can be lost
 
     `tol` is an **absolute** width, in the units of `x`: a piece no wider is output, after the few
     newton steps past it that may prove its zero. so a zero at a scale below `tol` can come out
@@ -274,12 +277,12 @@ def _finish(f: Callable[..., Any], piece: MultiInterval, unique: bool, roots: li
 
 def _evaluate(f: Callable[..., Any], piece: MultiInterval) -> Tuple[MultiInterval, MultiInterval, bool]:
     """f's set and f''s set over the piece, and whether f is C¹ there (both decorated dac or com)"""
-    y = f(Dual(DecoratedInterval(piece), DecoratedInterval(type(piece)(1))))
+    y = _plain_pass(f, (DecoratedInterval(piece),), 0)
     if isinstance(y, Real) and not isinstance(y, bool):
         return type(piece)(y), type(piece)(0), True
     if not isinstance(y, Dual):
         raise TypeError(f'f returned {type(y).__name__} for a Dual, not a Dual or a number')
-    value, slope = y.value, y.derivative
+    value, slope = y.value, _result(y)
     smooth = value.decoration >= Decoration.DAC and slope.decoration >= Decoration.DAC
     return value.interval, slope.interval, smooth
 
@@ -375,8 +378,8 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
     components' `sort_key`s: every zero of `F` in `xs` is in one of them. `F` takes n positional
     arguments and returns a list or a tuple of n `Dual`s, sets or numbers, using the library's ops
     as `newton`'s `f` does; it is called with decorated `Dual`s, with boxes of
-    `OutwardMultiInterval`s and with points, and may not take a derivative inside, as `newton`'s may
-    not. n == 1 is `newton`, exactly
+    `OutwardMultiInterval`s and with points, and may not use them in the function of a derivative
+    inside, as `newton`'s may not. n == 1 is `newton`, exactly
 
     `tol` is an **absolute** width, of a box's widest component, as `newton`'s is: a zero at a scale
     below it can come out unproved. `max_steps` counts **boxes** taken off the stack, not calls of

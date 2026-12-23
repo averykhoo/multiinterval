@@ -19,11 +19,15 @@ from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
+from multiinterval import DecoratedInterval
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import REALS
 from multiinterval import solver
 from multiinterval.autodiff import Dual
+from multiinterval.autodiff import derivative
+from multiinterval.autodiff import gradient
+from multiinterval.errors import NestedDerivativeError
 from multiinterval.solver import Root
 from multiinterval.solver import newton
 
@@ -453,3 +457,22 @@ def test_a_zero_of_tanh_near_one_is_proved():
     """`1 - tanh ** 2` had no digits left there (IV-82)"""
     root, = newton(lambda x: x.tanh() - (1 - 2.0 ** -50), MultiInterval(0, 30))
     assert root.unique
+
+
+def _one(x):
+    """1 as a point of x's kind, for an inner derivative in a function that `newton` calls"""
+    return DecoratedInterval(OutwardMultiInterval(1)) if isinstance(x, Dual) else OutwardMultiInterval(1)
+
+
+def test_a_derivative_inside_on_newton_s_own_dual_is_an_error():
+    """IV-90: `x * d/dy (x + y) - 3` is x - 3. the inner derivative was 2 for 1, and newton gave `()`, no zero"""
+    for inner in (lambda x: derivative(lambda y: x + y, _one(x)),
+                  lambda x: gradient(lambda a, b: a * b + x, [_one(x)] * 2)[0]):
+        with pytest.raises(NestedDerivativeError):
+            newton(lambda x: x * inner(x) - 3, MultiInterval(0, 10))
+        assert inner(OutwardMultiInterval(3)) == OutwardMultiInterval(1)  # at a point there is no outer Dual
+
+
+def test_a_derivative_inside_apart_from_newton_s_dual():
+    root, = newton(lambda x: x * derivative(lambda y: y ** 3, _one(x)) - 9, MultiInterval(0, 10))
+    assert root == Root(OutwardMultiInterval(3), True)
