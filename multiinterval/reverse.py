@@ -16,10 +16,12 @@ union `[-2, -1] ∪ [1, 2]`, whose hull is 1788's answer (up to 1788 having no i
 an end that is irrational (`sqrt 2`) is its tightest float enclosure, open, so an exact operand never
 loses a true point; a float operand gives float ends, rounded to nearest in a `MultiInterval` (flags
 kept) and outward in an `OutwardMultiInterval` (a moved end open), the rules of the functions
-(`multiinterval.functions`). the result is an `OutwardMultiInterval` if either operand is one. a number
-is taken as the point it is; an empty operand gives the empty set and an
-`EmptySetPropagationWarning`, as the functions do. an empty result from non-empty operands is an
-ordinary answer (no solution there), with no warning
+(`multiinterval.functions`). to nearest, a piece of `c` with one float and one exact end gives the solutions at both
+its closed ends: where the float end's double passes the exact end's solution, the result reaches on to that
+solution's enclosure (`branch_preimage`, IV-87; `pow_rev1` and `pow_rev2` round every end instead, D-62). the result
+is an `OutwardMultiInterval` if either operand is one. a number is taken as the point it is; an empty operand
+gives the empty set and an `EmptySetPropagationWarning`, as the functions do. an empty result from
+non-empty operands is an ordinary answer (no solution there), with no warning
 
 **design** (plan §2 M13e): the engine of the one-variable ops (these four and the periodic ones below;
 `mul_rev`, `pow_rev1` and `pow_rev2` have two variables and take cases instead):
@@ -183,22 +185,34 @@ def branch_preimage(c: Cuts, branch: Branch, outward: bool) -> Cuts:
     `{t in the branch : f(t) in c}`: g applied to each piece of `c ∩ image`, whose ends map to the
     preimage's (swapped for a decreasing f), each closed iff it was and not moved by rounding
 
+    to nearest, a piece of `c` with one float and one exact end is made to hold g at the exact one, where that is closed
+    and g there irrational: the float end's double can lie past it (`functions.reaching`, which asks of g only what
+    holds here too: it is monotone, taken in its own order, and rounded as `_end` does). a piece of floats that the
+    image cuts at an exact end (sin's 1) stays a piece of floats, so the piece of `c` is asked, not that of `c ∩ image`.
+    where the union of the branches is taken, the two that touch there hold that solution between them anyway; a hull
+    (`_periodic_hull`) has its end from one of them alone
+
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(branch_preimage(parse('[-1, 9/4]'), named('sqrt', _NON_NEGATIVE), outward=False))
     '[0, 3/2]'
     """
     out = []
     for lo, lo_closed, hi, hi_closed in kernel.pieces(kernel.intersection(c, branch.image)):
+        low_end, high_end = (lo, lo_closed), (hi, hi_closed)
         if not branch.increasing:
-            lo, lo_closed, hi, hi_closed = hi, hi_closed, lo, lo_closed
-        a, a_closed = _end(branch, lo, lo_closed, DOWN, outward)
-        b, b_closed = _end(branch, hi, hi_closed, UP, outward)
-        if a == b:  # rounding to nearest squeezed the piece to one point: keep it, closed
-            a_closed = b_closed = True
-        elif a > b:  # to nearest, a float end rounded past an exact one: the piece between them (functions._settled)
-            a, a_closed, b, b_closed = b, b_closed, a, a_closed
-        out.append(kernel.piece(a, b, a_closed, b_closed))
+            low_end, high_end = high_end, low_end
+        low, high = _end(branch, *low_end, DOWN, outward), _end(branch, *high_end, UP, outward)
+        if is_float(lo) != is_float(hi) and not outward and ops.mixed(_piece_up_to(hi, c)):
+            piece = functions.reaching(partial(_end, branch, outward=False), low_end, high_end, low, high)
+        else:
+            piece = functions._settled(*low, *high)
+        out.append(kernel.piece(piece[0], piece[2], piece[1], piece[3]))
     return kernel.normalize(out)
+
+
+def _piece_up_to(v: Value, c: Cuts) -> Cuts:
+    """the piece of c that holds the points just below v, for a v with such points in c"""
+    return next(p for p in kernel.pairs(c) if p[1].value >= v)
 
 
 def negate(cuts: Cuts) -> Cuts:
@@ -647,7 +661,8 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
     `ENUMERATION_CAP`, or holds infinitely many (unbounded), gives its part's hull, and one
     `HullWarning` is emitted. f has no value at ±inf, so they are in no preimage
     """
-    c = kernel.intersection(c, fn.image)
+    # the pieces of c that meet the image, not cut to it: `branch_preimage` asks for the types of their own ends
+    c = tuple(cut for p in kernel.pairs(c) if kernel.intersection(p, fn.image) for cut in p)
     x = kernel.intersection(x, _REAL_LINE)
     if not c or not x:
         return kernel.EMPTY
@@ -752,7 +767,8 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     a branch's rounded preimage is `round(j pi + C)`, one constant C and one rounding direction per end
     (the branches: `_SIN`, `_COS`, `_TAN`), so it only moves inward as j does; and an end lying on the
     ray's own end that is closed stays closed while it lies there (its flag is constant, or its piece
-    is squeezed onto that one double, and stays squeezed). so per parity `misses` holds up to some j and
+    is squeezed onto that one double, and stays squeezed). an end moved out to hold an exact end's solution (`reaching`)
+    is the outer of two such ends, so all of this holds for it. so per parity `misses` holds up to some j and
     never after it, and over all j so does "j and j + step both miss". the ray is closed at its
     infinite end: past the doubles a branch rounds onto that infinity, which must not count as missing
 
