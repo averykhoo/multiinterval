@@ -161,7 +161,7 @@ def _sets(draw, name):
 
 @st.composite
 def _far(draw):
-    """a piece of x wide enough for the hull, each end a double or an exact number between two"""
+    """a piece of x wide enough for the hull, each end a double or an exact number between two (rarely narrow, or empty)"""
     exponent = draw(st.one_of(st.floats(49, 62), st.floats(49, 62), st.floats(62, 1023)))
     end = draw(st.sampled_from((-1, 1))) * 2.0 ** exponent
     u = _ulp(end)
@@ -186,7 +186,7 @@ def _far(draw):
 def test_the_hull_against_mpfr(name, data):
     c, x = data.draw(_sets(name)), data.draw(_far())
     image = M(-1, 1)
-    if not c or name != 'tan' and (image.issubset(c) or not c & image) or x.sup - x.inf < 6900:
+    if not c or not x or name != 'tan' and (image.issubset(c) or not c & image) or x.sup - x.inf < 6900:
         return
     _check(name, c, x)
 
