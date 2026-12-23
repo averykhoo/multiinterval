@@ -16,3 +16,7 @@ Agent calls made building IV-62 (builder claude-code/claude-opus-5-5, coordinato
 2. `%`: the 0 a box reaches is a float when the box has a float end, as in python (`0 % 2.5` is `0.0`); a value computed only from exact ends stays exact. So `O(0, 5.5) % F(3,7)` is `[0.0, 3/7)` and `[10/3] % [1/2, 1.5]` is `[0.0, 10/9)`. The verifier notes this is not consistent with itself nor with fma's "only all-exact corners stay exact"; options: (a) keep, (b) make that 0 exact too, (c) round everything a float touches (D-32 read literally). Coordinator recommends (a) for now.
 3. `//`: an integer stays exact if it is the floor of an exact quotient end; an integer strictly between the two ends needs both ends exact (D-31); the limit at an infinite divisor is a float iff the dividend has a finite float end.
 4. Nearest class: when a nearest-rounded piece merges onto an exact end, the kernel's tie rule gives it the exact type with the union's flag; values unchanged.
+
+## Amendments
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** item 1 is overtaken by D-158: all-float `+ - * / %` to nearest no longer keep a gap the exact result lacks (IV-72, D-161). Outer ends of all-float results are still as before; IV-93 lists closed ends that can be missing by one double.
