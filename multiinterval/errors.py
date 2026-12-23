@@ -61,6 +61,11 @@ class PrecisionLimitWarning(IntervalWarning):
     have equal or neighbouring doubles and it cannot order their values within the budget, the outer of the two doubles is given,
     closed (the lower for DOWN, the higher for UP): at most one ulp past the right end, and closed where the tight
     end may be open
+    the reverse ops (`cosh_rev`, `sin_rev`, `pow_rev1`, ...) of a `MultiInterval` give it, once per call, also
+    where they cannot tell within the budget whether a part of `x`, or a closed end of it, holds a solution. such a
+    solution counts as none, and the result may leave out the double it rounds to; or, for a part of `x` in `sin_rev`,
+    `cos_rev` and `tan_rev`, as one, and the result may hold a double that no solution in `x` rounds to. the one-ulp
+    promises below are about a value that was rounded: they do not cover a solution left out or kept there
     * a directed result (the lower end rounded down, the upper rounded up, and so the outward class) is the outward
       neighbour of the tight double: still a valid bound, at most one ulp looser. a directed give-up at overflow can be
       `+-inf` (a valid enclosure of a value a hair below the largest double)

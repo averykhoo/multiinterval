@@ -112,6 +112,8 @@ Interval(float('-inf'), float('inf'))
   nearest it is the even one of the two doubles around the value, within one ulp, and may not be the nearest (the
   gmpy2 backend, which rounds short exact dyadic arguments (up to 2**20 bits; atan, acot and atan2: any rational of that size) of the functions it answers in MPFR, may give
   the tight one, without the warning); two ends of a piece of `cot`, `sec` or `csc` too close to order give the outer double, closed, with the same warning;
+  a reverse op (`sin_rev`, `cosh_rev`, `pow_rev1`, ...) of a `MultiInterval` that cannot tell within the budget whether `x` holds a solution may leave out the double it rounds to,
+  or hold one that none rounds to, with the same warning: the one-ulp bound does not cover that;
   float endpoints go through a rounding hook (identity by default). each end keeps its own type: a value
   computed from a float is a float, but what is known exactly stays exact, from float operands too: the
   constants a function reaches (`abs(MI(-1.0, 1.0))` is `[0, 1.0]`, `MI(-1.0, 1.0).cos()`
