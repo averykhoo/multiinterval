@@ -121,7 +121,7 @@ def _solution(name, n, k, v):
                 t = k * pi + gmpy2.acos(y) if k % 2 == 0 else (k + 1) * pi - gmpy2.acos(y)
                 zero = v == 1 and k in (0, -1)
             else:
-                t = k * pi + (gmpy2.atan(y) if name == 'tan' else (-1) ** k * gmpy2.asin(y))
+                t = k * pi + (gmpy2.atan(y) if name == 'tan' else (-1 if k % 2 else 1) * gmpy2.asin(y))
                 zero = v == 0 and k == 0
             return (F(0), True) if zero else (_fraction(t), False)
         sign = -1 if k else 1
@@ -143,12 +143,15 @@ def _image(name):
     return {'sin': (-1, 1), 'cos': (-1, 1), 'tan': (-INF, INF), 'cosh': (1, INF)}.get(name, (0, INF))
 
 
-def _branches(name, n, x):
-    """`(k, values of f there)`: each branch, and the piece of f's values it takes"""
+def _branches(name, n, x, more=3):
+    """`(k, values of f there)`: each branch, and the piece of f's values it takes, for a periodic f `more` past x"""
     if name in PERIODIC:
-        lo, hi = (math.floor(F(v) / F(math.pi)) for v in (x.inf, x.sup))
+        with _gmpy2().context(precision=BITS):
+            pi = _fraction(_gmpy2().const_pi())
+        shift = F(1, 2) if name != 'cos' else 0
+        lo, hi = (math.floor(F(v) / pi + shift) for v in (x.inf, x.sup))
         closed = name != 'tan'
-        return [(k, _piece(*_image(name), closed, closed)) for k in range(lo - 3, hi + 4)]
+        return [(k, _piece(*_image(name), closed, closed)) for k in range(lo - more, hi + more + 1)]
     if name != 'pown':
         return [(k, _piece(*_image(name))) for k in (0, 1)]
     up, down = _piece(0, INF, True, n > 0), _piece(-INF, 0, n > 0, True)
@@ -167,14 +170,15 @@ def _alone(solution, v, closed):
     return (elementary.round_rational(t, -1), False), (elementary.round_rational(t, 1), False)
 
 
-def _expected(name, n, c, x):
+def _expected(name, n, c, x, among=lambda k: True):
     """
     the preimage to nearest, before x cuts it, from the solutions' values: each piece of c on each branch runs between
     the solutions at its two ends, each rounded by its own type, and in a piece with one float and one exact end out to
-    whatever a closed end gives alone. also the exact preimage in x's reach, as pieces of its true ends
+    whatever a closed end gives alone. also the exact preimage in x's reach, as pieces of its true ends. `among`
+    picks the branches
     """
     rounded, true = [], []
-    for k, image in _branches(name, n, x):
+    for k, image in ((k, image) for k, image in _branches(name, n, x) if among(k)):
         for source in kernel.pairs(c.cuts):
             finite = [isinstance(cut.value, float) for cut in source if abs(cut.value) != INF]
             for lo, lo_closed, hi, hi_closed in kernel.pieces(kernel.intersection(source, image.cuts)):
