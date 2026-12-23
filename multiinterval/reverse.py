@@ -47,7 +47,8 @@ non-empty operands is an ordinary answer (no solution there), with no warning
   intersecting after the rounding lost the part; when the double is one `x` does not hold, the
   result leaves `x` by that point. where such a part ends at an int or Fraction that is no double, the
   op itself, exact on the exact part, says which doubles have a solution that rounds to them (`solves`: IV-74 for
-  the periodic ops, IV-75 for the others)
+  the periodic ops, IV-75 for the others). where it cannot tell within the work budget, that counts as no solution, with a
+  `PrecisionLimitWarning` (IV-91)
 * the four ops here are even or odd functions of one monotone branch on `[0, inf]`: an even one's
   preimage is `P ∪ -P` and an odd one's `P(c) ∪ -P(-c)`, P being the branch's (`_even`, `_odd`)
 * D12's cap (1000 pieces, then the hull and a `HullWarning`) is for the periodic ones, which have
@@ -89,10 +90,12 @@ import math
 from fractions import Fraction
 from functools import partial
 from itertools import product
+from itertools import starmap
 from numbers import Integral
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import Iterable
 from typing import NamedTuple
 from typing import Optional
 from typing import Sequence
@@ -113,6 +116,7 @@ from multiinterval.decorated import _quietly
 from multiinterval.decorated import _trivial
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import HullWarning
+from multiinterval.errors import PrecisionLimitWarning
 from multiinterval.kernel import Cuts
 from multiinterval.multi_interval import MultiInterval
 from multiinterval.multi_interval import OutwardMultiInterval
@@ -245,7 +249,7 @@ def _operands(name: str, *operands: Any) -> Tuple[Any, Any]:
     return out, cls
 
 
-def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., bool],
+def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., Optional[bool]],
              given: Sequence[Any] = (), periodic: bool = False) -> Union[MultiInterval, DecoratedInterval]:
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
     b), or `x` itself for the `periodic` ops, which list their branches from it. `solves(*given, c, s)` says
@@ -264,7 +268,7 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: C
                 return raw
             return preimage(*(g.cuts for g in given[:-1]), _around(x.cuts), c.cuts, False)
         result = _keep_squeezed(result, x.cuts, lambda: preimage(*(g.cuts for g in given), c.cuts, True), rounded,
-                                lambda s: solves(*(g.cuts for g in given), c.cuts, exact_cuts(s)))
+                                lambda s: _decided(name, solves(*(g.cuts for g in given), c.cuts, exact_cuts(s))))
     return cls.from_cuts(result)
 
 
@@ -356,20 +360,49 @@ def _trig_solves(name: str, c: Cuts, s: Cuts) -> bool:
 End = Tuple[Callable[[Value], float], bool]
 
 
-def _image_meets(low: End, high: End, c: Cuts) -> bool:
-    """whether the interval of values from `low` to `high`, which may be irrational, meets c, exactly"""
-    def reaches(end: End, v: Value, v_closed: bool, side: int) -> bool:
+def _image_meets(low: End, high: End, c: Cuts) -> Optional[bool]:
+    """
+    whether the interval of values from `low` to `high`, which may be irrational, meets c, exactly; None where a
+    comparison `_order` gave up on decides it
+    """
+    def reaches(end: End, v: Value, v_closed: bool, side: int) -> Optional[bool]:
         order = end[0](v) * side
-        return order > 0 or (order == 0 and end[1] and v_closed)
-    return any(reaches(low, hi, hi_closed, -1) and reaches(high, lo, lo_closed, 1)
-               for lo, lo_closed, hi, hi_closed in kernel.pieces(c))
+        return None if math.isnan(order) else order > 0 or (order == 0 and end[1] and v_closed)
+
+    def meets(lo: Value, lo_closed: bool, hi: Value, hi_closed: bool) -> Optional[bool]:
+        below = reaches(low, hi, hi_closed, -1)
+        if below is False or below is None and low is high and lo == hi:  # not the same question twice: it is up to 17 s
+            return below
+        above = reaches(high, lo, lo_closed, 1)
+        return above if below or above is False else None
+    return _any(starmap(meets, kernel.pieces(c)))
+
+
+def _any(answers: Iterable[Optional[bool]]) -> Optional[bool]:
+    """whether one of the answers is yes; None if none is and one is not known"""
+    known = True
+    for answer in answers:
+        if answer:
+            return True
+        known = known and answer is not None
+    return False if known else None
+
+
+def _decided(op: str, answer: Optional[bool]) -> bool:
+    """whether there is a solution: one not known counts as none, with a warning (IV-91)"""
+    if answer is None:
+        warn(PrecisionLimitWarning, f'{op}: the value at an end of x, or at a rounding boundary beside it, is too close '
+             'to an end of c to order within the work budget; it counts as no solution, so the result may leave out '
+             'the double such a solution rounds to. to fail instead: '
+             'warnings.simplefilter("error", PrecisionLimitWarning)')
+    return bool(answer)
 
 
 def _order(name: str, u: Any, v: Any, base: Any = None) -> float:
     """
     the sign of `f(u) - v`, f being `elementary`'s `name` (`base`: the logarithm's), for exact u and v. where f(u) is
-    irrational its enclosures come to leave v out; past the work budget of one rounded value it is nan, which is on
-    no side of v: `_image_meets` then finds no solution (u or v has 30,000 bits or more, chosen to be that close)
+    irrational its enclosures come to leave v out; past the work budget of one rounded value it is nan, not
+    known: `_image_meets` then is None (u or v has 30,000 bits or more, chosen to be that close)
 
     >>> _order('cosh', 1, Fraction(3, 2)), _order('log', 8, 3, 2)
     (1, 0)
@@ -391,7 +424,7 @@ def _order(name: str, u: Any, v: Any, base: Any = None) -> float:
             p *= 2
 
 
-def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., bool],
+def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., Optional[bool]],
                given: Sequence[Any], periodic: bool) -> DecoratedInterval:
     """the decorated reverse op (M13's merge of M13e and M13g): the op on the operands' intervals,
     decorated trv as 1788 decorates a reverse op's result (`decorated.py::_trivial`). an operand is a
@@ -492,11 +525,11 @@ def pown_rev(c: Any, n: int, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
     return _reverse('pown_rev', c, x, lambda cuts, outward: parity(cuts, branch, outward), _pown_solves(n))
 
 
-def _pown_solves(n: int) -> Callable[[Cuts, Cuts], bool]:
+def _pown_solves(n: int) -> Callable[[Cuts, Cuts], Optional[bool]]:
     """`solves(c, s)` for `t ** n in c`, n != 0: a negative t by the power of -t (`_power_solves`)"""
-    def solves(c: Cuts, s: Cuts) -> bool:
-        return any(_power_solves(kernel.intersection(t, _NON_NEGATIVE), _one(n, n), values)
-                   for t, values in ((s, c), (negate(s), negate(c) if n % 2 else c)))
+    def solves(c: Cuts, s: Cuts) -> Optional[bool]:
+        return _any(_power_solves(kernel.intersection(t, _NON_NEGATIVE), _one(n, n), values)
+                    for t, values in ((s, c), (negate(s), negate(c) if n % 2 else c)))
     return solves
 
 
@@ -521,9 +554,11 @@ def cosh_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]
     return _reverse('cosh_rev', c, x, lambda cuts, outward: _even(cuts, _ACOSH, outward), _cosh_solves)
 
 
-def _cosh_solves(c: Cuts, s: Cuts) -> bool:
-    return any(_image_meets((partial(_order, 'cosh', lo), lo_closed), (partial(_order, 'cosh', hi), hi_closed), c)
-               for lo, lo_closed, hi, hi_closed in kernel.pieces(ops.absolute(s)))
+def _cosh_solves(c: Cuts, s: Cuts) -> Optional[bool]:
+    def meets(lo: Value, lo_closed: bool, hi: Value, hi_closed: bool) -> Optional[bool]:
+        low = partial(_order, 'cosh', lo), lo_closed
+        return _image_meets(low, low if lo == hi else (partial(_order, 'cosh', hi), hi_closed), c)
+    return _any(starmap(meets, kernel.pieces(ops.absolute(s))))
 
 
 _ACOSH = named('acosh', _one(1, INF))
@@ -791,7 +826,7 @@ def _to_own_ends(fn: _Periodic, c: Cuts, part: Cuts, hull: Cuts) -> Cuts:
     for t, closed in ((lo, lo_closed), (hi, hi_closed)):
         if closed and not kernel.contains_point(hull, t):
             at = partial(_order, fn.name[:-len('_rev')], t), True
-            if _image_meets(at, at, c):
+            if _decided(fn.name, _image_meets(at, at, c)):
                 hull = kernel.hull(kernel.union(hull, _one(t, t)))
     return hull
 
@@ -1030,11 +1065,13 @@ def _pow1_preimage(b: Cuts, c: Cuts, outward: bool) -> Cuts:
     return result
 
 
-def _power_solves(bases: Cuts, exponents: Cuts, c: Cuts) -> bool:
+def _power_solves(bases: Cuts, exponents: Cuts, c: Cuts) -> Optional[bool]:
     """
     whether `t ** y in c` for some t of `bases` and y of `exponents`, sets of exact numbers: the boxes of
-    `functions.pow_`, with each corner's power compared exactly with the ends of c, not rounded first
+    `functions.pow_`, with each corner's power compared exactly with the ends of c, not rounded first; None if
+    that is not known
     """
+    known = True
     for p, q in product(kernel.pieces(bases), kernel.pieces(exponents)):
         for sx, px in functions._tagged_parts(p, functions._BASE_PARTS):
             for sy, py in functions._tagged_parts(q, functions._EXPONENT_PARTS):
@@ -1043,11 +1080,14 @@ def _power_solves(bases: Cuts, exponents: Cuts, c: Cuts) -> bool:
                     if isinstance(value, tuple) and kernel.contains_point(c, value[0]):
                         return True
                     continue
-                low, high = ((partial(_power_order, x, y, sx, sy), attained)
-                             for x, y, attained in functions._power_extremes(px, py, sx, sy))
-                if _image_meets(low, high, c):
+                least, greatest = functions._power_extremes(px, py, sx, sy)
+                low = partial(_power_order, *least[:2], sx, sy), least[2]
+                high = low if least == greatest else (partial(_power_order, *greatest[:2], sx, sy), greatest[2])
+                meets = _image_meets(low, high, c)
+                if meets:
                     return True
-    return False
+                known = known and meets is not None
+    return False if known else None
 
 
 def _power_order(x: Any, y: Any, sx: int, sy: int, v: Value) -> float:

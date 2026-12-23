@@ -47,6 +47,7 @@ from multiinterval import sqr_rev
 from multiinterval import elementary
 from multiinterval import mul_rev
 from multiinterval.errors import IntervalWarning
+from multiinterval.errors import PrecisionLimitWarning
 from multiinterval.kernel import contains_point
 from multiinterval.kernel import hull as kernel_hull
 from multiinterval.kernel import intersection
@@ -1833,3 +1834,80 @@ def test_pown_rev_keeps_a_solution_beside_ends_of_ten_thousand_digits():
         low = step
     got = pown_rev(2.0, n, MultiInterval(Fraction(low, digits), Fraction(low + 1, digits)))
     assert got == MultiInterval(2.0).rootn(7)
+
+
+# IV-91: an end of x so close to a solution that the work budget ends before the comparison does
+
+def _beside(solution, bits, holds):
+    """
+    an x without the double `d` the solution rounds to, that ends 2**-bits beside the solution on d's far side or on
+    d's side, so that x holds the solution or not
+    """
+    q = Fraction(int(solution.numerator), int(solution.denominator))
+    d = Fraction(float(q))
+    low = Fraction(math.floor(q * 2 ** bits), 2 ** bits)
+    high = low + Fraction(1, 2 ** bits)
+    if d < q:
+        return M(high, high + (q - d)) if not holds else M(low, high + (q - d))
+    return M(low - (d - q), low) if not holds else M(low - (d - q), high)
+
+
+def _far_beside(gmpy2, pi, asin, bits, holds):
+    """a wide x whose low end is 2**-bits beside sin's solution for 0.3, that no branch's rounded preimage holds"""
+    for k in range(2 * 10 ** 15, 2 * 10 ** 15 + 400, 2):
+        q = gmpy2.mpq(k * pi + asin)
+        q = Fraction(int(q.numerator), int(q.denominator))
+        low = Fraction(math.floor(q * 2 ** bits), 2 ** bits)
+        if float(q) < q and Fraction(math.nextafter(float(q), INF)) - q > Fraction(3, 5):
+            return M(low if holds else low + Fraction(1, 2 ** bits), low + 8000)
+    raise AssertionError('no such branch')
+
+
+@pytest.mark.parametrize('holds', [True, False])
+@pytest.mark.parametrize('name', ['cosh_rev', 'pow_rev1', 'pow_rev2', 'sin_rev'])
+def test_a_comparison_past_the_budget_warns(monkeypatch, name, holds):
+    """
+    16000 bits beside the solution at a small budget: no solution is found, with a warning naming the op, whichever side
+    of the end it is on. at 2000 bits the comparison settles: silent, and the solution is found iff x holds it
+    """
+    gmpy2 = pytest.importorskip('gmpy2')
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
+    for bits in (2000, 16000):
+        with gmpy2.context(precision=bits + 400):
+            log2 = gmpy2.log(gmpy2.mpfr(2))
+            if name == 'cosh_rev':
+                x = _beside(gmpy2.mpq(gmpy2.acosh(gmpy2.mpfr(2))), bits, holds)
+                args = 2.0, x
+            elif name == 'pow_rev1':
+                x = _beside(gmpy2.mpq(gmpy2.exp(log2 / gmpy2.mpfr(math.pi))), bits, holds)
+                args = math.pi, 2.0, x
+            elif name == 'pow_rev2':
+                x = _beside(gmpy2.mpq(log2 / gmpy2.log(gmpy2.mpfr(3))), bits, holds)
+                args = 3.0, 2.0, x
+            else:
+                x = _far_beside(gmpy2, gmpy2.const_pi(), gmpy2.asin(gmpy2.mpfr(0.3)), bits, holds)
+                args = M(Fraction(-1, 3), 0.3), x
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = getattr(reverse, name)(*args)
+        given = [str(w.message) for w in caught if issubclass(w.category, PrecisionLimitWarning)]
+        found = x.inf in result if name == 'sin_rev' else bool(result)
+        if bits == 2000:
+            assert not given and found == holds
+        else:
+            assert len(given) == 1 and given[0].startswith(f'{name}: the value at an end of x') and not found
+
+
+def test_a_comparison_past_the_budget_that_does_not_matter_is_silent():
+    """what is not known counts only where nothing else answers"""
+    unknown, no = (lambda v: math.nan, True), (lambda v: 1, True)  # an end that is above every v
+    c = M(1, 2).cuts
+    assert reverse._image_meets(unknown, unknown, c) is None
+    assert reverse._image_meets(no, unknown, c) is False
+    asked = []
+    point = (lambda v: asked.append(v) or math.nan), True
+    assert reverse._image_meets(point, point, M(2).cuts) is None and asked == [2]  # one question, not two
+    assert reverse._any([None, True]) is True
+    assert reverse._any([False, None]) is None
+    assert reverse._any([False, False]) is False
