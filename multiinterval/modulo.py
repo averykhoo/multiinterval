@@ -35,8 +35,9 @@ whose value was computed from a float end is rounded (IV-62): `[1/7, 0.25] % 3/7
 `[0, 5.5] % 3/7` is `[0.0, 3/7)`: a value computed from exact ends alone stays exact, and the 0 a box
 reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). to nearest the value at two closed
 ends lies in the result, exact if both are (IV-83): `[34/25, 1.7] % [5/2, 3.0]` is `[34/25, 1.7]`. an isolated
-exact point is that number alone, without python's double of it (D-150). to nearest such a mix gives one piece per piece of the exact result, so it has a gap only where the exact one has (IV-68);
-all-float operands still round each box's piece before the union (D-134). `//` likewise keeps an
+exact point is that number alone, without python's double of it (D-150). to nearest the result has a gap only where the
+exact one has: such a mix gives one piece per piece of the exact result (IV-68), and all-float operands round each
+box's piece, then join the pieces that one piece of the exact result gave (IV-72). `//` likewise keeps an
 integer an exact quotient end gives.
 
 `floor` enumerates the integers a set holds, up to `FLOOR_ENUMERATION_CAP` of them; above that, or
@@ -168,7 +169,13 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         lo, lo_closed, hi, hi_closed = (_round_tagged(p, outward, box_float, exact_values) if per_end
                                         else round_piece(p, outward) if rounded else p)
         out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
-    return kernel.normalize(out)
+    result = kernel.normalize(out)
+    if rounded and not outward and len(result) > 2 and ops.touching(result):
+        starts = result[::2]
+        return ops.fill_false_gaps(result, [bisect_right(starts, start) - 1 for start, _ in out],
+                                   [kernel.piece(lo, hi, lo_closed, hi_closed)
+                                    for (lo, lo_closed, hi, hi_closed), _ in boxes])
+    return result
 
 
 def _remainders(a: Cuts, b: Cuts) -> List[ops.Corner]:

@@ -11,11 +11,12 @@ and with every finite end a float it is the exact result rounded once, both unch
   or an exact corner a hair inside that end which lies further out than its double, IV-83).
   outward, the exact result is inside the result (containment), and the result is inside what the op gave
   before IV-62 (`float_cuts` of the exact result: tighten only)
-* all-float and all-exact operands give what they gave before, types included
+* all-float and all-exact operands give what they gave before, types included, but for a one-double gap of an all-float
+  `%` that the exact result lacks (IV-72; `test_all_float_gaps.py`)
 * to nearest, each end of fma and hypot is the outermost of all corners, each rounded by its own rule, and the op at
   closed ends lies in the op over the pieces, for `%` and `//` too (IV-83): corners and roots are computed here
 * the same for `+`, `-` and `expand`, whose open corners inside a box do not count (IV-84); `*` and `/` are checked too
-* `+ - * /` run under the same oracle since IV-72: with a mix, a gap to nearest only where the exact result has one;
+* `+ - * /` run under the same oracle since IV-72: a gap to nearest only where the exact result has one;
   `**`, `expand` and the even functions (IV-75) have their own tests of that
 """
 import itertools
@@ -238,13 +239,13 @@ def test_arithmetic_keeps_the_crossed_shape():
     assert _ends(a + _points(THIRD, 5))[0] == crossed[0]
 
 
-def test_all_float_arithmetic_keeps_its_gap():
-    """D-134: all-float results stay bit for bit, a gap the exact result lacks included (whether they may change is the
-    owner's call, IV-72): 0.1 + 0.4 is a hair above the double it rounds to"""
+def test_all_float_arithmetic_has_no_gap_the_exact_result_lacks():
+    """D-158, IV-72 (until then the gap stayed, D-134): 0.1 + 0.4 is a hair above the double it rounds to. the whole
+    rule for all-float operands is tested in `test_all_float_gaps.py`"""
     total = 0.1 + 0.4
     assert F(0.1) + F(0.4) > F(total)
     got = _set((0.0, 0.1, False, False)) + _points(0.4, total)
-    assert _ends(got) == [((0.4, float, False), (total, float, False)), ((total, float, False), (0.1 + total, float, False))]
+    assert _ends(got) == [((0.4, float, False), (0.1 + total, float, False))]
 
 
 _HAIR = F(1, 10 ** 20)
@@ -270,7 +271,7 @@ def test_an_even_power_has_a_gap_only_where_the_exact_result_has_one():
     assert len(_ends(a ** 3)) == len(_ends(a ** -3)) == 2
     # the double of a point an exact operand gives goes (D-31, as in `/`)
     assert _ends(_points(-0.1, F(0.1)) ** 2) == [((F(0.1) ** 2, F, True),) * 2]
-    # all-float results keep theirs (D-134)
+    # all floats too: 1.1 itself is missing here
     a = _set((-1.1, -1.0, False, False), (1.0, math.nextafter(1.1, 0.0), False, False), (1.1, 2.0, False, False))
     assert _ends(a ** 2) == [((1.0, float, False), (1.2100000000000002, float, False)),
                              ((1.2100000000000002, float, False), (4.0, float, False))]
@@ -564,10 +565,8 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
                 if name == 'hypot':  # an irrational end of the exact result is given as the double beyond it
                     ends |= {math.nextafter(v, to) for v in ends for to in (-math.inf, math.inf)}
                 assert near in ends, why
-    if outward or name not in ('mod', *ARITHMETIC) or ops.mixed(*operands):
-        # a gap only where the exact result has one: each exact piece is rounded to one piece, and some merge. all-float
-        # `% + - * /` to nearest round each box's piece before the union and can leave out a point (kept as is, D-134)
-        assert len(list(pieces(result))) <= _pieces_of_the_exact_result(name, operands, exact), why
+    # a gap only where the exact result has one: each exact piece is rounded to one piece, and some merge
+    assert len(list(pieces(result))) <= _pieces_of_the_exact_result(name, operands, exact), why
     if outward:
         assert is_subset(exact, result), why  # containment: never lost
         assert is_subset(result, before), why  # tighten only: never wider than before
@@ -594,8 +593,7 @@ def test_each_end_is_exact_or_the_exact_end_rounded(name, outward, a, b, c):
 @example(a=_points(-0.1, F(0.1)).cuts, n=2)
 def test_a_mixed_power_has_no_more_pieces_than_the_exact_one(a, n):
     result, exact = _quiet(ops.power, a, n), _quiet(ops.power, exact_cuts(a), n)
-    if ops.mixed(a):
-        assert len(list(pieces(result))) <= len(list(pieces(exact))), (a, n, result, exact)
+    assert len(list(pieces(result))) <= len(list(pieces(exact))), (a, n, result, exact)
 
 
 @pytest.mark.parametrize('name', sorted(OPS))
@@ -603,7 +601,8 @@ def test_a_mixed_power_has_no_more_pieces_than_the_exact_one(a, n):
 @settings(max_examples=60, deadline=None)
 @given(data=st.data())
 def test_all_float_and_all_exact_operands_are_unchanged(name, outward, data):
-    """every finite end a float: the exact result rounded once (the 1788 layer's case); none: the exact result"""
+    """every finite end a float: the exact result rounded once (the 1788 layer's case); none: the exact result. a gap of
+    one double in an all-float `%` is filled where that double lies inside a piece of the exact result (IV-72)"""
     arity, fn = OPS[name]
     floats = cut_tuples(values=st.one_of(st.floats(-20, 20, allow_nan=False, allow_infinity=False),
                                          st.sampled_from([0.0, 0.5, 2.0, -1.0]), infinities), max_pieces=2)
@@ -614,6 +613,12 @@ def test_all_float_and_all_exact_operands_are_unchanged(name, outward, data):
         result = _quiet(fn, *operands, outward)
         before = _before(name, operands, outward)
         assert not ops.mixed(*operands)  # so the per-end machinery is never entered
+        if name == 'mod' and not outward:
+            exact = _quiet(fn, *(exact_cuts(x) for x in operands), outward)
+            for end, start in zip(before[1::2], before[2::2]):
+                d = end.value
+                if d == start.value and any(lo < d < hi for lo, _, hi, _ in pieces(exact)):
+                    before = kernel.union(before, kernel.normalize([kernel.piece(d, d)]))
         typed = [(type(cut.value), cut.value, cut.side) for cut in result]
         assert typed == [(type(cut.value), cut.value, cut.side) for cut in before], (name, operands)
 

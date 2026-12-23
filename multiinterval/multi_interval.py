@@ -966,7 +966,10 @@ class MultiInterval:
             new_lo, new_hi = ops._sub(lo, distance), ops._add(hi, distance)  # python's own `inf + 10 ** 400` raises
             assert new_lo is not None and new_hi is not None  # only inf - inf has no value
             out.append(kernel.piece(new_lo, new_hi, lo_closed, hi_closed))
-        return self._wrap(kernel.normalize(out))
+        result = kernel.normalize(out)
+        if is_float and ops.touching(result):  # two rounded ends can leave a gap the exact ones do not (IV-72)
+            result = ops.fill_expanded(result, out, self._cuts, distance)
+        return self._wrap(result)
 
     # NUMERIC FUNCTIONS (ieee 1788's mid, rad, wid, mag, mig, midRad; see multiinterval.numeric)
 
