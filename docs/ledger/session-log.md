@@ -4,6 +4,14 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-23c · kind: open
+
+- **opened:** 2026-12-23T10:23:02+00:00 by claude-code/claude-opus-5-6
+- **continues:** 2026-12-23b
+- **start head:** 9e4d0cc89602dca83f4397a74c46d7e5bb70d4c2
+
+---
+
 ## 2026-12-23b · kind: close
 
 - **continues:** 2026-12-23a
@@ -78,11 +86,15 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-14a · kind: open
+## 2026-12-14a · kind: abandoned
 
 - **opened:** 2026-12-14T09:16:44+08:00 by claude-code/claude-opus-5-5
 - **start head:** 404de29e089ea52f41f2b591810ee1a95fba42c8
 - **tasks:** IV-69, IV-54
+- **abandoned:** 2026-12-23c: never closed or paused; last active 2026-12-14T16:27:54+08:00, 3
+  closes or pauses since
+- **derived digest:** 4 commits with `Session: 2026-12-14a` (de52378, 1ae0775, 852ef77, 228c7fa);
+  `Closes:` IV-54; 10 op log lines
 
 ---
 
