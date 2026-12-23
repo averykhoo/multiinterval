@@ -4,12 +4,14 @@ id: IV-86
 title: 'pandas: DataFrame operand recurses, aware Timestamp past year 9999 leaks NotImplementedError, to_pandas range wording'
 brief: three small ones from bug hunt 6
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-23
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the sixth bug hunt of session 2026-12-22a at a11dd88; the verdict under each is a second agent's.
@@ -114,3 +116,8 @@ Cause: multiinterval/time_interval.py:741-753, `_pandas_end`: a whole-microsecon
 Fix: Reword the message and the docstring to name the real limit, for example 'is past the range to_pandas() converts (a Timestamp to year 9999, a Timedelta of 2**63 microseconds)'. Keep the words 'is past the range of a pandas' or change the regex in test_to_pandas_of_an_int_past_the_int_str_limit with it. Not tried, wording only.
 
 Trying unit 's' for whole seconds on overflow would give the reporter's round trip for Timedelta, but it adds a unit nobody has asked for and is not needed.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: merged e29fef3 and the verifier's patch. DataFrame operands are documented as unsupported; supporting them is the owner's choice
+  residual risk: none
