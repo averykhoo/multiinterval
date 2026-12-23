@@ -8,6 +8,7 @@ decided: 2026-12-23
 session: 2026-12-23c
 decision_status: PROVISIONAL
 body_sha: sha256:8653b7b354c299d60874defe137b4dae9a677ad8725d86f993d63019cea8a2cc
+supersedes: [D-160]
 ---
 
 Derivatives nest to any depth (IV-95, approved in D-164): the function of a `derivative`, `gradient` or `jacobian` may use the `Dual` of an outer one that is still running, and may be taken at it. This replaces D-160's error for all but the cases below. Each run has its own tag; an op on Duals of two runs belongs to the one that began last, to which the other is a constant that carries its own derivative along.

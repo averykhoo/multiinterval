@@ -6,8 +6,10 @@ actor: claude-code/claude-opus-5-6
 tasks: [IV-90]
 decided: 2026-12-23
 session: 2026-12-23c
-decision_status: PROVISIONAL
+decision_status: SUPERSEDED
 body_sha: sha256:af73f8085968950c3eb24810d5ba4ec302e65dbcbda338d6bef6b9cfc22489d9
+status: deprecated
+superseded_by: D-166-iv-95-derivatives-nest-nestedderivativeerror.md
 ---
 
 A `derivative`, `gradient`, `jacobian`, `newton` or `solve` whose function mixes the `Dual`s of two running derivatives raises `NestedDerivativeError`, a `TypeError` (IV-90, approved in D-159). The calls made in building it:
