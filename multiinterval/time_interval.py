@@ -129,6 +129,7 @@ from multiinterval.cuts import end_cut
 from multiinterval.cuts import flag
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import normalize_value
+from multiinterval.cuts import safe_repr
 from multiinterval.cuts import shortened
 from multiinterval.cuts import start_cut
 from multiinterval.kernel import Size
@@ -141,6 +142,7 @@ _EPOCH_UTC = _dt.datetime(1970, 1, 1, tzinfo=_dt.timezone.utc)
 _DAY = 86400
 _US = 10 ** 6
 _NS = 10 ** 9
+_NAT = -2 ** 63  # the int64 count pandas keeps for `NaT`, so no Timestamp or Timedelta has it
 _UNITS = {'s': 1, 'ms': 10 ** 3, 'us': _US, 'ns': _NS}
 _CLOSED = {(True, True): 'both', (True, False): 'left', (False, True): 'right', (False, False): 'neither'}
 
@@ -247,7 +249,7 @@ def _is_timestamp(x: Any) -> bool:
 
 
 def _is_aware(d: _dt.datetime) -> bool:
-    if _is_timestamp(d):  # pandas has no `utcoffset()` of a local year outside 1..9999, and no zone without an offset
+    if _is_timestamp(d):  # pandas has no `utcoffset()` of a local year outside 1..9999, and refuses a zone with none
         return d.tzinfo is not None
     return d.tzinfo is not None and d.utcoffset() is not None
 
@@ -338,16 +340,6 @@ def _shown(v: Value) -> str:
     return shortened(_fraction_text(v))
 
 
-def _bound_repr(x: Any) -> str:
-    """`repr(x)` for an error message; pandas has none for an aware `Timestamp` outside 1..9999, shown in UTC"""
-    try:
-        return repr(x)
-    except NotImplementedError:
-        if not _is_timestamp(x):
-            raise
-        return f"{type(x).__name__}('{x.asm8}+00:00')"
-
-
 def _read_bounds(read: Callable[[Any, bool], '_Bound'], start: Any, end: Any) -> Tuple['_Bound', '_Bound']:
     """both bounds read by `read(x, is_start)`. a bound of a wrong type is a TypeError also beside a `NaT` start,
     whose ValueError would hide it"""
@@ -379,7 +371,7 @@ def _piece_cuts(s: _Bound, e: _Bound, start: Any, end: Any) -> tuple:
     midnight, its own or the next by its flag, so a datetime and a date (which python does not order) compare"""
     if s.cut.value > e.cut.value:
         dates = any(isinstance(x, _dt.date) and not isinstance(x, _dt.datetime) for x in (start, end))
-        raise ValueError(f'interval start {_bound_repr(start)} is after end {_bound_repr(end)}'
+        raise ValueError(f'interval start {safe_repr(start)} is after end {safe_repr(end)}'
                          + (' as read (a date bound is a midnight: its own, or the next by its flag)' if dates else ''))
     return (s.cut, e.cut) if s.cut < e.cut else ()
 
@@ -767,6 +759,8 @@ class _TimeInterval:
                              f'{self._pandas_name}; `seconds` gives it exactly')
         whole = ns % 1000 == 0
         try:
+            if ns == (_NAT * 1000 if whole else _NAT):
+                raise OverflowError('the count of NaT')
             if whole:  # a whole microsecond: through datetime, unit 'us' (to year 9999)
                 scalar = self._pandas_scalar(pd, self._out(v, 'seconds'))
             else:
@@ -878,13 +872,13 @@ class DateTimeInterval(_TimeInterval):
             return
         if end is None:
             if start_closed != end_closed:
-                raise ValueError(f'half-open degenerate interval at {_bound_repr(start)}')
+                raise ValueError(f'half-open degenerate interval at {safe_repr(start)}')
             end = start
         def read(x: Any, is_start: bool) -> _Bound:
             return _datetime_bound(x, is_start, start_closed if is_start else end_closed, tz)
         s, e = _read_bounds(read, start, end)
         if s.aware is not None and e.aware is not None and s.aware != e.aware:
-            raise TypeError(f'cannot mix naive and aware ends: {_bound_repr(start)}, {_bound_repr(end)}')
+            raise TypeError(f'cannot mix naive and aware ends: {safe_repr(start)}, {safe_repr(end)}')
         aware = s.aware if s.aware is not None else e.aware
         cuts = _piece_cuts(s, e, start, end)
         self._init(MultiInterval.from_cuts(cuts), aware, tz if tz is not None else s.tz or e.tz)
@@ -1112,7 +1106,7 @@ class TimeDeltaInterval(_TimeInterval):
             return
         if end is None:
             if start_closed != end_closed:
-                raise ValueError(f'half-open degenerate interval at {_bound_repr(start)}')
+                raise ValueError(f'half-open degenerate interval at {safe_repr(start)}')
             end = start
         def read(x: Any, is_start: bool) -> _Bound:
             return _timedelta_bound(x, is_start, start_closed if is_start else end_closed)

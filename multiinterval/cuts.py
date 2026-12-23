@@ -25,6 +25,7 @@ is no number although numpy registers it as `numbers.Integral` (its `int()` is i
 a TypeError, as a `datetime64` is (`is_numpy_time`; M8's review, 2026-10-04).
 """
 import math
+import sys
 from enum import IntEnum
 from fractions import Fraction
 from numbers import Integral
@@ -53,7 +54,7 @@ def normalize_value(value: Any) -> Value:
     0.0
     """
     if isinstance(value, bool) or not isinstance(value, Real):
-        raise TypeError(f'expected a real number, got {type(value).__name__}: {value!r}')
+        raise TypeError(f'expected a real number, got {type(value).__name__}: {safe_repr(value)}')
     if isinstance(value, Integral):
         if type(value) is not int and is_numpy_time(value):
             raise TypeError(f'expected a real number, got {type(value).__name__}: {value!r} (a duration, not a number)')
@@ -79,6 +80,18 @@ def normalize_value(value: Any) -> Value:
     if value == 0:
         return 0.0  # also turns -0.0 into 0.0
     return value
+
+
+def safe_repr(value: Any) -> str:
+    """`repr(value)` for an error message; pandas has none for an aware `Timestamp` outside the years 1..9999, shown
+    in UTC (pandas is only looked up, never imported)"""
+    try:
+        return repr(value)
+    except NotImplementedError:
+        pd = sys.modules.get('pandas')
+        if pd is None or not isinstance(value, pd.Timestamp):
+            raise
+        return f"{type(value).__name__}('{value.asm8}+00:00')"
 
 
 def is_numpy_time(value: Any) -> bool:
@@ -185,7 +198,7 @@ def flag(value: Any, name: str) -> bool:
     kind = type(value)
     if kind.__module__ == 'numpy' and kind.__name__ in ('bool', 'bool_'):  # `bool` from numpy 2, `bool_` before
         return bool(value)
-    raise TypeError(f'{name} must be a bool, not {kind.__name__}: {value!r}')
+    raise TypeError(f'{name} must be a bool, not {kind.__name__}: {safe_repr(value)}')
 
 
 def as_start(cut: Cut) -> Tuple[Value, bool]:

@@ -256,7 +256,8 @@ Interval(float('-inf'), float('inf'))
   ```
 
   **pandas** columns hold sets as elements (`pd.Series([A, B])`, `pd.DataFrame({'a': [A, B]})`,
-  `df['c'] = [A] * len(df)`), and a numeric `Series` meets a set elementwise, in either order. a `DataFrame`
+  `df['c'] = [A] * len(df)`), and a `Series` of a numpy dtype meets a set
+  elementwise, in either order (for `Int64` or `Float64` use `map`). a `DataFrame`
   does not: pandas takes a set for the list of its pieces and matches it to the columns, so `df + A`, `A + df`,
   `df == A` and `np.add(df, A)` are a `RecursionError` or a `ValueError`. go through the columns
   (`df.apply(lambda c: c + A)`) or the elements (`df.map(lambda x: x + A)`). a bare set is no column either:

@@ -435,3 +435,43 @@ def test_to_pandas_at_the_ends_of_its_range():
               T.from_seconds(Fraction(2 ** 63 - 1, 10 ** 6)), T.from_seconds(-Fraction(2 ** 63 - 1, 10 ** 6)),
               T(pd.Timedelta.max), T(pd.Timedelta.min)):
         assert type(x).from_pandas(x.to_pandas()) == x
+
+
+@far_cases
+def test_a_number_or_a_flag_that_is_such_a_timestamp_is_a_type_error(x, seconds, shown):
+    """IV-86: the TypeError, not the NotImplementedError of the Timestamp's `repr` (pandas 3.0.5)"""
+    try:
+        shown = repr(x)  # a pandas that has learnt it
+    except NotImplementedError:
+        pass
+    flags = [lambda kw=kw, cls=cls, a=a: cls(a, **{kw: x})
+             for kw in ('start_closed', 'end_closed') for cls, a in ((M, 1), (D, dt(2024, 1, 1)), (T, td(1)))]
+    for f, message in [(lambda: M(x), 'expected a real number, got Timestamp: '),
+                       (lambda: M(0, x), 'expected a real number, got Timestamp: '),
+                       *((f, '_closed must be a bool, not Timestamp: ') for f in flags)]:
+        with pytest.raises(TypeError) as e:
+            f()
+        assert message + shown in str(e.value)
+
+
+def test_safe_repr_lets_another_types_error_through():
+    class NoRepr:
+        def __repr__(self):
+            raise NotImplementedError('mine')
+
+    with pytest.raises(NotImplementedError, match='mine'):
+        M(NoRepr())
+
+
+@pytest.mark.parametrize('x, limit', [
+    (T.from_seconds(-Fraction(2 ** 63, 10 ** 6)), 'Timedelta, below 2**63 microseconds; '),
+    (T.from_seconds(-Fraction(2 ** 63, 10 ** 9)), 'Timedelta, below 2**63 nanoseconds for an end finer'),
+    (D.from_seconds(-Fraction(2 ** 63, 10 ** 9)), 'Timestamp, 1677 to 2262 for an end finer'),
+    (D.from_seconds(-Fraction(2 ** 63, 10 ** 9), tz=UTC), 'Timestamp, 1677 to 2262 for an end finer'),
+    (D.from_seconds(-Fraction(2 ** 63, 10 ** 9), tz=SGT), 'Timestamp, 1677 to 2262 for an end finer'),
+], ids=['us', 'ns', 'naive', 'utc', 'sgt'])
+def test_to_pandas_of_the_count_pandas_keeps_for_nat(x, limit):
+    """IV-86: -2 ** 63 is NaT's count: it was an AssertionError (us) or pd.Interval's own ValueError (ns)"""
+    with pytest.raises(ValueError) as e:
+        x.to_pandas()
+    assert f'is past the range to_pandas() converts to a {limit}' in str(e.value)
