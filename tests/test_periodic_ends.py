@@ -281,9 +281,9 @@ def test_a_long_exact_end_beside_a_float_one_is_fast_and_silent(name, piece, wan
     """no comparison of the two values: it took 200000 bits, or the meter's budget and a warning"""
     with warnings.catch_warnings():
         warnings.simplefilter('error')
-        start = time.perf_counter()
+        start = time.process_time()
         result = getattr(piece, name)()
-        assert time.perf_counter() - start < 5
+        assert time.process_time() - start < 5
     assert wanted is None or repr(result) == repr(M.parse(wanted))
 
 
@@ -301,3 +301,12 @@ def test_a_mixed_piece_takes_the_outer_of_the_two_ends(name, a, b):
         assert repr(got) == repr(f.lower_end([b, a], want))
         assert all((v - got[0]) * want <= 0 for v, _ in ends)
         assert got[1] == any(closed for v, closed in ends if v == got[0])
+
+
+def test_two_floats_the_meter_cannot_order_give_the_end_closed(monkeypatch):
+    """closed and warned (D-116). no two doubles run the default budget out, so the give-up is put in by hand"""
+    f = functions._Function('cos', False, None)
+    ends = [(-1.0, False), (math.nextafter(1.0, 0.0), True)]
+    assert f.lower_end(ends, DOWN) == (0.5403023058681398, False)
+    monkeypatch.setattr(elementary, 'compare', lambda *args: 0)
+    assert f.lower_end(ends, DOWN) == (0.5403023058681398, True)

@@ -354,3 +354,9 @@ def test_pow_has_no_more_pieces_than_the_exact_powers(xs, ys):
             exact.append((lo ** n, lc, hi ** n, hc) if n > 0 else (hi ** n, hc, lo ** n, lc) if n else (1, True, 1, True))
     exponents = built([(float(n), True, float(n), True) for n in ys])
     assert len((built(xs) ** exponents).pieces) <= len(union(exact))
+
+
+def test_a_repair_stops_before_a_later_real_gap():
+    a = MultiInterval(-1e-20, 1.0, start_closed=False, end_closed=False)
+    result = a + MultiInterval(0.0).union(MultiInterval(1.0), MultiInterval(5.0))
+    assert repr(result) == repr(MultiInterval.parse('{ (-1e-20, 2.0) , (5.0, 6.0) }'))
