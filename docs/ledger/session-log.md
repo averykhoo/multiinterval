@@ -4,12 +4,27 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-23b · kind: open
+## 2026-12-23b · kind: close
 
-- **opened:** 2026-12-23T05:45:00+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-23a
+- **rows:** ASK-3 (granted), IV-72 (NOW to NEXT), IV-81 (LATER to NEXT), IV-88 (LATER to NOW)
+- **receipts:**
+  - guards: not run locally; on the branch CI ci, macos and fuzz x10 green at 5cad008, ci green at
+    4473c90; context-engine lint clean
+  - read: HANDOFF, procedures.md, the workflows
+  - granted: ASK-3
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-22a
+- **summary** (the owner digest):
+  - IV-89 merged to master on the owner's one-off permission (ASK-3): "okay"
+  - Board reranked by one agent and checked by another: IV-88 NOW, IV-72 and IV-81 NEXT; no drops.
+    The charter has no Next milestone section, so no Last rerank line was written
+  - Four choices put to the owner in chat: IV-72, IV-81, IV-75 item 1, IV-15
+- **Still owed:**
+  - see master's ci and fuzz finish after the merge
+  - the owner's answers on IV-72, IV-81, IV-75 item 1, IV-15, and whether to build IV-88 now
+  - the owner's go for the CORE-MATH check and a release
 - **start head:** 5cad008c6829533e3fedd92a88640d1fbbd7a71c
-- **granted:** ASK-3
 
 ---
 
