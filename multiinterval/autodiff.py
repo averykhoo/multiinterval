@@ -21,12 +21,19 @@ formula is undefined, or not continuous, where its op is not differentiable (`sq
 gives `sign`), so on a set around it that is trv or def. points outside an op's domain give no derivative, as they
 give no value: `log` over `[-2, 1]` has the derivative `[1, inf]`, trv, though `1 / u` has values below 0 too
 
-derivatives do not nest: in `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)` the inner function uses
-the outer `Dual` x, whose derivative (`[1]`, by x) is added to y's as if it were by y, and the inner result is a
-bare set, so what of it depends on x is lost. the answer is wrong, not an enclosure (`[2]`; the function is x, its
-derivative 1), and `newton` or `solve` over such a function can lose zeros. `x.value` in the inner function gives the
-right inner derivative, but its dependence on x is still lost: `x * derivative(lambda y: x.value * y, 1)` is x * x,
-and its derivative at 1 comes out as `[1]`, not 2
+derivatives do not nest: a `derivative` (or `gradient`, `jacobian`, `newton`, `solve`) inside the function of another
+one may not use that one's `Dual` in its own function. in `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)`
+the outer x, whose derivative is by x, meets y, whose derivative is by y, and that raises `NestedDerivativeError`, a
+`TypeError` (up to 2.1.1 the two were added, and the answer was wrong). an inner function without the outer `Dual` is
+fine: `x * derivative(lambda y: y ** 3, 1)`. two uses are still wrong and not seen, since a bare set does not say
+where it came from: `x.value` in the inner function gives the right inner derivative, but its dependence on x is lost
+(`x * derivative(lambda y: x.value * y, 1)` is x * x, and its derivative at 1 comes out as `[1]`, not 2), so `newton`
+or `solve` over such a function can lose zeros; and a `Dual` made by hand (`Dual.variable(x)`, or
+`Dual(value, x.derivative)`), used as the outer one, belongs to no derivative, so its own still counts as the inner's
+
+a derivative that underflows to 0.0 counts as zero: in a `MultiInterval`, times a factor that has overflowed it stays 0,
+with no warning. `(1000 + x * 1e-200 * 1e-200).exp()` at 1.0 has the derivative `[0.0]`, though it is 1e-400 times a
+number past the doubles, about 2e34. an `OutwardMultiInterval` still encloses it
 
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
 numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this)
@@ -55,6 +62,7 @@ from multiinterval.decorated import Decoration
 from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IntervalWarning
+from multiinterval.errors import NestedDerivativeError
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.multi_interval import MultiInterval
 from multiinterval.multi_interval import _is_integral
@@ -76,17 +84,18 @@ def _constant(like: Any, value: Any) -> Any:
 
 
 class _OnePassRefused(TypeError):
-    """a derivative of a running one-pass jacobian was looked at, or met another pass's: the pass is void, and its
-    caller, which finds the pass's flag set whatever became of this exception, runs the n plain passes instead"""
+    """a derivative of a running one-pass jacobian was looked at: the pass is void, and its caller, which finds the
+    pass's flag set whatever became of this exception, runs the n plain passes instead"""
 
-    def __init__(self, owners: Tuple['_Pass', ...]) -> None:
-        super().__init__('a derivative of a gradient or a jacobian that is still running, or of two different ones')
-        self.owners = owners
+    def __init__(self, owner: '_Pass') -> None:
+        super().__init__('a derivative of a gradient or a jacobian that is still running')
+        self.owner = owner
 
 
 class _Pass:
-    """one run of `F` with n derivatives at once. `refused` once `F` did what only n plain passes answer right (it is
-    a flag, not just an exception, since `F` may swallow that); `done` when the run is over"""
+    """one run of `F`, with one derivative or n at once: the tag that tells its Duals from another run's. `refused`
+    once `F` did what only n plain passes answer right (it is a flag, not just an exception, since `F` may swallow
+    that); `done` when the run is over"""
     __slots__ = ('refused', 'done')
 
     def __init__(self) -> None:
@@ -96,13 +105,13 @@ class _Pass:
 
 class _Tangent:
     """
-    n derivatives of one value, one per variable, each a set of one kind: what a `Dual` of a gradient's or a
-    jacobian's single pass carries in place of one derivative (IV-65). `+ - * /` and unary minus act on each part,
+    the derivatives of one value, each a set of one kind, and the pass they belong to: what a running pass's `Dual`
+    carries, one part in a plain pass, n in a gradient's or a jacobian's single one (IV-65). `+ - * /` and unary minus act on each part,
     with a set or a number (the same for every part) or with another tangent of the same pass, part by part: exactly
     the ops of n passes with one seeded variable each, so exactly their sets and decorations, with the value computed
     once. never handed out: only this module's chain rules meet one (as `Dual._derivative`). the public
-    `Dual.derivative` refuses while the pass runs, and so does a tangent of another pass, an outer gradient's `x` used
-    inside an inner one's function: places there count other variables
+    `Dual.derivative` refuses n parts while the pass runs. a tangent of another pass, an outer derivative's `x` used
+    inside an inner one's function, is an error: it is by another variable (IV-90)
     """
     __slots__ = ('parts', 'owner')
     __array_ufunc__ = None  # a numpy scalar on the left defers to the reflected op, which gives each part its turn
@@ -116,7 +125,9 @@ class _Tangent:
         if not isinstance(other, _Tangent):
             return (other,) * len(self.parts)
         if other.owner is not self.owner:
-            raise _refuse(self.owner, other.owner)
+            raise NestedDerivativeError(
+                'a Dual of one derivative met a Dual of another that is still running: derivatives do not nest, so the '
+                'function given to an inner derivative, gradient, jacobian, newton or solve cannot use the outer Dual')
         return other.parts
 
     def __add__(self, other: Any) -> '_Tangent':
@@ -147,11 +158,32 @@ class _Tangent:
         return _Tangent((-a for a in self.parts), self.owner)
 
 
-def _refuse(*owners: _Pass) -> _OnePassRefused:
-    """flags the passes and gives the exception to raise"""
-    for owner in owners:
-        owner.refused = True
-    return _OnePassRefused(owners)
+def _refuse(owner: _Pass) -> _OnePassRefused:
+    """flags the pass and gives the exception to raise"""
+    owner.refused = True
+    return _OnePassRefused(owner)
+
+
+def _pair(u: 'Dual', v: 'Dual') -> Tuple[Any, Any]:
+    """
+    what the chain rule of an op on two Duals reads. where they are of two running passes, one whose derivative is
+    exactly zero is a constant to the other; two that both vary raise when they meet (`_Tangent._with`)
+    """
+    du, dv = u._carried(), v._carried()
+    if isinstance(du, _Tangent) and isinstance(dv, _Tangent) and du.owner is not dv.owner:
+        if all(_set(d).cuts == _ZERO for d in dv.parts):
+            return du, _untagged_zero(dv)
+        if all(_set(d).cuts == _ZERO for d in du.parts):
+            return _untagged_zero(du), dv
+    return du, dv
+
+
+def _untagged_zero(d: _Tangent) -> Any:
+    """the derivative of another pass's Dual by this one's variable: `[0]`, with the worst decoration of its parts"""
+    zero = _constant(d.parts[0], 0)
+    if isinstance(zero, DecoratedInterval):
+        return DecoratedInterval(zero.interval, min(part.decoration for part in d.parts))
+    return zero
 
 
 class Dual:
@@ -198,9 +230,9 @@ class Dual:
     def derivative(self) -> Any:
         d = self._derivative
         if isinstance(d, _Tangent):
-            if not d.owner.done:
+            if not d.owner.done and len(d.parts) > 1:
                 raise _refuse(d.owner)
-            return d.parts[0]  # a Dual kept past its gradient: x_1's derivative, the first of n passes'
+            return d.parts[0]  # a plain pass's one, or of a Dual kept past its gradient x_1's, the first of n passes'
         return d
 
     def __setattr__(self, name: str, value: Any) -> None:
@@ -228,8 +260,8 @@ class Dual:
         return f'{self._value} d {self.derivative}'
 
     def _carried(self) -> Any:
-        """what this module's chain rules read: a running pass's tangent, or, for a Dual kept past its gradient, the
-        one derivative the public `derivative` gives (so Duals kept from two finished gradients combine)"""
+        """what this module's chain rules read: a running pass's tangent, or, for a Dual kept past its pass, the one
+        derivative the public `derivative` gives (so Duals kept from two finished passes combine)"""
         d = self._derivative
         return d.parts[0] if isinstance(d, _Tangent) and d.owner.done else d
 
@@ -253,7 +285,8 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        return Dual(self._value + other._value, self._carried() + other._carried())
+        du, dv = _pair(self, other)
+        return Dual(self._value + other._value, du + dv)
 
     __radd__ = __add__
 
@@ -261,7 +294,8 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        return Dual(self._value - other._value, self._carried() - other._carried())
+        du, dv = _pair(self, other)
+        return Dual(self._value - other._value, du - dv)
 
     def __rsub__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -273,8 +307,8 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        return Dual(self._value * other._value,
-                    self._carried() * other._value + self._value * other._carried())
+        du, dv = _pair(self, other)
+        return Dual(self._value * other._value, du * other._value + self._value * dv)
 
     __rmul__ = __mul__
 
@@ -287,7 +321,7 @@ class Dual:
         if other is NotImplemented:
             return NotImplemented
         q = self._value / other._value
-        return Dual(q, _quotient_rule(self._value, other._value, q, self._carried(), other._carried()))
+        return Dual(q, _quotient_rule(self._value, other._value, q, *_pair(self, other)))
 
     def __rtruediv__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -816,31 +850,47 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
         return _scaled_power(u, v, value, lambda v: v,
                              lambda x, v: dv * (log() if x is u else x.log()) + v * du / x)
 
-    du, dv = base._carried(), exponent._carried()
+    du, dv = _pair(base, exponent)
     if not isinstance(du, _Tangent) and not isinstance(dv, _Tangent):
         return Dual(value, rule(du, dv))
     like = du if isinstance(du, _Tangent) else dv
     return Dual(value, _Tangent((rule(a, b) for a, b in zip(like._with(du), like._with(dv))), like.owner))
 
 
+def _plain_pass(F: Callable[..., Any], box: Tuple[Any, ...], j: int) -> Any:
+    """`F(c_1, ..., Dual.variable(x_j), ..., c_n)` with `c_k = Dual.constant(x_k)`, the variable tagged as this pass's"""
+    run = _Pass()
+    try:
+        return F(*(Dual(c, _Tangent((_constant(c, 1),), run)) if k == j else Dual.constant(c) for k, c in enumerate(box)))
+    finally:
+        run.done = True
+
+
+def _result(y: Dual) -> Any:
+    """the derivative of a finished plain pass's output: `[0]` for a Dual of an outer pass that is still running, on
+    which this pass's variable never acted"""
+    d = y._carried()
+    return _untagged_zero(d) if isinstance(d, _Tangent) else d
+
+
 def derivative(f: Callable[..., Any], x: Any) -> Any:
     """
     `f'` over `x` (a set or a number): `f(Dual.variable(x)).derivative`, the set that encloses the
     derivative's values where every op of f is differentiable (see the module docstring); `[0]` if `f` returns a number.
-    not for use inside another derivative's `f` on that one's `Dual`: the outer derivative would count as the inner's
+    inside another derivative's `f`, its own `f` may not use that one's `Dual`: a `NestedDerivativeError`
     ("derivatives do not nest", there)
     """
     variable = Dual.variable(x)
-    y = f(variable)
+    y = _plain_pass(f, (variable.value,), 0)
     if isinstance(y, Real) and not isinstance(y, bool):
         return _constant(variable.value, 0)
     if not isinstance(y, Dual):
         raise TypeError(f'f returned {type(y).__name__}, not a Dual or a number')
-    return y.derivative
+    return _result(y)
 
 
 # SEVERAL VARIABLES (M16): a gradient or a jacobian is one pass, its Duals carrying the n derivatives side by side
-# (IV-65), or n passes, pass j with x_j the variable, where F looks at a derivative or a pass runs inside another
+# (IV-65), or n passes, pass j with x_j the variable, where F looks at a derivative
 
 def _box(xs: Any) -> Tuple[Any, ...]:
     """xs as n sets of one kind: a number is a point of the first set's kind (a `MultiInterval` if
@@ -879,15 +929,15 @@ def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any]) -> Tup
         except Exception as e:
             if not run.refused:
                 raise
-            if isinstance(e, _OnePassRefused) and any(o is not run and not o.done for o in e.owners):
+            if isinstance(e, _OnePassRefused) and e.owner is not run and not e.owner.done:
                 raise  # an outer pass is void too: no use to answer this one for it
         finally:
             run.done = True
     columns: List[List[Any]] = []
     values: List[Any] = []
     for j in range(n):
-        ys = outputs(F(*(Dual.variable(c) if k == j else Dual.constant(c) for k, c in enumerate(box))))
-        columns.append([y.derivative if isinstance(y, Dual) else None for y in ys])
+        ys = outputs(_plain_pass(F, box, j))
+        columns.append([_result(y) if isinstance(y, Dual) else None for y in ys])
         values.extend(_values(ys))
     if len({len(column) for column in columns}) > 1:
         raise ValueError('F returned sequences of different lengths')
@@ -895,13 +945,12 @@ def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any]) -> Tup
 
 
 def _partials(y: Any, n: int, run: _Pass) -> Tuple[Any, ...]:
-    """an output of the one pass `run` as its n partials: a constant Dual's one set, or a number's None, n times"""
+    """an output of the one pass `run` as its n partials: a constant Dual's one set (`[0]` for a Dual of an outer pass,
+    as in `_result`), or a number's None, n times"""
     d = y._carried() if isinstance(y, Dual) else None
     if not isinstance(d, _Tangent):
         return (d,) * n
-    if d.owner is not run:
-        raise _refuse(d.owner, run)
-    return d.parts
+    return d.parts if d.owner is run else (_untagged_zero(d),) * n
 
 
 def _values(ys: Any) -> List[Any]:
@@ -936,8 +985,8 @@ def gradient(f: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     each computed as if alone: partial j is the derivative of `f(c_1, ..., Dual.variable(x_j), ...,
     c_n)` with `c_k = Dual.constant(x_k)`. an `f` that looks at a Dual's derivative (reads
     `.derivative`, prints, hashes, copies or compares the Dual) gets those n calls instead, after a first
-    one that is thrown away; so does one that uses the Dual inside another gradient's function, but its
-    result is wrong, no enclosure ("derivatives do not nest" in the module docstring). `f` takes n
+    one that is thrown away; one that uses the Dual inside another gradient's function raises
+    `NestedDerivativeError` ("derivatives do not nest" in the module docstring). `f` takes n
     positional arguments and returns a `Dual` or a number (a constant, whose partials are `[0]`). at
     n == 1 it is `(derivative(f, x),)`, the same pass
 

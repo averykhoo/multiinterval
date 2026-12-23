@@ -205,10 +205,11 @@ Interval(float('-inf'), float('inf'))
   (`x.cbrt() * x` at 0 gives `{}`, not 0). with `DecoratedInterval` parts the decorations prove `f` C¹ on
   `X` (dac or better on both), so nothing is missing, except at an isolated point of `X`, where every function
   is continuous (`abs` at `[0]` alone is dac); an enclosure of `f'` alone does not. points outside an op's domain give
-  no derivative (`log` over `[-2, 1]` has `[1, inf]`). derivatives do not nest: an inner `derivative` or `gradient`
-  whose function uses the outer `Dual` counts the outer's derivative as its own, so
-  `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)` is `[2]`, not 1, and `newton` or `solve` over such a
-  function can lose zeros; `x.value` inside gives the right inner derivative, but drops its dependence on x
+  no derivative (`log` over `[-2, 1]` has `[1, inf]`). derivatives do not nest: an inner `derivative`,
+  `gradient` or `newton` whose function uses the outer `Dual` raises `NestedDerivativeError` (a `TypeError`), as
+  `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)` does; one apart from it is fine. `x.value` inside is not
+  seen: it gives the right inner derivative, but drops its dependence on x, so the outer derivative is wrong and
+  `newton` or `solve` over such a function can lose zeros
 * **interval newton** (M15): `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as `interval, unique = root`) holding every zero of
   `f` in `X` (any multi-interval, unbounded included), `unique` when exactly one zero is proved. its
   step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one step cuts the piece in

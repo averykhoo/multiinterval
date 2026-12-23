@@ -40,6 +40,7 @@ from multiinterval.autodiff import Dual
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
 from multiinterval.autodiff import jacobian
+from multiinterval.errors import NestedDerivativeError
 from tests.test_autodiff import _arb
 from tests.test_autodiff import _check
 from tests.test_autodiff import _coefficient
@@ -455,53 +456,105 @@ def test_duals_kept_from_two_finished_gradients_combine():
     assert derivative(lambda x: x * a * b, M(1, 2)) == derivative(lambda x: x * p * q, M(1, 2))
 
 
-# NESTED: an inner gradient whose function uses an outer variable meets the outer's derivatives. `Dual` does not tell
-# the two apart, so a derivative of the outer variable counts as one of the inner's own: what n plain passes of plain
-# passes give is the reference, not the calculus
+# NESTED: an inner gradient whose function uses an outer variable meets the outer's derivatives, which is an error
+# (IV-90; the two were added before, as n plain passes on Duals without a tag still do)
 
 def _plain_gradient(f, xs):
     """`gradient` by its definition, every level: n plain passes"""
     return _n_passes(lambda *a: (f(*a),), [x if isinstance(x, M) else M(x) for x in xs])[0]
 
 
-NESTED = {
-    'same n': lambda g: lambda x, y: y * g(lambda a, b: a + b + x, [1, 2])[0],
-    'inner n = 3': lambda g: lambda x, y: y * g(lambda a, b, c: a * c + b + x, [1, 2, 3])[2],
-    'inner n = 1': lambda g: lambda x, y: y * g(lambda a: a * x, [2])[0],
-    'the outer variable returned': lambda g: lambda x, y: y * (1 + g(lambda a, b: x, [1, 2])[0]),
-    'the outer on the left': lambda g: lambda x, y: y * g(lambda a, b: x * a - b, [1, 2])[0],
-    'the outer an exponent': lambda g: lambda x, y: y * g(lambda a, b: a ** x * b, [2, 3])[0],
-    'values only': lambda g: lambda x, y: y * g(lambda a, b: a * b * x.value, [x.value, y.value])[0],
-    'derivative inside': lambda g: lambda x, y: y * derivative(lambda a: a * a * x, 3),
-    'swallowed': lambda g: lambda x, y: y * _swallowed(lambda: g(lambda a, b: a + b + x, [1, 2])[0]),
-    '3 levels': lambda g: lambda x, y: y * g(lambda a, b: a * g(lambda u, v: u * v + x * a, [1, 2])[0] + b, [3, 4])[0],
-    '3 levels, the innermost alone': lambda g: lambda x, y: y * g(lambda a, b: a * g(lambda u, v: u * v, [1, 2])[0] * x,
-                                                                  [3, 4])[0],
-    '3 levels, n = 2, 3, 2': lambda g: lambda x, y: y * g(lambda a, b, c: a * g(lambda u, v: u * x + v * c, [1, 2])[1] * b,
-                                                          [3, 4, 5])[2],
+Y = M(5, 6)
+# each with the true gradient at x = 3, y = Y
+MIXED = {
+    'same n': (lambda x, y: y * gradient(lambda a, b: a + b + x, [1, 2])[0], (M(0), M(1))),
+    'inner n = 3': (lambda x, y: y * gradient(lambda a, b, c: a * c + b + x, [1, 2, 3])[2], (M(0), M(1))),
+    'inner n = 1': (lambda x, y: y * gradient(lambda a: a * x, [2])[0], (Y, M(3))),
+    'the outer on the left': (lambda x, y: y * gradient(lambda a, b: x * a - b, [1, 2])[0], (Y, M(3))),
+    'the outer an exponent': (lambda x, y: y * gradient(lambda a, b: a ** x * b, [2, 3])[0],
+                              (Y * 12 * (1 + 3 * M(2).log()), M(36))),
+    'derivative inside': (lambda x, y: y * derivative(lambda a: a * a * x, 3), (6 * Y, M(18))),
+    'jacobian inside': (lambda x, y: y * jacobian(lambda a, b: (a, a * b * x), [1, 2])[1][0], (2 * Y, M(6))),
+    '3 levels': (lambda x, y: y * gradient(lambda a, b: a * gradient(lambda u, v: u * v + x * a, [1, 2])[0] + b, [3, 4])[0],
+                 (M(0), M(2))),
+    '3 levels, the innermost alone': (lambda x, y: y * gradient(
+        lambda a, b: a * gradient(lambda u, v: u * v, [1, 2])[0] * x, [3, 4])[0], (2 * Y, M(6))),
+    '3 levels, n = 2, 3, 2': (lambda x, y: y * gradient(
+        lambda a, b, c: a * gradient(lambda u, v: u * x + v * c, [1, 2])[1] * b, [3, 4, 5])[2], (M(0), M(12))),
 }
 
 
-@pytest.mark.parametrize('name', sorted(NESTED))
+@pytest.mark.parametrize('name', sorted(MIXED))
 @pytest.mark.parametrize('extra', [0, 1])
-def test_nested_gradients_are_the_plain_passes(name, extra):
-    """outer n = 2, and 3 with a variable F ignores"""
-    xs = [M(3), M(5, 6), M(7)][:2 + extra]
-    build = NESTED[name]
-    got = gradient(lambda x, y, *_: build(gradient)(x, y), xs)
-    assert repr(got) == repr(_plain_gradient(lambda x, y, *_: build(_plain_gradient)(x, y), xs))
+def test_an_inner_gradient_on_an_outer_dual_is_an_error(name, extra):
+    """outer n = 2, and 3 with a variable F ignores; whichever way the outer runs, in one pass or, once F has looked at
+    a derivative, in n. the true gradient is the one of the same function with its inner derivative worked out"""
+    xs = [M(3), Y, M(7)][:2 + extra]
+    f, _ = MIXED[name]
+    with pytest.raises(NestedDerivativeError, match='derivatives do not nest'):
+        gradient(lambda x, y, *_: f(x, y), xs)
+    with pytest.raises(NestedDerivativeError, match='derivatives do not nest'):
+        gradient(lambda x, y, *_: (repr(x), f(x, y))[1], xs)
 
 
-def test_nested_gradients_cost_about_the_plain_passes():
-    """a refusal stops at its first look and voids the outer passes with it: 3 levels of n = 2 call the innermost
-    function no more often than the plain passes do"""
-    def count(g):
+# those the plain passes on Duals without a tag get wrong; the others they get right only since what they add to the
+# inner derivative is times y', which is 0 in x's pass
+@pytest.mark.parametrize('name', sorted(MIXED.keys() - {'same n', 'inner n = 3'}))
+def test_the_error_is_where_the_answer_was_wrong(name, monkeypatch):
+    f, true = MIXED[name]
+    monkeypatch.setitem(f.__globals__, 'gradient', _plain_gradient)
+    monkeypatch.setitem(f.__globals__, 'jacobian', lambda F, xs: _n_passes(F, [M(x) for x in xs]))
+    monkeypatch.setitem(f.__globals__, 'derivative', lambda g, x: g(Dual.variable(x)).derivative)
+    assert _plain_gradient(f, [M(3), Y]) != true
+
+
+RIGHT = {
+    'no outer variable': (lambda x, y: y * x * gradient(lambda a, b: a * a * b, [1, 2])[0], (4 * Y, M(12))),
+    'the outer variable returned': (lambda x, y: y * (1 + gradient(lambda a, b: x, [1, 2])[0]), (M(0), M(1))),
+    'returned among others': (lambda x, y: y * sum(jacobian(lambda a, b: (a * b, y), [2, 3])[1], start=1), (M(0), M(1))),
+    'the outer does not vary': (lambda x, y: y * gradient(lambda a, b: a * b + x * 0, [1, 2])[0], (M(0), M(2))),
+    'swallowed': (lambda x, y: y * (1 + _swallowed(lambda: gradient(lambda a, b: a + b + x, [1, 2])[0])), (M(0), M(1))),
+    '3 levels': (lambda x, y: x * y * gradient(lambda a, b: a * b * gradient(lambda u, v: u * v, [1, 2])[0], [3, 4])[0],
+                 (8 * Y, M(24))),
+}
+
+
+@pytest.mark.parametrize('name', sorted(RIGHT))
+@pytest.mark.parametrize('extra', [0, 1])
+def test_an_inner_gradient_apart_from_the_outer_duals_is_right(name, extra):
+    f, true = RIGHT[name]
+    assert gradient(lambda x, y, *_: f(x, y), [M(3), Y, M(7)][:2 + extra]) == true + (M(0),) * extra
+
+
+def test_an_inner_gradient_on_values_loses_their_dependence():
+    """the documented limit: `y * y * x`, whose gradient is `(y * y, 2 * x * y)`. a bare set has no tag to see it by"""
+    xs = [M(3), Y]
+
+    def f(g):
+        return lambda x, y: y * g(lambda a, b: a * b * x.value, [x.value, y.value])[0]
+    assert gradient(f(gradient), xs) == _plain_gradient(f(_plain_gradient), xs) == (M(0), 3 * Y)
+
+
+def test_nested_gradients_cost():
+    """apart from the outer Duals 3 levels of n = 2 are one call of the innermost function, for the plain passes' 8, and
+    an outer pass that has to run again does not run the inner ones n times; where they meet, the first call raises"""
+    def count(g, mixed=False, looks=False):
         calls = []
 
         def innermost(u, v, x, a):
             calls.append(u)
-            return u * v + x * a
-        g(lambda x, y: y * g(lambda a, b: a * g(lambda u, v: innermost(u, v, x, a), [1, 2])[0] + b, [3, 4])[0], [M(3), M(5)])
+            return u * v + (x * a if mixed else 0)
+
+        def f(x, y):
+            if looks:
+                repr(x)
+            return y * g(lambda a, b: a * g(lambda u, v: innermost(u, v, x, a), [1, 2])[0] + b, [3, 4])[0]
+        try:
+            g(f, [M(3), M(5)])
+        except NestedDerivativeError:
+            assert mixed
         return len(calls)
     assert count(_plain_gradient) == 8
-    assert count(gradient) <= 8
+    assert count(gradient) == 1
+    assert count(gradient, looks=True) == 2
+    assert count(gradient, mixed=True) == 1

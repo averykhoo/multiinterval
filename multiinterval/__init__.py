@@ -34,6 +34,7 @@ from multiinterval.reverse import tan_rev
 from multiinterval.reverse import pow_rev1
 from multiinterval.reverse import pow_rev2
 # M13g: ieee 1788's signals and bare constructors
+from multiinterval.errors import NestedDerivativeError
 from multiinterval.errors import PossiblyUndefinedOperationWarning
 from multiinterval.errors import UndefinedOperationError
 from multiinterval.literals import nums_to_interval
@@ -126,6 +127,7 @@ __all__ = [
     # M16: the solver stack's second part, several variables (H3)
     'gradient',
     'jacobian',
+    'NestedDerivativeError',
     'solve',
     'RootBox',
     # M8: the time layer (D4, D30)

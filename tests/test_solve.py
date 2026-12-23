@@ -37,7 +37,9 @@ from multiinterval import OutwardMultiInterval
 from multiinterval import set_dec
 from multiinterval import solver
 from multiinterval.autodiff import Dual
+from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
+from multiinterval.errors import NestedDerivativeError
 from multiinterval.solver import RootBox
 from multiinterval.solver import newton
 from multiinterval.solver import solve
@@ -627,13 +629,27 @@ def test_an_f_that_reads_a_derivative_is_solved_by_n_passes():
     assert solve(reads, [M(-10, 10)] * 2) == solve(plain, [M(-10, 10)] * 2)
 
 
+def _one(x):
+    """1 as a point of x's kind, for an inner derivative in a function that `newton` or `solve` calls"""
+    return DecoratedInterval(O(1)) if isinstance(x, Dual) else O(1)
+
+
 def test_a_gradient_inside_a_system():
-    """an inner gradient whose function uses an outer variable: its derivatives and F's do not mix, or the zero is
-    lost (IV-65's first build)"""
+    """an inner gradient whose function uses an outer variable: an error (IV-90). the second system is `(x * y - 4,
+    x - y)`, with a zero at (2, 2) that was lost"""
     def F(x, y):
-        one = (x.value if isinstance(x, Dual) else x) * 0 + 1
-        g = gradient(lambda a, b: a + b + x, [one, one])[0] if isinstance(x, Dual) else one
-        return (y * g - 1, x - y)
+        return (y * gradient(lambda a, b: a + b + x, [_one(x)] * 2)[0] - 1, x - y)
+
+    def G(x, y):
+        return (y * derivative(lambda a: a * x, _one(x)) - 4, x - y)
+    for system in (F, G):
+        with pytest.raises(NestedDerivativeError):
+            solve(system, [M(-10, 10)] * 2)
+
+
+def test_a_gradient_inside_a_system_apart_from_its_variables():
+    def F(x, y):
+        return (y * gradient(lambda a, b: a * a * b, [_one(x)] * 2)[0] - 2, x - y)
     assert solve(F, [M(-10, 10)] * 2) == (RootBox((O(1), O(1)), True),)
 
 

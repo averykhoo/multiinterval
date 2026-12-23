@@ -20,7 +20,9 @@ a ball that straddles an end of our set is undecided at that precision; it is re
 one, and past the last the example is rejected with `assume`
 """
 import math
+import threading
 import warnings
+from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 
 import pytest
@@ -45,6 +47,7 @@ from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
+from multiinterval.errors import NestedDerivativeError
 from multiinterval.errors import PowerLimitWarning
 
 O = OutwardMultiInterval
@@ -699,11 +702,86 @@ def test_derivatives_over_a_set_are_tight(name, x):
         assert abs(end - tight) <= 4 * math.ulp(tight)
 
 
-def test_a_nested_derivative_is_not_supported():
-    """the documented limit (IV-82): the outer Dual's derivative counts as the inner's, so `[2]` for the true 1"""
-    assert derivative(lambda x: x * derivative(lambda y: x + y, 1), 1) == MultiInterval(2)
-    assert derivative(lambda x: x * derivative(lambda y: x.value + y, 1), 1) == MultiInterval(1)
+MIXED = {
+    'x + y': lambda x, y: x + y,
+    'y - x': lambda x, y: y - x,
+    'x * y': lambda x, y: x * y,
+    'y / x': lambda x, y: y / x,
+    'x / y': lambda x, y: x / y,
+    'x ** y': lambda x, y: x ** y,
+    'y ** x': lambda x, y: y ** x,
+    'later': lambda x, y: (y.exp() + 1).sqrt() * (2 * x).sin(),
+}
+
+
+@pytest.mark.parametrize('name', sorted(MIXED))
+def test_duals_of_two_running_derivatives_do_not_mix(name):
+    """IV-90: the outer Dual's derivative was added to the inner's as if by the same variable, `[2]` for the true 1 at
+    `x + y` and `[4.0]` for 6 at `x * y`. the error is a TypeError, and the outer derivative runs on after it"""
+    f = MIXED[name]
+    for x in (MultiInterval(3.0), O(2, 3), DecoratedInterval(O(2, 3))):
+        one = x * 0 + 1
+        with pytest.raises(NestedDerivativeError, match='derivatives do not nest'):
+            derivative(lambda x: x * derivative(lambda y: f(x, y), one), x)
+
+        def falls_back(x):
+            try:
+                return derivative(lambda y: f(x, y), one)
+            except TypeError:
+                return x ** 2
+        assert derivative(falls_back, x) == 2 * x
+
+
+def test_a_derivative_inside_another_that_does_not_use_its_dual():
+    """right before IV-90 too, and no error"""
+    for x in (MultiInterval(1.0), O(1, 2), DecoratedInterval(O(1, 2))):
+        one = x * 0 + 1
+        assert derivative(lambda x: x * derivative(lambda y: y ** 3, one), x) == 3 * one
+        assert derivative(lambda x: x ** 2 * derivative(lambda y: y * derivative(lambda z: z * z, one), one), x) == 4 * x
+        by_hand = derivative(lambda x: x * derivative(lambda y: y * Dual(y.value.sin(), y.derivative * y.value.cos()), one), x)
+        assert by_hand == derivative(lambda y: y * y.sin(), one)
+
+
+def test_an_outer_dual_that_does_not_vary_is_a_constant_inside():
+    """IV-90: with a derivative of exactly zero it may meet the inner's Dual, and one the inner function returns by
+    itself has the derivative `[0]` by the inner variable (it was the outer's own)"""
+    assert derivative(lambda x: x * derivative(lambda y: y * y + x * 0, 3), 1) == MultiInterval(6)
+    assert derivative(lambda x: x * derivative(lambda y: x ** 0 * y, 3), 1) == MultiInterval(1)
+    assert derivative(lambda x: x + derivative(lambda y: x, 1), 1) == MultiInterval(1)
+    assert derivative(lambda x: x + derivative(lambda y: x + y * 0, 1), 1) == MultiInterval(1)
+    inner = []
+    derivative(lambda x: inner.append(derivative(lambda y: x, DecoratedInterval(O(1)))) or x, DecoratedInterval(O(1, 2)))
+    assert str(inner[0]) == '[0]_com'
+    # what does not vary, but is not proved C1, takes its decoration along
+    derivative(lambda x: inner.append(derivative(lambda y: y + x.sqrt() * 0, DecoratedInterval(O(1)))) or x,
+               DecoratedInterval(O(0, 1)))
+    assert inner[1].interval == O(1) and inner[1].decoration is Decoration.TRV
+
+
+def test_the_nested_uses_that_are_wrong_and_not_seen():
+    """the documented limit (IV-82, IV-90): a bare set, and a Dual made by hand, do not say what derivative they are of"""
+    assert derivative(lambda x: x * derivative(lambda y: x.value + y, 1), 1) == MultiInterval(1)  # right
     assert derivative(lambda x: x * derivative(lambda y: x.value * y, 1), 1) == MultiInterval(1)  # x * x: truly 2
+    x = Dual.variable(1)
+    assert (x * derivative(lambda y: x + y, 1)).derivative == MultiInterval(2)  # truly 1
+
+
+def test_derivatives_in_several_threads_do_not_meet():
+    """IV-90's tags are per run, not per thread or process: runs that overlap in time give their own answers"""
+    start = threading.Barrier(4)
+
+    def f(x):
+        start.wait(timeout=60)  # all four run now
+        return x * derivative(lambda y: y ** 3 * x.value, 2) + x ** 2
+
+    with ThreadPoolExecutor(4) as pool:
+        got = list(pool.map(lambda k: derivative(f, k), range(1, 5)))
+    assert got == [MultiInterval(12 * k + 2 * k) for k in range(1, 5)]
+
+    def shared(x):  # one derivative's Dual in several threads
+        with ThreadPoolExecutor(4) as pool:
+            return sum(pool.map(lambda k: x ** k, range(1, 5)), start=0 * x)
+    assert derivative(shared, 2) == MultiInterval(1 + 4 + 12 + 32)
 
 
 def test_every_op_of_the_table_is_a_dual_method():
