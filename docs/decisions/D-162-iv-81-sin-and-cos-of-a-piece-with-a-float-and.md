@@ -6,8 +6,10 @@ actor: claude-code/claude-opus-5-6
 tasks: [IV-81]
 decided: 2026-12-23
 session: 2026-12-23c
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 body_sha: sha256:c3c83e9fa2084659f95017960a751c1b9b7182b226aacc6dbf954a8957a097fb
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-165
 ---
 
 In the nearest class, `sin` and `cos` of a piece with one float and one exact end and one extremum inside take as the end opposite the extremum the outer of the two ends' own values, each rounded by its own type; of equal ones the closed wins, then the exact (IV-81, approved in D-158). The calls made in building it:

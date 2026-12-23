@@ -6,8 +6,10 @@ actor: claude-code/claude-opus-5-6
 tasks: [IV-88, IV-91]
 decided: 2026-12-23
 session: 2026-12-23c
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 body_sha: sha256:1a5cedcbe301a96233bdf95ffbe00b948ff207d898c13fc6d6e70bf06285dd9f
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-165
 ---
 
 In the nearest class, a periodic reverse op (`sin_rev`, `cos_rev`, `tan_rev`) that answers with a hull holds the solution at each closed end of `x` also where `c` mixes floats and exact numbers (IV-88, D-158); and a reverse op that runs its work budget out says so (IV-91, D-159). The calls made in building them:

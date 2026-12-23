@@ -6,8 +6,10 @@ actor: claude-code/claude-opus-5-6
 tasks: [IV-72]
 decided: 2026-12-23
 session: 2026-12-23c
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 body_sha: sha256:7ec6783310106a65c6e692c565cfb4a52ac20cf082f16b600786da7745ade763
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-165
 ---
 
 In the nearest class a result of all-float operands has a gap only where the exact result has one (IV-72, approved in D-158). Each box is rounded and unioned as before; then the pieces that belong to one piece of the exact result are joined, keeping their outer ends. This replaces item 3 of D-150 ("all-float stays"). The calls made in building it:
