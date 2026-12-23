@@ -4,9 +4,31 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-22a · kind: open
+## 2026-12-22a · kind: close
 
-- **opened:** 2026-12-22T15:00:10+00:00 by claude-code/claude-opus-5-6
+- **rows:** IV-26, IV-55, IV-65, IV-67..71, IV-73, IV-74, IV-76..80, IV-82..87 (closed); IV-72 (NOW,
+  waits for the owner); IV-81, IV-88 (filed, open)
+- **receipts:**
+  - guards: CI on 2f55e2a: 37512 passed, 2 skipped (ci 51230932990, every job green); fuzz x10
+    51229948385 green on 616a6d6, the same code; macOS got no runner for it, green on 2258d93;
+    context-engine lint clean
+  - read: orient, HANDOFF.md, the board, the tasks' records and the decisions they cite
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - 21 tasks closed on claude/ecstatic-euler-uypenz: to nearest, operands mixing float and exact
+    ends no longer lose the value at a closed end in + - expand fma hypot % // the functions and the
+    reverse ops; derivative, pandas and size fixes; TestFloat checks; Python 3.12.5 minimum
+  - D-148 to D-157 are PROVISIONAL and wait for the owner's review; so do D-134, D-138, D-139, D-144
+  - open for the owner: all-float + - * / % ** results (IV-72), D-26 (IV-75 item 1), the cos fix
+    against D-116 (IV-81), IV-15's output form
+  - nothing went to master and nothing was released: both need the owner's go
+- **Still owed:**
+  - owner: go for merging the branch to master
+  - owner: go for the next release
+  - owner: whether to run the full CORE-MATH check (the scalar evaluator changed)
+  - owner: AC-15's wording
+  - owner: session 2026-12-14a is still open
 - **start head:** de52378d2d15341153a74f5078fb8225dd3ecfb5
 
 ---
