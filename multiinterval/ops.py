@@ -24,10 +24,10 @@ python's float leaks at infinity (`0 * inf`, `inf - inf`, `Fraction(1) / inf`) a
 symbolically here, so an infinite operand never makes a result float. a float corner is rounded to
 nearest, or with `outward=True` computed exactly and rounded down for a low end and up for a high
 one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the exact result.
-to nearest with floats and exact numbers mixed, `+ - * /` and an even power have a gap only where the exact
-result has one (`_settle_nearest` for `*`, `/` and the power, IV-72); all-float operands round each box before the
-union and can lose a point (D-134). `+`, `-` and `fma` of such a mix take at each end the outermost of their corners,
-each rounded by its own type (`outer_ends`, IV-83, IV-84; `hypot`, `%` and `//` use it too).
+to nearest, with a float among the operands, `+ - * /` and an even power have a gap only where the exact result has one:
+each box is rounded before the union, and then the pieces that one piece of the exact result gave are joined
+(`_settle_nearest`, IV-72). with floats and exact numbers mixed, `+`, `-` and `fma` take at each end the outermost of
+their corners, each rounded by its own type (`outer_ends`, IV-83, IV-84; `hypot`, `%` and `//` use it too).
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(reciprocal(parse('[-1, 0]')))
@@ -199,11 +199,12 @@ def _max_attained(v: Value, box: Box) -> bool:
 def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]], empty_boxes: List[Box],
                     boxes: List[Pair], result: Cuts) -> Cuts:
     """
-    the nearest result of `*` and `/` with floats and exact numbers mixed (`+` and `-`: `mixed_sum`): `result`, the
-    union of the rounded boxes, with its false gaps filled (IV-72). a gap is false where one piece of the exact result
-    has boxes on both sides of it: `(1.0, 2.0) * {1, 2 - 10**-20}` is `(1, 2)` and `(2 - 10**-20, 4 - 2 * 10**-20)`,
-    whose start rounds onto 2.0, open on both sides. all-float results keep such gaps (D-134), all-exact ones are
-    never rounded
+    the nearest result of `+ - * /` with a float among the operands (`+` and `-` of floats and exact numbers mixed:
+    `mixed_sum`): `result`, the union of the rounded boxes, with its false gaps filled (IV-72). a gap is false where one
+    piece of the exact result has boxes on both sides of it: `(1.0, 2.0) * {1, 2 - 10**-20}` is `(1, 2)` and
+    `(2 - 10**-20, 4 - 2 * 10**-20)`, whose start rounds onto 2.0, open on both sides. all-exact results are never
+    rounded. with all operands floats a false gap is one double, and it is a number of the exact result: both its ends
+    are open at that double, and the two boxes overlap around it
 
     the repair is local. the result pieces beside a false gap become one, from the first one's start to the last one's
     end, both as they were, and with them any piece between the two; every other piece stays. no rounded exact end lies
@@ -217,9 +218,11 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
     false gap between them touch, both facing ends round to one double, exact ends included: a gap whose ends round
     to two doubles is a real one, and no box without an end that rounds to that double has a part in it
     """
-    if len(result) == 2 or not mixed(*operands):
+    # one piece, or all exact: a float end of the result saves most calls the search (inf is one too; then the exact
+    # images are those of the boxes and every gap stays)
+    if len(result) == 2 or not (type(result[1][0]) is float or any(has_finite_float(cuts) for cuts in operands)):
         return result
-    gaps = _touching(result)
+    gaps = touching(result)
     if not gaps:
         return result
     doubles = {_double(result[2 * i + 1][0]) for i in gaps}
@@ -235,8 +238,10 @@ def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[
             empty = next(empties, None)
             continue
         start, end = next(values)
+        if _double(start[0]) not in doubles and _double(end[0]) not in doubles:
+            continue
         place = bisect_right(starts, start) - 1
-        if place in beside and (_double(start[0]) in doubles or _double(end[0]) in doubles):
+        if place in beside:
             image = evaluate_box(desc, tuple((_exactly_valued(lo), lo_closed, _exactly_valued(hi), hi_closed)
                                              for lo, lo_closed, hi, hi_closed in box))
             assert image is not None  # whether a box has a value turns on its zeros and infinities alone
@@ -277,6 +282,15 @@ def fill_false_gaps(result: Cuts, places: List[int], exact: List[Pair]) -> Cuts:
     return tuple(out)
 
 
+def fill_expanded(result: Cuts, boxes: List[Pair], a: Cuts, distance: float) -> Cuts:
+    """`result`, the union of `boxes`: all-float a's pieces widened by `distance` and rounded; its false gaps filled"""
+    d = Fraction(distance)
+    starts = result[::2]
+    exact = [kernel.piece(lo if is_infinite(lo) else Fraction(lo) - d, hi if is_infinite(hi) else Fraction(hi) + d,
+                          lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in kernel.pieces(a)]
+    return fill_false_gaps(result, [bisect_right(starts, start) - 1 for start, _ in boxes], exact)
+
+
 def settle_even(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]], empty_boxes: List[Box],
                 boxes: List[Pair], result: Cuts) -> Cuts:
     """
@@ -288,9 +302,22 @@ def settle_even(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List
     return _settle_nearest(ABS, operands, split, empty_boxes, boxes, result)
 
 
-def _touching(cuts: Cuts) -> List[int]:
-    """the gaps (i: the one after piece i) whose two ends round to one double"""
-    return [i for i in range(len(cuts) // 2 - 1) if _double(cuts[2 * i + 1][0]) == _double(cuts[2 * i + 2][0])]
+def touching(cuts: Cuts) -> List[int]:
+    """
+    the gaps (i: the one after piece i) whose two ends round to one double, but for those that both end at 0: each is a
+    real one, of every op that asks. a box of `*`, `/`, `%` or atan2 has values of one sign beside an attained 0, which
+    stays attained, and a sum of doubles rounds to 0 only if it is 0. a quotient by a set around 0 or out to infinity
+    has that gap on every call
+    """
+    out = []
+    for i in range(1, len(cuts) - 1, 2):
+        a, b = cuts[i][0], cuts[i + 1][0]
+        if a == b:
+            if a != 0:
+                out.append(i // 2)
+        elif not (type(a) is float is type(b)) and _double(a) == _double(b):
+            out.append(i // 2)
+    return out
 
 
 def _double(v: Value) -> float:
@@ -301,8 +328,8 @@ def _exactly_valued(v: Value) -> Value:
     return Fraction(v) if is_float(v) else v
 
 
-ADD = OpDescriptor('add', _add, monotone=(1, 1))  # mixed operands to nearest: `mixed_sum`
-SUB = OpDescriptor('sub', _sub, monotone=(1, -1))
+ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest)  # mixed operands to nearest: `mixed_sum`
+SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest)
 MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest)
 DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest)
 RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole)

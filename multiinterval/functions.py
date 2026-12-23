@@ -31,10 +31,9 @@ inverses, roots, and the two-argument atan2, pow and hypot
   extremum inside can still miss it by one double (`lower_end`, IV-81), and so can asin or acos of a piece
   that reaches past ±1 (D-32)
 * **gaps**: each piece is rounded by itself, so to nearest two pieces whose images overlap by less than an ulp can
-  leave out the double between them. with floats and exact numbers mixed that gap is filled where the pieces overlap
-  in |x| (cosh, sech, cos, sec: `_settle_even`, IV-75). it stays between pieces a periodic function maps onto each
-  other by its period or its other symmetries, which turns on pi. every other function is one-to-one, so its gaps are
-  the operand's
+  leave out the double between them. that gap is filled where the pieces overlap in |x| (cosh, sech, cos, sec:
+  `_settle_even`, IV-75, IV-72). it stays between pieces a periodic function maps onto each other by its period or its
+  other symmetries, which turns on pi. every other function is one-to-one, so its gaps are the operand's
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(apply('sqrt', parse('[1/4, 9]')))
@@ -207,15 +206,15 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
     if held:
         periodic.emit_held(held, per_piece)
-    if name in EVEN and not outward and len(result) > 2 and ops.mixed(a):
+    if name in EVEN and not outward and len(result) > 2 and has_finite_float(a) and ops.touching(result):
         return _settle_even(a, sources, images, result)
     return result
 
 
 def _settle_even(a: Cuts, sources: Sequence[Piece], images: Sequence[Sequence[Piece]], result: Cuts) -> Cuts:
     """
-    the nearest result of an even function of floats and exact numbers mixed, without the false gaps between pieces that
-    overlap in |x| (`ops.settle_even`, IV-75): `{(-1.1, 0], (Fraction(1.1) - 10**-20, 9)}.cosh()` left out a sliver just
+    the nearest result of an even function with a float among the operand's ends, without the false gaps between
+    pieces that overlap in |x| (`ops.settle_even`, IV-75): `{(-1.1, 0], (Fraction(1.1) - 10**-20, 9)}.cosh()` left out a sliver just
     above cosh 1.1. a piece holding a pole of sec has an image in two parts, so |x| does not tell which of them
     meets another piece's, and it is left out
     """
@@ -699,8 +698,8 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
     part's own ends do not say it (`(0, inf)` beside [0], cut from `[-1.0, 1.0]`), and the open enclosure an
     exact box gives, beside boxes rounded to nearest, left a hole at pi/2. directed rounding is the same for
     float and exact, so outward keeps each box's own ends, which only decide whether a 0 is typed float there.
-    an exact pair beside a float one can still leave out the one double their angles share: with floats and exact
-    numbers mixed that gap is filled where the exact result has none (`ops.fill_false_gaps`, IV-75)
+    two pairs can still leave out the one double their angles share: with a float among the operands that gap is
+    filled where the exact result has none (`ops.fill_false_gaps`, IV-75, IV-72)
 
     >>> from multiinterval.fmt import format_cuts, parse
     >>> format_cuts(atan2(parse('[0, 1]'), parse('[1]')))
@@ -729,7 +728,7 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
         warn(IndeterminateResultWarning, f'atan2({shown}) has no value at any point, so that part contributes nothing')
     pairs = [kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out]
     result = kernel.normalize(pairs)
-    if not outward and len(result) > 2 and ops.mixed(y, x) and ops._touching(result):
+    if not outward and len(result) > 2 and (has_finite_float(y) or has_finite_float(x)) and ops.touching(result):
         starts = result[::2]
         return ops.fill_false_gaps(result, [bisect_right(starts, start) - 1 for start, _ in pairs],
                                    [_ordered_angles(py, px) for py, px in boxes])
@@ -955,14 +954,14 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         warn(PowerLimitWarning, f'pow: the power of exact operands is longer than {elementary.EXACT_RESULT_LIMIT} '
                                 f'bits, so its tightest float enclosure was returned')
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
-    if not outward and len(result) > 2 and ops.mixed(a, b):
+    if not outward and len(result) > 2 and as_float:
         return without_false_gaps(result, out, parts)
     return result
 
 
 def without_false_gaps(result: Cuts, pieces: List[Piece], parts: List[Any]) -> Cuts:
     """
-    the nearest result of pow (and of `pow_rev1`, a power too) with floats and exact numbers mixed, without the
+    the nearest result of pow (and of `pow_rev1`, a power too) with a float among the operands, without the
     one-double gaps the exact result does not have (IV-72, as `ops._settle_nearest`): two boxes that overlap by less
     than an ulp can both end open at one double. every end is a double here, so such a gap lies between two open ends
     of one value, and it is false where a box below it ends, exactly, above the start of a box above it
