@@ -14,6 +14,7 @@ and with every finite end a float it is the exact result rounded once, both unch
 * all-float and all-exact operands give what they gave before, types included
 * to nearest, each end of fma and hypot is the outermost of all corners, each rounded by its own rule, and the op at
   closed ends lies in the op over the pieces, for `%` and `//` too (IV-83): corners and roots are computed here
+* the same for `+`, `-` and `expand`, whose open corners inside a box do not count (IV-84); `*` and `/` are checked too
 * `+ - * /` run under the same oracle since IV-72: with a mix, a gap to nearest only where the exact result has one;
   `**`, `expand` and the even functions (IV-75) have their own tests of that
 """
@@ -22,6 +23,7 @@ import math
 import warnings
 from fractions import Fraction
 
+import numpy as np
 import pytest
 from hypothesis import example
 from hypothesis import given
@@ -735,6 +737,59 @@ def test_hypot_reaches_an_exact_corner_beside_a_float_one():
     assert _ends(M(-3, 3.0).hypot(M(1))) == [((1, int, True), (3.1622776601683795, float, True))]
 
 
+def test_sums_reach_an_exact_corner_beside_a_float_one():
+    """IV-84: one float and one exact end a hair apart, each corner rounded by its own type"""
+    assert F(1.2) < F(6, 5) and 2 + 1.2 == 3.2 > F(16, 5)
+    got = M(2, 8.3) + M(1.2, F(6, 5))
+    assert _ends(got) == [((F(16, 5), F, True), (9.5, float, True))]
+    assert M(2) + F(6, 5) in got and M(2) + 1.2 in got
+    assert _ends(np.add(M(2, 8.3), M(1.2, F(6, 5)))) == _ends(got)
+    # and a float one beside an exact one: 7 - 1.4 is 5.6, below 28/5
+    got = M(7, 7.8) - M(1.4, F(7, 5))
+    assert _ends(got) == [((5.6, float, True), (6.4, float, True))] and M(7) - 1.4 in got
+    # an open exact end and a closed float one that rounds onto the same double, beside another piece
+    a = _set((F(1, 2) - _HAIR, 0.5, False, True), (3, 4))
+    assert _ends(a + 0.5)[0] == ((1.0, float, True),) * 2
+
+
+def test_expand_reaches_what_a_closed_end_alone_expands_to():
+    """IV-84: `[e].expand(d)` lies in `A.expand(d)` for each closed end e, d an int, a Fraction or a float"""
+    a = M(F(1, 10), 0.1)
+    assert _ends(a.expand(F(1, 5))) == [((F(-1, 10), F, True), (F(3, 10), F, True))]
+    # 1/10 - 10**-20 is open, 1/10 closed, and both give one double
+    half_open = _set((F(1, 10) - _HAIR, F(1, 10), False, True))
+    assert _ends(half_open.expand(0.5)) == [((-0.4, float, True), (0.6, float, True))]
+    for a in (M(F(1, 10), 0.1), M(0.7, F(7, 10)), half_open, M(0.3, F(3, 10)) | 2):
+        for distance in (0, 1, F(1, 5), F(1, 10 ** 400), 10 ** 400, 0.0, 0.2, 5e-324, 1e308):
+            for lo, lo_closed, hi, hi_closed in pieces(a.cuts):
+                for end, closed in ((lo, lo_closed), (hi, hi_closed)):
+                    assert not closed or M(end).expand(distance) in a.expand(distance), (a, end, distance)
+
+
+def test_an_open_corner_inside_a_box_does_not_move_an_exact_end():
+    """IV-84: 5e-138 - 1/5 rounds to -0.2, below the exact start -1/5, but no pair of the operands has that value. as
+    an fma, whose rule takes every corner (D-153), the start is -0.2"""
+    a, b = _set((0, 5e-138, False, False)), _set((-math.inf, F(1, 5)))
+    assert _ends(a - b) == [((F(-1, 5), F, False), (math.inf, float, True))]
+    assert _ends((-b).fma(1, a))[0][0] == (-0.2, float, False)
+
+
+def test_a_sum_end_that_rounds_to_an_exact_number_is_a_float():
+    """D-31, D-153: 1 = 0 + 1 is the exact end of one box, inside the exact result, whose own end there is
+    -0.5 + 3/2 + 10**-20, from a float: it rounds to 1.0"""
+    got = _ends(_points(-0.5, 0) + _set((F(1, 2), 1), (F(5, 4), F(3, 2) + _HAIR)))
+    assert got == [((0.0, float, True), (1.0, float, True)), ((F(5, 4), F, True), (F(3, 2) + _HAIR, F, True))]
+
+
+def test_a_sum_end_is_closed_only_by_a_closed_corner():
+    """IV-84: -1e23 + y rounds to -1e23 for every small y, which closed the open end -1e23 + 30"""
+    small, large = _set((30, 1e22, False, False)), 1e23
+    for high in (0, math.inf):
+        assert _ends(M(-large, high) + small)[0][0] == (-large, float, False)
+        assert _ends(M(-high, large) - small)[-1][1] == (large, float, False)
+    assert _ends(_set((-math.inf, 0, False, False)).expand(2.0 ** 54))[0][1] == (2.0 ** 54, float, False)
+
+
 def test_cancel_minus_keeps_an_exact_end_beside_another_piece():
     """the exact end of the second piece is an ulp above the first piece's float end: a probe rounded outward ran the
     two together and the exact end was rounded"""
@@ -808,6 +863,31 @@ def _fma_corners(a, b, c):
     return [(p + z, pc and zc, pf or zf) for p, pc, pf in products for z, zc, zf in _finite_ends(c)]
 
 
+def _sum_corners(a, b):
+    """of each box its start (lo + lo) and end (hi + hi), and the two others where they are closed (IV-84)"""
+    out = []
+    for p, q in itertools.product(pieces(a), pieces(b)):
+        for i, j in itertools.product((0, 2), (0, 2)):
+            x, y, closed = p[i], q[j], p[i + 1] and q[j + 1]
+            if not (_inf(x) or _inf(y)) and (closed or i == j or p[0] == p[2] or q[0] == q[2]):
+                out.append((F(x) + F(y), closed, isinstance(x, float) or isinstance(y, float)))
+    return out
+
+
+def _expand(a, around):
+    """`expand` as an op of cut tuples: `around` is `[-distance, distance]`"""
+    return M.from_cuts(a).expand(around[-1].value).cuts
+
+
+def _as_distance(cuts):
+    """`[-d, d]` for the largest finite end of the cuts in size, 1/5 without one"""
+    distance = max((abs(cut.value) for cut in cuts if not _inf(cut.value)), default=F(1, 5))
+    return kernel.normalize([kernel.piece(-distance, distance)])
+
+
+CLOSED_END_OPS = {**ORACLE_OPS, 'cancel_plus': (2, ops.cancel_plus), 'expand': (2, _expand)}
+
+
 def _hypot_corners(a, b):
     def squares(x):
         out = [(v * v, closed, from_float and not (v == 0 and closed)) for v, closed, from_float in _finite_ends(x)]
@@ -867,21 +947,40 @@ def _typed(cuts):
     return [(isinstance(cut.value, float), cut.value, cut.side) for cut in cuts]
 
 
-@pytest.mark.parametrize('name', ['fma', 'hypot'])
+@pytest.mark.parametrize('fn', [ops.add, ops.sub])
+@settings(max_examples=300, deadline=None)
+@given(operands=_close_operands(2))
+def test_the_short_way_of_a_sum_gives_what_all_the_corners_give(fn, operands):
+    """IV-84: `_ends_apart` and `_boxes_apart` only say where the other corners need not be asked"""
+    if not (all(operands) and ops.mixed(*operands)):
+        return
+    result = _quiet(fn, *operands)
+    with pytest.MonkeyPatch.context() as patch:
+        patch.setattr(ops, '_ends_apart', lambda pieces: False)
+        assert _typed(result) == _typed(_quiet(fn, *operands))
+
+
+@pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
 @settings(max_examples=300, deadline=None)
 @given(data=st.data())
 def test_each_end_to_nearest_is_the_outermost_corner(name, data):
     """IV-83: value, type and flag of every end, against each corner rounded by its own rule, none left out as far"""
-    operands = data.draw(_close_operands(OPS[name][0]))
+    operands = data.draw(_close_operands(CLOSED_END_OPS[name][0]))
+    if name == 'expand':
+        operands = operands[0], _as_distance(operands[1])
     if not ops.mixed(*operands):
         return
-    if name == 'fma':
+    if name in ('add', 'sub', 'expand'):  # of the open corners only a box's own two count
+        a, b = operands if name != 'sub' else (operands[0], _quiet(ops.neg, operands[1]))
+        exact = _quiet(ops.add, exact_cuts(a), exact_cuts(b))
+        wanted = _wanted(exact, _sum_corners(a, b), _corner_value)
+    elif name == 'fma':
         exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
         wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
     else:
         exact = _quiet(ops.add, *(_quiet(ops.power, exact_cuts(x), 2) for x in operands))
         wanted = _wanted(exact, _hypot_corners(*operands), _root_candidate)
-    result = _quiet(OPS[name][1], *operands)
+    result = _quiet(CLOSED_END_OPS[name][1], *operands)
     assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
     assert len(list(pieces(result))) <= len(list(pieces(exact)))
 
@@ -893,16 +992,17 @@ def _is_its_own_remainder(x, y, divisor):
         for p in kernel.pairs(_quiet(kernel.restrict, divisor, modulo._NONZERO)))
 
 
-@pytest.mark.parametrize('name', ['fma', 'mod', 'floordiv', 'hypot', 'cancel_minus', 'cancel_plus'])
+@pytest.mark.parametrize('name', sorted(CLOSED_END_OPS))
 @settings(max_examples=300, deadline=None)
 @given(data=st.data())
 def test_the_op_at_closed_ends_lies_in_the_op_over_the_pieces(name, data):
-    """IV-83: and no gap the exact result lacks. a point of the exact result that an exact operand gives stays that one
-    number (D-31, D-150), so python's double of it is no member. `cancel_*` solve `x + b = a`: no value at ends, so
-    there an end two exact ends give is exact, and every other one is the exact end rounded"""
-    arity, fn = OPS['cancel_minus' if name == 'cancel_plus' else name]
-    fn = ops.cancel_plus if name == 'cancel_plus' else fn
+    """IV-83, IV-84: and no gap the exact result lacks. a point of the exact result that an exact operand gives stays
+    that one number (D-31, D-150), so python's double of it is no member. `cancel_*` solve `x + b = a`: no value
+    at ends, so there an end two exact ends give is exact, and every other one is the exact end rounded"""
+    arity, fn = CLOSED_END_OPS[name]
     operands = data.draw(_close_operands(arity))
+    if name == 'expand':
+        operands = operands[0], _as_distance(operands[1])
     if not ops.mixed(*operands):
         return
     result, exact = _quiet(fn, *operands), _quiet(fn, *(exact_cuts(x) for x in operands))
@@ -924,8 +1024,9 @@ def test_the_op_at_closed_ends_lies_in_the_op_over_the_pieces(name, data):
                                      for v, closed in ((lo, lo_closed), (hi, hi_closed)) if closed and not _inf(v)]
                                     for x in operands)):
         single = [kernel.normalize([kernel.piece(v, v)]) for v in ends]
-        image = _quiet(fn, *single)
+        image = _quiet(ops.add if name == 'expand' else fn, *single)
         if name == 'mod' and _is_its_own_remainder(*ends, operands[1]):
             image = single[0]
         if not is_subset(image, result):
-            assert _quiet(fn, *(exact_cuts(x) for x in single)) in points, (why, ends, image)
+            assert _quiet(ops.add if name == 'expand' else fn, *(exact_cuts(x) for x in single)) in points, (
+                why, ends, image)
