@@ -73,8 +73,9 @@ from typing import Tuple
 from multiinterval import kernel
 from multiinterval.applicator import silenced
 from multiinterval.autodiff import Dual
+from multiinterval.autodiff import _closed
+from multiinterval.autodiff import _parts
 from multiinterval.autodiff import _plain_pass
-from multiinterval.autodiff import _result
 from multiinterval.autodiff import _rows
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
@@ -277,12 +278,12 @@ def _finish(f: Callable[..., Any], piece: MultiInterval, unique: bool, roots: li
 
 def _evaluate(f: Callable[..., Any], piece: MultiInterval) -> Tuple[MultiInterval, MultiInterval, bool]:
     """f's set and f''s set over the piece, and whether f is C¹ there (both decorated dac or com)"""
-    y, run = _plain_pass(f, (DecoratedInterval(piece),), 0)
+    y, run = _plain_pass(f, (DecoratedInterval(piece),), 0, closed=True)
     if isinstance(y, Real) and not isinstance(y, bool):
         return type(piece)(y), type(piece)(0), True
     if not isinstance(y, Dual):
         raise TypeError(f'f returned {type(y).__name__} for a Dual, not a Dual or a number')
-    value, slope = y.value, _result(y, run)
+    value, (slope,) = _parts(y, run)
     smooth = value.decoration >= Decoration.DAC and slope.decoration >= Decoration.DAC
     return value.interval, slope.interval, smooth
 
@@ -292,6 +293,8 @@ def _value_at(f: Callable[..., Any], point: Any) -> MultiInterval:
     y = f(OutwardMultiInterval(point))
     if isinstance(y, Real) and not isinstance(y, bool):
         return OutwardMultiInterval(y)
+    if isinstance(y, Dual):
+        raise _closed()
     if not isinstance(y, MultiInterval):
         raise TypeError(f'f returned {type(y).__name__} for a MultiInterval, not a MultiInterval or a number')
     return y
@@ -540,6 +543,8 @@ def _values(F: Callable[..., Any], box: Any) -> tuple:
     for y in _outputs(F(*box), len(box)):
         if isinstance(y, Real) and not isinstance(y, bool):
             y = OutwardMultiInterval(y)
+        if isinstance(y, Dual):
+            raise _closed()
         if not isinstance(y, MultiInterval):
             raise TypeError(f'F returned {type(y).__name__} for a MultiInterval, not a MultiInterval or a number')
         values.append(y)
@@ -558,10 +563,10 @@ def _jacobian(F: Callable[..., Any], box: Any) -> Tuple[Any, bool]:
             if not isinstance(y, Dual) and (isinstance(y, bool) or not isinstance(y, Real)):
                 raise TypeError(f'F returned {type(y).__name__} for a Dual, not a Dual or a number')
         return ys
-    rows, values = _rows(F, [DecoratedInterval(c.closed_hull) for c in box], outputs)
+    rows, values = _rows(F, [DecoratedInterval(c.closed_hull) for c in box], outputs, closed=True)
     smooth = all(v.decoration >= Decoration.DAC for v in values)
-    smooth = smooth and all(d.decoration >= Decoration.DAC for row in rows for d in row if d is not None)
-    return tuple(tuple(OutwardMultiInterval(0) if d is None else d.interval for d in row) for row in rows), smooth
+    smooth = smooth and all(d.decoration >= Decoration.DAC for row in rows for d in row)
+    return tuple(tuple(d.interval for d in row) for row in rows), smooth
 
 
 def _points(box: Any) -> Optional[tuple]:

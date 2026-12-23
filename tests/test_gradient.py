@@ -40,7 +40,6 @@ from multiinterval.autodiff import Dual
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
 from multiinterval.autodiff import jacobian
-from multiinterval.errors import NestedDerivativeError
 from tests.test_autodiff import _arb
 from tests.test_autodiff import _check
 from tests.test_autodiff import _coefficient
@@ -439,11 +438,12 @@ def test_a_dual_kept_past_its_gradient():
     x, y, product = kept[0]
     assert (x.derivative, y.derivative, product.derivative) == (M(1), M(0), M(3, 4))
     assert pickle.loads(pickle.dumps(x)) == copy.deepcopy(x) == x == Dual.variable(M(1, 2))
-    assert gradient(lambda u, v: u * x, [M(5), M(6)]) == _n_passes(lambda u, v: (u * Dual.variable(M(1, 2)),), [M(5), M(6)])[0]
+    # in a later gradient, whose variables it is none of, it is a constant (IV-95; it counted as each of them)
+    assert gradient(lambda u, v: u * x, [M(5), M(6)]) == (M(1, 2), M(0))
 
 
 def test_duals_kept_from_two_finished_gradients_combine():
-    """each reads as its first plain pass's Dual, in every op and inside a later gradient (IV-65's second build raised)"""
+    """each reads as its first plain pass's Dual, in every op, and is a constant inside a later gradient (IV-95)"""
     kept = []
     for box in ([M(1, 2), M(3, 4)], [M(3), M(5)]):
         gradient(lambda x, y: kept.append(x) or x * y, box)
@@ -452,12 +452,12 @@ def test_duals_kept_from_two_finished_gradients_combine():
               lambda u, v: -u * v.exp()):
         assert f(a, b) == f(p, q)
     xs = [M(1, 2), M(3, 4)]
-    assert gradient(lambda x, y: x * a * b + y, xs) == _n_passes(lambda x, y: (x * p * q + y,), xs)[0]
-    assert derivative(lambda x: x * a * b, M(1, 2)) == derivative(lambda x: x * p * q, M(1, 2))
+    assert gradient(lambda x, y: x * a * b + y, xs) == (M(3, 6), M(1))
+    assert derivative(lambda x: x * a * b, M(1, 2)) == M(3, 6)
 
 
-# NESTED: an inner gradient whose function uses an outer variable meets the outer's derivatives, which is an error
-# (IV-90; the two were added before, as n plain passes on Duals without a tag still do)
+# NESTED: an inner gradient whose function uses an outer variable meets the outer's derivatives (IV-95; the two were
+# added before IV-90, as n plain passes on Duals without a tag still do)
 
 def _plain_gradient(f, xs):
     """`gradient` by its definition, every level: n plain passes"""
@@ -486,21 +486,24 @@ MIXED = {
 
 @pytest.mark.parametrize('name', sorted(MIXED))
 @pytest.mark.parametrize('extra', [0, 1])
-def test_an_inner_gradient_on_an_outer_dual_is_an_error(name, extra):
+def test_an_inner_gradient_on_an_outer_dual_is_right(name, extra):
     """outer n = 2, and 3 with a variable F ignores; whichever way the outer runs, in one pass or, once F has looked at
     a derivative, in n. the true gradient is the one of the same function with its inner derivative worked out"""
     xs = [M(3), Y, M(7)][:2 + extra]
-    f, _ = MIXED[name]
-    with pytest.raises(NestedDerivativeError, match='derivatives do not nest'):
-        gradient(lambda x, y, *_: f(x, y), xs)
-    with pytest.raises(NestedDerivativeError, match='derivatives do not nest'):
-        gradient(lambda x, y, *_: (repr(x), f(x, y))[1], xs)
+    f, true = MIXED[name]
+    for g in (lambda x, y, *_: f(x, y), lambda x, y, *_: (repr(x), f(x, y))[1]):
+        got = gradient(g, xs)
+        if name == 'the outer an exponent':  # to nearest, so its float ends are not the formula's
+            assert all(abs(float(a.inf - b.inf)) < 1e-11 and abs(float(a.sup - b.sup)) < 1e-11 for a, b in zip(got, true))
+            assert len(got) == 2 + extra
+        else:
+            assert got == true + (M(0),) * extra
 
 
 # those the plain passes on Duals without a tag get wrong; the others they get right only since what they add to the
 # inner derivative is times y', which is 0 in x's pass
 @pytest.mark.parametrize('name', sorted(MIXED.keys() - {'same n', 'inner n = 3'}))
-def test_the_error_is_where_the_answer_was_wrong(name, monkeypatch):
+def test_the_plain_passes_without_a_tag_are_wrong(name, monkeypatch):
     f, true = MIXED[name]
     monkeypatch.setitem(f.__globals__, 'gradient', _plain_gradient)
     monkeypatch.setitem(f.__globals__, 'jacobian', lambda F, xs: _n_passes(F, [M(x) for x in xs]))
@@ -537,7 +540,7 @@ def test_an_inner_gradient_on_values_loses_their_dependence():
 
 def test_nested_gradients_cost():
     """apart from the outer Duals 3 levels of n = 2 are one call of the innermost function, for the plain passes' 8, and
-    an outer pass that has to run again does not run the inner ones n times; where they meet, the first call raises"""
+    an outer pass that has to run again does not run the inner ones n times; the same where they meet (IV-95)"""
     def count(g, mixed=False, looks=False):
         calls = []
 
@@ -549,10 +552,7 @@ def test_nested_gradients_cost():
             if looks:
                 repr(x)
             return y * g(lambda a, b: a * g(lambda u, v: innermost(u, v, x, a), [1, 2])[0] + b, [3, 4])[0]
-        try:
-            g(f, [M(3), M(5)])
-        except NestedDerivativeError:
-            assert mixed
+        g(f, [M(3), M(5)])
         return len(calls)
     assert count(_plain_gradient) == 8
     assert count(gradient) == 1
