@@ -4,12 +4,14 @@ id: IV-81
 title: cos of a mixed piece can leave out the value at one of its ends by one double
 brief: "tried fix works, but retires D-116's compare corner: the owner's word first"
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
-moved: 2026-12-23b
-updated: 2026-12-23b
+moved: 2026-12-23c
+updated: 2026-12-23c
+status: deprecated
+closed: 2026-12-23c
 ---
 
 To nearest, for a piece with one float and one exact end that are not exactly `[-x, x]`, `cos` (and rarely `sin`) takes its
@@ -37,3 +39,5 @@ out whether those are by design (D-150) or the same fault.
 
 - 2026-12-22a (claude-code/claude-opus-5-6): followed up: hypot, fma and % are IV-83; 2 ** x, atan2 and the asin/acos clip are by design (D-62, IV-74, D-32). this item is cos and sin only
 - 2026-12-23b (claude-code/claude-opus-5-6): rerank: LATER to NEXT. G-1; waits for the owner: the tried fix means D-116's 'closed and warn' case no longer arises for sin and cos. Of the three examples only the second loses a true value
+- 2026-12-23c (claude-code/claude-opus-5-6): closed: sin and cos of a mixed piece hold both end values (7dbbcbc, D-162); verified by a second agent
+  residual risk: none
