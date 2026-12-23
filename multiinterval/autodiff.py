@@ -21,18 +21,34 @@ formula is undefined, or not continuous, where its op is not differentiable (`sq
 gives `sign`), so on a set around it that is trv or def. points outside an op's domain give no derivative, as they
 give no value: `log` over `[-2, 1]` has the derivative `[1, inf]`, trv, though `1 / u` has values below 0 too
 
-derivatives do not nest: a `derivative` (or `gradient`, `jacobian`, `newton`, `solve`) inside the function of another
-one may not use that one's `Dual` in its own function, unless it only returns it, or multiplies it by 0 first. in `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)`
-the outer x, whose derivative is by x, meets y, whose derivative is by y, and that raises `NestedDerivativeError`, a
-`TypeError` (an inner `solve` of several variables raises a plain one; up to 2.1.1 the two were added, and the answer was wrong). an inner function without the outer `Dual` is
-fine: `x * derivative(lambda y: y ** 3, 1)`. two uses are still wrong and not seen, since a bare set does not say
-where it came from: `x.value` in the inner function gives the right inner derivative, but its dependence on x is lost
-(`x * derivative(lambda y: x.value * y, 1)` is x * x, and its derivative at 1 comes out as `[1]`, not 2), so `newton`
-or `solve` over such a function can lose zeros; and a `Dual` made by hand (`Dual.variable(x)`, or
-`Dual(value, x.derivative)`, as an own chain rule has it), used as the outer one, belongs to no derivative, so its own
-still counts as the inner's; so does one that was pickled, or that such a rule of your own returns inside the inner
-function after the two have met. made of the inner variable alone it is right by itself, and an error where it meets
-the outer `Dual` (unless its own derivative is zero there)
+derivatives nest, to any depth: the function of a `derivative` (or `gradient`, `jacobian`) may use the `Dual` of an
+outer one that is still running, and may be taken at it. `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)` is
+`[1]`, and `derivative(lambda x: derivative(lambda y: y ** 3, x), 2)` the second derivative `[12]`. each run has its own
+variable: an op on Duals of two runs is one of the run that began last, to which the other `Dual` is a constant whose
+own derivative is carried along. so an inner derivative that used the outer `Dual`, or was taken at one, is itself a
+`Dual` of the outer run, and its variable's `value` is one; where every op, and every op of the chain rules' formulas
+(of the inner derivative's own chain rule too, for the outer one), is differentiable, it encloses, and the decorations
+prove, as above. an op whose derivative has a kink has none there for the outer one: the second derivative of `abs` at 0
+is the empty set, trv. an inner derivative at a number is at a point of the outer `Dual`'s kind (class, and decorated or not)
+if its function uses that `Dual`, and is called again for it; if not, at a `MultiInterval`, as by itself, which computes
+floats to nearest: write `OutwardMultiInterval(1)` for 1 to have it enclosed
+
+what does not nest raises `NestedDerivativeError`, a `TypeError`:
+
+* `newton` or `solve` whose function uses an outer `Dual`: its zeros move with that variable, and a `Root` does not say
+  how. their functions may have derivatives inside, which may use their arguments
+* a `Dual(value, derivative)` made by hand in an inner function where a derivative of an outer `Dual` has been read
+  too, so that it may be of either. (an own chain rule on the inner variable alone is right. one that knows no Duals of
+  Duals, as it takes `float(x.value.inf)`, fails at an outer `Dual`)
+* returning the `Dual` of a derivative that is still running in another thread
+
+and one use is wrong and not seen, since a bare set does not say where it came from: an outer `x.value` in the inner function
+gives the right inner derivative, but its dependence on x is lost (`x * derivative(lambda y: x.value * y, 1)` is x * x,
+and its derivative at 1 comes out as `[1]`, not 2), so `newton` or `solve` over such a function can lose zeros. so does an
+outer `x.derivative` that is not made into a `Dual`
+
+a `Dual` kept from a derivative that is over, or made by hand outside (`Dual.variable(x)`), is a constant to a later one,
+and `Dual`s made by hand where no derivative runs count as of one variable
 
 a derivative that underflows to 0.0 counts as zero: in a `MultiInterval`, times a factor that has overflowed it stays 0,
 with no warning. `(1000 + x * 1e-200 * 1e-200).exp()` at 1.0 has the derivative `[0.0]`, though it is 1e-400 times a
@@ -1263,8 +1279,13 @@ def derivative(f: Callable[..., Any], x: Any) -> Any:
     """
     `f'` over `x` (a set or a number): `f(Dual.variable(x)).derivative`, the set that encloses the
     derivative's values where every op of f is differentiable (see the module docstring); `[0]` if `f` returns a number.
-    inside another derivative's `f`, its own `f` may not use that one's `Dual`: a `NestedDerivativeError`
-    ("derivatives do not nest", there)
+    inside another derivative's `f`, its own may use that one's `Dual`, and `x` may be it: the result is then a `Dual`
+    of the outer derivative ("derivatives nest", there)
+
+    >>> print(derivative(lambda x: x * derivative(lambda y: x * y, 1), 3))
+    [6]
+    >>> print(derivative(lambda x: derivative(lambda y: y ** 3, x), 2))
+    [12]
     """
     number = isinstance(x, Real) and not isinstance(x, bool)
     if number:
@@ -1310,7 +1331,7 @@ def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any],
     computed for them. `outputs(ys)` reads what F returned as a sequence, each a `Dual` or a number, or raises;
     a number's partials are `[0]`. one pass for n > 1, and the n plain passes where that one was refused:
     decided by the pass's flag alone, so an exception of F's own is raised as it is, from the one call.
-    `closed` for a solver's
+    `closed` for a solver's; `numbers`, see `_OfNumbers`
     """
     n = len(box)
     if n > 1:
@@ -1379,9 +1400,8 @@ def gradient(f: Callable[..., Any], xs: Any) -> Tuple[Any, ...]:
     each computed as if alone: partial j is the derivative of `f(c_1, ..., Dual.variable(x_j), ...,
     c_n)` with `c_k = Dual.constant(x_k)`. an `f` that looks at a Dual's derivative (reads
     `.derivative`, prints, hashes, pickles or compares the Dual) gets those n calls instead, after a first
-    one that is thrown away; one that uses the Dual inside another gradient's function raises
-    `NestedDerivativeError` ("derivatives do not nest" in the module docstring). `f` takes n
-    positional arguments and returns a `Dual` or a number (a constant, whose partials are `[0]`). at
+    one that is thrown away. inside the function of another derivative it may use that one's `Dual`s
+    ("derivatives nest" in the module docstring). `f` takes n positional arguments and returns a `Dual` or a number (a constant, whose partials are `[0]`). at
     n == 1 it is `(derivative(f, x),)`, the same pass
 
     decorated, the entries carry the C¹ proof of `derivative`, now in n variables and relative to

@@ -104,8 +104,9 @@ class UndefinedOperationError(ValueError):
 
 class NestedDerivativeError(TypeError):
     """
-    the function of a `derivative`, `gradient`, `jacobian` or `newton` used the `Dual` of another one, or of a `solve`,
-    that is still running: the two are derivatives by different variables, and derivatives do not nest (`multiinterval.autodiff`)
+    a derivative inside the function of another one that is still running, where the result cannot be had or be told:
+    a `newton` or `solve` whose function uses the outer `Dual`, a `Dual` made by hand that may be of either derivative, or
+    a `Dual` of a derivative running in another thread that is returned. other derivatives nest (`multiinterval.autodiff`)
     """
 
 

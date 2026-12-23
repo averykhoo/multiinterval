@@ -107,10 +107,11 @@ class Root:
 def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int = 10_000) -> Tuple[Root, ...]:
     """
     the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order: every zero
-    of `f` in `x` is in one of them (see the module docstring for the method and what `f` may use). an `f`
-    that takes a derivative of a function using its own argument (`derivative(lambda y: x + y, 1)`) raises
-    `NestedDerivativeError`; one that uses `x.value` there is not seen, its derivative is wrong (see
-    `multiinterval.autodiff`), and zeros can be lost
+    of `f` in `x` is in one of them (see the module docstring for the method and what `f` may use). `f`
+    may take derivatives, of functions that use its own argument too (`x * derivative(lambda y: x * y, 1)`, or
+    `derivative(g, x)` for the critical points of g); one that uses `x.value` there is not seen, its derivative is wrong
+    (see `multiinterval.autodiff`), and zeros can be lost. inside a derivative that is still running, an `f` that uses its
+    `Dual` raises `NestedDerivativeError`
 
     `tol` is an **absolute** width, in the units of `x`: a piece no wider is output, after the few
     newton steps past it that may prove its zero. so a zero at a scale below `tol` can come out
@@ -381,8 +382,8 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
     components' `sort_key`s: every zero of `F` in `xs` is in one of them. `F` takes n positional
     arguments and returns a list or a tuple of n `Dual`s, sets or numbers, using the library's ops
     as `newton`'s `f` does; it is called with decorated `Dual`s, with boxes of
-    `OutwardMultiInterval`s and with points, and may not use them in the function of a derivative
-    inside, as `newton`'s may not. n == 1 is `newton`, exactly
+    `OutwardMultiInterval`s and with points, and may use them in the function of a derivative
+    inside, as `newton`'s may. n == 1 is `newton`, exactly
 
     `tol` is an **absolute** width, of a box's widest component, as `newton`'s is: a zero at a scale
     below it can come out unproved. `max_steps` counts **boxes** taken off the stack, not calls of
