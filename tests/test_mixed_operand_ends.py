@@ -1162,3 +1162,9 @@ def test_the_op_at_closed_ends_lies_in_the_op_over_the_pieces(name, data):
         if not is_subset(image, result):
             assert _quiet(ops.add if name == 'expand' else fn, *(exact_cuts(x) for x in single)) in points, (
                 why, ends, image)
+
+
+def test_a_point_product_plus_a_split_addend_keeps_the_gap():
+    """the side of a corner of fma is the addend's where the product is one number (IV-84)"""
+    got = M(F(2, 5)).fma(M(F(1, 2)), M.parse('[-1.0, 0) | (0.0, 1.0)'))
+    assert repr(got) == repr(M.parse('[-0.8, 1/5) | (0.2, 1.2)'))
