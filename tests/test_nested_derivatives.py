@@ -493,6 +493,7 @@ PINS = {
     'an outer beside the point': (lambda x: derivative(lambda y: x * y ** 2, x), 3, 12),
     'a constant inside': (lambda x: x * derivative(lambda y: 7, x), 3, 0),
     'only the outer returned': (lambda x: x * derivative(lambda y: x, 1), 3, 0),
+    'and nothing else': (lambda x: derivative(lambda y: x, 1), 3, 0),
     'times zero': (lambda x: x + derivative(lambda y: x * 0 + y, 1), 3, 1),
     'a zero at a point': (lambda x: derivative(lambda y: (x ** 3) * y, 1), 0, 0),
     'and its second': (lambda x: derivative(lambda u: derivative(lambda y: u ** 2 * y, 1), x), 0, 2),
@@ -761,6 +762,7 @@ def test_an_own_chain_rule():
     # of the outer one within the inner: which it is of cannot be told
     for f in (lambda x: derivative(lambda y: _own_square(x) * y, 1),
               lambda x: derivative(lambda y: y * _own_square(x), x),
+              lambda x: derivative(lambda y: _own_square(y) * _own_square(x), 1),
               lambda x: derivative(lambda y: Dual(x.value, x.derivative), 1)):
         with pytest.raises(NestedDerivativeError):
             derivative(f, 3)
@@ -782,10 +784,90 @@ def test_an_outer_dual_made_by_hand():
     assert derivative(lambda y: y ** 3, Dual.variable(M(2))).derivative == M(12)
 
 
+def test_a_dual_made_by_hand_that_could_be_of_either():
+    """a derivative of the outer Dual that was read before the inner derivative, and used in it"""
+    def f(x):
+        slope = x.derivative
+        return x * derivative(lambda y: y * Dual(x.value, slope), 1)
+    with pytest.raises(NestedDerivativeError):
+        derivative(f, 3)
+
+
+def test_duals_made_by_hand_in_helper_threads():
+    """in a thread that runs no derivative one is of the derivative it has read, or the only one running since"""
+    with ThreadPoolExecutor(1) as pool:
+        def there(f, *args):
+            return pool.submit(f, *args).result()
+        for made in (_own_square, lambda u: Dual(M(9), M(6))):
+            assert derivative(lambda x: x * there(made, x), 3) == M(27)
+            assert derivative(lambda x: there(made, x) * x, 3) == M(27)
+            assert derivative(lambda x: there(made, x), 3) == M(6)
+        assert derivative(lambda x: x * derivative(lambda y: x * there(_own_square, y), 1), 3) == M(12)
+        for f in (lambda y: y * there(lambda: Dual(M(9), M(6))), lambda y: there(lambda: Dual(M(9), M(6))) * y,
+                  lambda y: there(lambda: Dual(M(9), M(6)))):
+            with pytest.raises(NestedDerivativeError):  # of x, or of y
+                derivative(lambda x: x * derivative(f, 1), 3)
+
+
+def test_the_dual_of_a_derivative_running_in_another_thread():
+    there, over = [], threading.Event()
+    begun = threading.Event()
+
+    def other(y):
+        there.append(y)
+        begun.set()
+        over.wait(60)
+        return y
+
+    def f(x):
+        helper.start()
+        begun.wait(60)
+        return there[0]
+    helper = threading.Thread(target=derivative, args=(other, 2))
+    try:
+        with pytest.raises(NestedDerivativeError):
+            derivative(f, 3)
+    finally:
+        over.set()
+        helper.join()
+
+
+def test_duals_kept_and_made_before():
+    """neither varies with x"""
+    before, kept = Dual.variable(M(5)), []
+
+    def f(x):
+        derivative(lambda y: kept.append(y) or y, 2)
+        return x * (before * kept[-1])
+    assert _value_of(derivative(f, 3)) == M(10)
+    assert derivative(lambda x: derivative(lambda y: kept.append(y) or y, 2) * x * 0 + kept[-1], 3) == M(0)
+    assert derivative(lambda x: (derivative(lambda y: kept.append(y) or y, 2), kept[-1])[1], 3) == M(0)
+
+
+def test_the_decoration_of_an_outer_dual_that_is_returned():
+    """its worst part is what a constant's derivative is worth"""
+    seen = []
+    x = DecoratedInterval(O(0, 1))
+    derivative(lambda x: derivative(lambda y: seen.append(derivative(lambda z: y * x.sqrt(), y)) or y, x), x)
+    assert seen[0] == Dual.constant(DecoratedInterval(O(0), Decoration.TRV)), seen
+
+
+def test_a_look_at_the_outer_dual_in_an_inner_gradient():
+    """the outer pass is void, and its n plain ones answer; a function that swallows the refusal too"""
+    def swallows(x, y):
+        try:
+            return gradient(lambda a, b: (repr(x), a * b * x * y)[1], [1, y])[0]  # x y**2
+        except TypeError:
+            return x
+    for f in (lambda x, y: gradient(lambda a, b: (repr(x), a * b * x * y)[1], [1, y])[0], swallows):
+        assert gradient(f, [M(3), M(5)]) == (M(25), M(30))
+
+
 # WHAT STILL RAISES, OR IS NOT SEEN
 
 def test_a_solver_over_an_outer_dual_is_an_error():
     for f in (lambda x: newton(lambda t: t * t - x, M(0, 5))[0].interval,
+              lambda x: newton(lambda t: x, M(0, 5))[0].interval,
               lambda x: solve(lambda t: (t * t - x,), [M(0, 5)])[0].box[0],
               lambda x: solve(lambda s, t: (s * t - x, s - t), [M(1, 5), M(1, 5)])[0].box[0]):
         with pytest.raises(NestedDerivativeError):
@@ -842,3 +924,29 @@ def test_a_double_zero_is_kept():
     for found in (newton(f, O(0, 3)), solve(lambda x: (f(x),), [O(0, 3)])):
         sets = [r.interval if isinstance(r, Root) else r.box[0] for r in found]
         assert any(1 in s for s in sets) and all(1 in s for s, r in zip(sets, found) if r.unique)
+
+
+EDGES = {**DOMAINS, **dict.fromkeys(('abs', 'cot', 'csc', 'coth', 'csch', 'pow -3', 'pow 1/2', 'pow -1/2', 'y / x'), abs)}
+WIDE = [(-1.0, 1.0), (0.25, 30.0), (-30.0, -0.125), (0.0, 0.5), (1.0, 1e200), (-1e200, 5.0), (0.5, 1.0), (1e-200, 2.0),
+        (-0.5, 1e-170), (1.0, 3.0)]
+
+
+@pytest.mark.parametrize('name, body', OPS, ids=[name for name, _ in OPS])
+def test_higher_derivatives_over_wide_sets(name, body):
+    """over sets that span the ranges in which a chain rule's formula is computed one way or another, and two pieces at
+    once: the derivatives at points of them are inside, and the decorated set is the bare one"""
+    points = [0.0, 1.0, -1.0, 0.25, 0.5, 0.75, -0.125, -0.5, 1.25, 2.0, 3.0, 19.5, 25.0, -19.5, -30.0, 1e-170, 1e-200, 1e160,
+              1e200, -1e170, 1e-9, -1e-9, 1 - 2.0 ** -40, 1 + 2.0 ** -40, 5.0]
+    e = _d('y', body, X)
+    for of in (e, _d('x', e, X)):
+        f, true = _function(of), worked_out(('d', 'x', of, X, 0))
+        balls = [(p, _true(true, {'x': p}, 3000)) for p in points if _defined(body, {'x': Q(p), 'y': Q(p)})]
+        balls = [(p, ball) for p, ball in balls if ball is not None]
+        edge = EDGES.get(name)
+        for x in [O(*w) for w in WIDE] + [O(-3, -1.5) | O(0.5, 0.75) | O(1.5, 1e180)]:
+            d = derivative(f, DecoratedInterval(x))
+            assert derivative(f, x) == d.interval, (name, x)
+            for p, ball in balls:
+                assert p not in x or _inside(d.interval, ball) is not False, (name, x, p, d, ball)
+            if edge and any(p in x and edge(Q(p)) == 0 for p in points):  # no derivative there, and it says so
+                assert d.decoration < Decoration.DAC, (name, x, d)
