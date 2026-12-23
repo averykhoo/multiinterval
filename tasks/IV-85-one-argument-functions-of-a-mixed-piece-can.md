@@ -4,12 +4,14 @@ id: IV-85
 title: one-argument functions of a mixed piece can leave out the value at a closed exact end by one double
 brief: the fault of IV-83 in sqrt, log, atan, tanh and most others; tried fix
 pri: NEXT
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-23
 moved: 2026-12-22a
 updated: 2026-12-22a
+status: deprecated
+closed: 2026-12-22a
 ---
 
 Found by the sixth bug hunt of session 2026-12-22a at a11dd88; the verdict under each is a second agent's.
@@ -80,3 +82,8 @@ Tried on a scratch copy, about 20 lines:
 - Step 1 is needed: without it the pinned test_rootn_ends_crossed_by_rounding fails.
 
 I ran test_functions, test_mixed_operand_ends, the time tests, test_extreme_floats_functions and 12 more files: 4059 passed, 1 failed. The failure is tests/test_extreme_floats_functions.py::test_ends_are_sharp_where_monotone[acot], on (-1.5e-323, 0]. It demands that the float end alone give the nearest double, so mixed pieces need the same exemption IV-83 gave its test. The full gate was not run.
+
+## Log
+
+- 2026-12-22a (claude-code/claude-opus-5-6): closed: merged 5f70f7c with the verifier's notes (CHANGELOG wording, the give-up case of exp, the asin/acos exception in the docstring); D-155
+  residual risk: none
