@@ -121,7 +121,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
     with no float inside stop by themselves, but a continuum of zeros is bisected down to `tol`).
     `max_steps` counts **pieces** taken off the stack, not calls of `f`: a piece costs at most two
     calls (on a decorated `Dual` over it, and at a point), and one output unproved up to two more
-    (at its closed ends). where `f` takes derivatives, a zero at a point is one call more
+    (at its closed ends). a zero at a point can be one call more, to confirm that `f` is defined there
 
     >>> from multiinterval import MultiInterval as M
     >>> [str(r.interval) for r in newton(lambda x: x.sin(), M(-4, 4))]  # -pi, 0, pi

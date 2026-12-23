@@ -1182,6 +1182,12 @@ def test_no_zero_is_proved_where_the_inner_function_is_undefined(name, how, r, a
         assert d.decoration is Decoration.TRV, d
 
 
+def test_no_box_is_proved_where_the_inner_function_is_undefined():
+    """the simplest point of a box that solve gives up on is the undefined zero: x + 2 is the derivative's value at -2"""
+    roots = solve(lambda x, w: (derivative(lambda y: x * y + x.sqrt(), 1) + 2, w), [O(-9, 9), O(-1, 1)])
+    assert not any(unique for _, unique in roots), roots
+
+
 def test_an_output_that_is_defined_keeps_its_decoration():
     """a jacobian's rows are each decorated by their own output"""
     seen = []

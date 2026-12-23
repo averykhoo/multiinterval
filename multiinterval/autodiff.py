@@ -40,7 +40,8 @@ context (`contextvars.copy_context().run`), and so is one at a `MultiInterval` t
 a function may be memoised (`functools.lru_cache`): while a derivative runs, its `Dual`s equal no others, so one is not
 answered with another's. (but a cache takes a set of a `MultiInterval` for the same `OutwardMultiInterval`, which are equal,
 and a number for itself wherever the function is called, so what was computed to nearest for the one is not enclosed for
-the other: do not call one memoised function with both)
+the other: do not call one memoised function with both. `lru_cache(None, typed=True)` keeps the two classes apart, but
+not plain numbers used with both)
 
 what does not nest raises `NestedDerivativeError`, a `TypeError`:
 
