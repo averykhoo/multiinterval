@@ -50,13 +50,19 @@ numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and 
 [-inf, -1]
 """
 import math
+import threading
+from contextlib import contextmanager
+from contextvars import ContextVar
 from fractions import Fraction
 from functools import lru_cache
 from itertools import count
+from itertools import repeat
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import Iterator
 from typing import List
+from typing import Optional
 from typing import Tuple
 
 from multiinterval import numpy_compat
@@ -81,13 +87,15 @@ _SMALL, _LARGE = 2.0 ** -1021, 2.0 ** 1022  # a product between them has all its
 
 
 def _constant(like: Any, value: Any) -> Any:
-    """`value` as a point of the same kind as `like`: its class, and decorated if it is"""
+    """`value` as a point of the same kind as `like`: its class, and decorated if it is (of a Dual, its sets' kind)"""
+    while isinstance(like, Dual):
+        like = like._value
     if isinstance(like, DecoratedInterval):
         return DecoratedInterval(type(like.interval)(value))
     return type(like)(value)
 
 
-_clock = count(1)  # numbers the runs, and the ops that `_pair` marks, in the order they came (`next` is atomic)
+_clock = count(1)  # numbers the runs in the order they began, an outer one before those inside it (`next` is atomic)
 
 
 class _OnePassRefused(TypeError):
@@ -99,71 +107,132 @@ class _OnePassRefused(TypeError):
         self.owner = owner
 
 
-class _Pass:
-    """one run of `F`, with one derivative or n at once: the tag that tells its Duals from another run's. `refused`
-    once `F` did what only n plain passes answer right (it is a flag, not just an exception, since `F` may swallow
-    that); `done` when the run is over; `began`, its place in the order of `_clock`"""
-    __slots__ = ('refused', 'done', 'began')
+class _OfNumbers:
+    """
+    of a derivative at numbers: they are points of a bare `MultiInterval`, unless its function meets an outer `Dual`
+    of another kind. then `kind` is set to that one's set, the call is void whatever became of the `_KindRefused`,
+    and it is made anew at points of that kind: decorated ones do not mix with bare ones, and what an inner derivative
+    computes to nearest would not be enclosed for an `OutwardMultiInterval` outside
+    """
+    __slots__ = ('kind',)
 
     def __init__(self) -> None:
+        self.kind: Any = None
+
+
+class _KindRefused(TypeError):
+    """see `_OfNumbers`"""
+
+    def __init__(self) -> None:
+        super().__init__('a derivative at a number met an outer Dual of another kind')
+
+
+class _Pass:
+    """
+    one run of `F`, with one derivative or n at once: the tag that tells its Duals from another run's. `began`, its
+    place in the order of `_clock`; `outer`, the run it was started in (None: none in this thread or task); `done` when
+    it is over. `refused` once `F` did what only n plain passes answer right (it is a flag, not just an exception, since
+    `F` may swallow that). `closed`, a solver's: its function may not use an outer Dual. `mixed` once it met one, or if
+    it runs at one. `read` once a derivative of its Duals was read as a bare set, `foreign` once one of another running
+    pass was, inside this one: a Dual made by hand may be of either. `loose` for the tag of a Dual made by hand
+    where no pass runs, which is one of its own, done from the start. `numbers`, see `_OfNumbers`: None unless it runs at numbers
+    """
+    __slots__ = ('began', 'outer', 'refused', 'done', 'closed', 'mixed', 'read', 'foreign', 'loose', 'numbers')
+
+    def __init__(self, outer: Optional['_Pass'] = None, closed: bool = False, mixed: bool = False,
+                 loose: bool = False, numbers: Optional[_OfNumbers] = None) -> None:
         self.began = next(_clock)
-        self.refused = False
-        self.done = False
+        self.outer = outer
+        self.closed = closed
+        self.mixed = mixed
+        self.numbers = numbers
+        self.done = self.loose = loose
+        self.refused = self.read = self.foreign = False
+
+
+# the innermost pass running in this thread or task
+_CURRENT: ContextVar[Optional[_Pass]] = ContextVar('multiinterval_derivative_pass', default=None)
+
+
+class _Helper(threading.local):
+    """of a thread with no pass of its own: the running passes it has read a derivative of (`_owner_by_hand`)"""
+
+    def __init__(self) -> None:
+        self.read: List[_Pass] = []
+
+
+_HELPER = _Helper()
+
+
+@contextmanager
+def _running(closed: bool = False, mixed: bool = False, numbers: Optional[_OfNumbers] = None) -> Iterator[_Pass]:
+    """a new pass, the current one inside the block and over after it"""
+    run = _Pass(_CURRENT.get(), closed, mixed, numbers=numbers)
+    token = _CURRENT.set(run)
+    try:
+        yield run
+    finally:
+        run.done = True
+        _CURRENT.reset(token)
 
 
 class _Tangent:
     """
-    the derivatives of one value, each a set of one kind, and the pass they belong to: what a running pass's `Dual`
-    carries, one part in a plain pass, n in a gradient's or a jacobian's single one (IV-65). `+ - * /` and unary minus act on each part,
-    with a set or a number (the same for every part) or with another tangent of the same pass, part by part: exactly
-    the ops of n passes with one seeded variable each, so exactly their sets and decorations, with the value computed
-    once. never handed out: only this module's chain rules meet one (as `Dual._derivative`). the public
-    `Dual.derivative` refuses n parts while the pass runs. a tangent of another pass, an outer derivative's `x` used
-    inside an inner one's function, never meets this one: it is by another variable, an error (`_pair`, IV-90). `mixed`
-    is when, by `_clock`, a derivative with no owner was last added in (0: never): it may be any running pass's
+    the derivatives of one value, each a set of one kind (or a `Dual` of an outer pass, over such sets), and the pass
+    they belong to: what a `Dual` that varies carries, one part in a plain pass, n in a gradient's or a jacobian's
+    single one (IV-65). `+ - * /` and unary minus act on each part, with a set, a number or an outer `Dual` (the same for
+    every part) or with another tangent of the same pass, part by part: exactly the ops of n passes with one seeded
+    variable each, so exactly their sets and decorations, with the value computed once. one part beside n (a Dual made
+    by hand in the pass) is the same for each. never handed out: only this module's chain rules meet one (as
+    `Dual._derivative`). the public `Dual.derivative` refuses n parts while the pass runs. a tangent of another pass
+    never meets this one (`_pair`)
     """
-    __slots__ = ('parts', 'owner', 'mixed')
+    __slots__ = ('parts', 'owner')
     __array_ufunc__ = None  # a numpy scalar on the left defers to the reflected op, which gives each part its turn
 
-    def __init__(self, parts: Any, owner: _Pass, mixed: int = 0) -> None:
+    def __init__(self, parts: Any, owner: _Pass) -> None:
         self.parts: Tuple[Any, ...] = tuple(parts)
         self.owner = owner
-        self.mixed = mixed
 
-    def _made(self, parts: Any, other: Any = None) -> '_Tangent':
-        """the tangent an op makes of this one, and of `other`"""
-        return _Tangent(parts, self.owner, max(self.mixed, other.mixed) if isinstance(other, _Tangent) else self.mixed)
+    def _made(self, parts: Any) -> '_Tangent':
+        """the tangent an op makes of this one"""
+        return _Tangent(parts, self.owner)
 
-    def _with(self, other: Any) -> Tuple[Any, ...]:
-        """`other`'s operand for each part"""
-        return other.parts if isinstance(other, _Tangent) else (other,) * len(self.parts)
+    def _beside(self, other: Any) -> Any:
+        """the pairs of a part and `other`'s operand for it"""
+        if not isinstance(other, _Tangent):
+            return zip(self.parts, repeat(other))
+        a, b = self.parts, other.parts
+        if len(a) != len(b):
+            a, b = a * len(b) if len(a) == 1 else a, b * len(a) if len(b) == 1 else b
+        return zip(a, b)
 
     def __add__(self, other: Any) -> '_Tangent':
-        return self._made((a + b for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([a + b for a, b in self._beside(other)])
 
     def __radd__(self, other: Any) -> '_Tangent':
-        return self._made((b + a for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([b + a for a, b in self._beside(other)])
 
     def __sub__(self, other: Any) -> '_Tangent':
-        return self._made((a - b for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([a - b for a, b in self._beside(other)])
 
     def __rsub__(self, other: Any) -> '_Tangent':
-        return self._made((b - a for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([b - a for a, b in self._beside(other)])
 
     def __mul__(self, other: Any) -> '_Tangent':
-        return self._made((a * b for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([a * b for a, b in self._beside(other)])
 
     def __rmul__(self, other: Any) -> '_Tangent':
-        return self._made((b * a for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([b * a for a, b in self._beside(other)])
 
     def __truediv__(self, other: Any) -> '_Tangent':
-        return self._made((a / b for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([a / b for a, b in self._beside(other)])
 
     def __rtruediv__(self, other: Any) -> '_Tangent':
-        return self._made((b / a for a, b in zip(self.parts, self._with(other))), other)
+        return self._made([b / a for a, b in self._beside(other)])
 
     def __neg__(self) -> '_Tangent':
-        return self._made(-a for a in self.parts)
+        return self._made([-a for a in self.parts])
 
 
 def _refuse(owner: _Pass) -> _OnePassRefused:
@@ -172,50 +241,168 @@ def _refuse(owner: _Pass) -> _OnePassRefused:
     return _OnePassRefused(owner)
 
 
-def _nested() -> NestedDerivativeError:
+def _pair(u: 'Dual', v: 'Dual') -> Tuple[Any, Any, Any, Any]:
+    """the values and the derivatives `(u, u', v, v')` that the chain rule of an op on two Duals reads, both of one pass
+    or a constant's (`_levels` for two passes)"""
+    du, dv = u._derivative, v._derivative
+    if isinstance(du, _Tangent) and isinstance(dv, _Tangent) and du.owner is not dv.owner:
+        return _levels(u, du, v, dv)
+    return u._value, du, v._value, dv
+
+
+def _levels(u: 'Dual', du: _Tangent, v: 'Dual', dv: _Tangent) -> Tuple[Any, Any, Any, Any]:
+    """
+    `_pair` for Duals of two passes: the op is one of the inner pass, the one that began last, to which the other Dual,
+    whole, is a constant. so the op's value, and its derivative by the inner variable, are Duals of the outer pass, or
+    have such parts, and the library ops that the chain rule is made of carry the outer derivative along, at any depth
+    """
+    a, b = du.owner, dv.owner
+    if a.done and b.done and not _apart(a, b) and not _is_deep(u) and not _is_deep(v):
+        # two that belong to no running pass: they count as of one variable, as Duals made by hand always have
+        owner = b if b.loose or not a.loose else a
+        return u._value, _Tangent(du.parts[:1], owner), v._value, _Tangent(dv.parts[:1], owner)
+    if a.loose and not b.done and _is_of(a, b):
+        return u._value, _Tangent(du.parts, b), v._value, dv
+    if b.loose and not a.done and _is_of(b, a):
+        return u._value, du, v._value, _Tangent(dv.parts, a)
+    inner = a if a.began > b.began else b
+    if inner.closed and not inner.done:
+        raise _closed()
+    _meets(inner, v if inner is a else u)
+    if inner is a:
+        return u._value, du, v, _constant(v, 0)
+    return u, _constant(u, 0), v._value, dv
+
+
+def _meets(inner: _Pass, other: 'Dual') -> None:
+    """notes that a Dual of `inner` meets the outer `other`; raises where a pass at numbers has to take its kind"""
+    owner = other._derivative.owner
+    if not owner.done or owner.loose or _is_deep(other):  # else kept from a pass now over: as good as a set
+        inner.mixed = True
+    kind: Any = other
+    while isinstance(kind, Dual):
+        kind = kind._value
+    if type(kind) is MultiInterval:
+        return
+    run: Optional[_Pass] = inner
+    outermost = None
+    while run is not None and run is not owner:
+        if run.numbers is not None:
+            outermost = run.numbers
+        run = run.outer
+    if outermost is not None:
+        outermost.kind = kind
+        raise _KindRefused
+
+
+def _apart(a: _Pass, b: _Pass) -> bool:
+    """whether a pass running here began between those two"""
+    first, last = sorted((a.began, b.began))
+    run = _CURRENT.get()
+    while run is not None:
+        if first < run.began < last:
+            return True
+        run = run.outer
+    return False
+
+
+def _is_deep(u: 'Dual') -> bool:
+    """whether a part of u is itself a Dual"""
+    d = u._derivative
+    return isinstance(u._value, Dual) or any(isinstance(p, Dual) for p in (d.parts if isinstance(d, _Tangent) else (d,)))
+
+
+def _is_of(loose: _Pass, run: _Pass) -> bool:
+    """whether a Dual made by hand where no pass runs is one of the running `run`: if it was made after `run` began, so in
+    a helper thread, and `run` is the only one it can be of"""
+    if loose.began < run.began:
+        return False
+    if run.outer is not None:
+        raise _by_hand()
+    return True
+
+
+def _closed() -> NestedDerivativeError:
     return NestedDerivativeError(
-        'a Dual of one derivative met a Dual of another that is still running: derivatives do not nest, so the function '
-        'given to an inner derivative, gradient, jacobian or newton cannot use the outer Dual')
+        'the function given to newton or solve used the Dual of an outer derivative that is still running: its zeros '
+        'move with that variable, and a Root does not say how')
 
 
-def _pair(u: 'Dual', v: 'Dual') -> Tuple[Any, Any]:
+def _by_hand() -> NestedDerivativeError:
+    return NestedDerivativeError(
+        'a Dual made by hand inside an inner derivative, where a derivative of the outer Dual has been read too: it '
+        'does not say which of the two it is of')
+
+
+def _owner_by_hand(variable: bool = False) -> _Pass:
     """
-    what the chain rule of an op on two Duals reads, or the error if they are of two running passes. a derivative with
-    no owner, of a Dual made by hand, marks the tangent it meets, unless it is zero: the two may be of different passes
+    the pass that a Dual made by hand belongs to: the innermost one running here. its derivative is a bare set, made
+    of a `Dual.derivative` that was read, so where one of an outer pass was read as well, inside this one or with
+    none of this one's read, it can be that one's: an error. (a new `variable` is none's.) in a thread with no pass of
+    its own, the one running pass whose derivative it has read; else a tag of its own
     """
-    du, dv = u._carried(), v._carried()
-    if isinstance(du, _Tangent):
-        if isinstance(dv, _Tangent):
-            if du.owner is not dv.owner:
-                raise _nested()
-        elif _set(dv).cuts != _ZERO:
-            du = _Tangent(du.parts, du.owner, next(_clock))
-    elif isinstance(dv, _Tangent) and _set(du).cuts != _ZERO:
-        dv = _Tangent(dv.parts, dv.owner, next(_clock))
-    return du, dv
+    run = _CURRENT.get()
+    if run is None:
+        read = [owner for owner in _HELPER.read if not owner.done]
+        return read[0] if len(read) == 1 else _Pass(loose=True)
+    if not variable:
+        if run.foreign:
+            raise _by_hand()
+        outer = run.outer
+        while outer is not None and not run.read:
+            if outer.read:
+                raise _by_hand()
+            outer = outer.outer
+    return run
+
+
+def _has_been_read(owner: _Pass) -> None:
+    """notes that a derivative of the running pass `owner` was handed out as a bare set"""
+    owner.read = True
+    run = _CURRENT.get()
+    if run is None:
+        _HELPER.read = [r for r in _HELPER.read if not r.done and r is not owner] + [owner]
+    while run is not None and run is not owner:
+        run.foreign = True
+        run = run.outer
+
+
+def _new(value: Any, derivative: Any) -> 'Dual':
+    """a Dual of an op's results. a derivative that is no `_Tangent` is that of a constant, whose value is a set"""
+    if isinstance(value, Dual) and not isinstance(value._derivative, _Tangent):
+        value = _settled(value)
+    y = object.__new__(Dual)
+    object.__setattr__(y, '_value', value)
+    object.__setattr__(y, '_derivative', derivative)
+    return y
+
+
+def _settled(d: Any) -> Any:
+    """a constant Dual as its set, with the worse decoration of its two; anything else as it is"""
+    if not isinstance(d, Dual) or isinstance(d._derivative, _Tangent):
+        return d
+    if isinstance(d._value, DecoratedInterval):
+        return DecoratedInterval(d._value.interval, min(d._value.decoration, d._derivative.decoration))
+    return d._value
 
 
 def _times_zero(d: Any) -> Any:
     """the derivative of a Dual times the constant 0: a constant's, with no owner, where it is the same zero in each
     part. (a derivative that is zero otherwise, as `x ** 3` has at 0, keeps its owner: the function varies)"""
-    if isinstance(d, _Tangent) and all(_set(part).cuts == _ZERO for part in d.parts):
-        if len({(getattr(part, 'decoration', None), *(type(cut.value) for cut in _set(part).cuts)) for part in d.parts}) == 1:
-            return d.parts[0]
+    if isinstance(d, _Tangent):
+        parts = [_settled(part) for part in d.parts]
+        if all(_is_zero(part) for part in parts) and len({
+                (getattr(part, 'decoration', None), *(type(cut.value) for cut in _set(part).cuts)) for part in parts}) == 1:
+            return parts[0]
     return d
 
 
-def _by_another(d: _Tangent, run: _Pass) -> Any:
-    """
-    the derivative by `run`'s variable of a Dual of another running pass that `run`'s function returned: `[0]`, with the
-    worst decoration of its parts, since no Dual of `run` can have met it. one made by hand may have, if that was after
-    `run` began: an error
-    """
-    if d.mixed > run.began:
-        raise _nested()
-    zero = _constant(d.parts[0], 0)
-    if isinstance(zero, DecoratedInterval):
-        return DecoratedInterval(zero.interval, min(part.decoration for part in d.parts))
-    return zero
+def _worst(d: Any) -> Decoration:
+    """the worst decoration in a decorated derivative, over all the parts of a Dual"""
+    if isinstance(d, Dual):
+        of = d._derivative
+        return min(map(_worst, (d._value, *(of.parts if isinstance(of, _Tangent) else (of,)))))
+    return d.decoration
 
 
 class Dual:
@@ -230,13 +417,29 @@ class Dual:
     __array_ufunc__: Callable[..., Any] = numpy_compat.array_ufunc  # numpy interop, as for MultiInterval (M16d)
 
     def __init__(self, value: Any, derivative: Any) -> None:
-        part = derivative.parts[0] if isinstance(derivative, _Tangent) else derivative
-        if not isinstance(value, _PART) or not isinstance(part, _PART):
+        self._set_parts(value, derivative, None)
+
+    def _set_parts(self, value: Any, derivative: Any, owner: Optional[_Pass]) -> None:
+        """a Dual made by hand; `owner`, its pass, or None for the one its derivative can be of (`_owner_by_hand`)"""
+        sets = []
+        for part in (value, derivative):
+            while isinstance(part, Dual):
+                part = part._value
+            sets.append(part)
+        if not isinstance(sets[0], _PART) or not isinstance(sets[1], _PART):
             raise TypeError('a Dual is two MultiIntervals or two DecoratedIntervals')
-        if isinstance(value, DecoratedInterval) != isinstance(part, DecoratedInterval):
+        if isinstance(sets[0], DecoratedInterval) != isinstance(sets[1], DecoratedInterval):
             raise TypeError('a Dual is two MultiIntervals or two DecoratedIntervals, not one of each')
-        object.__setattr__(self, '_value', value)
-        object.__setattr__(self, '_derivative', derivative)
+        if owner is None:
+            owner = _owner_by_hand()
+        for part in (value, derivative):
+            # of an outer derivative it may be a Dual, as its parts are then
+            if isinstance(part, Dual) and isinstance(part._derivative, _Tangent) and (
+                    owner.loose or part._derivative.owner.began >= owner.began):
+                raise NestedDerivativeError('a Dual is two MultiIntervals or two DecoratedIntervals, or Duals of a '
+                                            'derivative outside the one it is made in')
+        object.__setattr__(self, '_value', _settled(value))
+        object.__setattr__(self, '_derivative', _Tangent((_settled(derivative),), owner))
 
     @classmethod
     def variable(cls, x: Any) -> 'Dual':
@@ -245,14 +448,16 @@ class Dual:
             x = MultiInterval(x)
         if not isinstance(x, _PART):
             raise TypeError(f'expected a MultiInterval, a DecoratedInterval or a number, got {type(x).__name__}')
-        return cls(x, _constant(x, 1))
+        y = object.__new__(cls)
+        y._set_parts(x, _constant(x, 1), _owner_by_hand(variable=True))
+        return y
 
     @classmethod
     def constant(cls, x: Any) -> 'Dual':
         """a constant at `x` (a set): derivative `[0]`"""
         if not isinstance(x, _PART):
             raise TypeError(f'expected a MultiInterval or a DecoratedInterval, got {type(x).__name__}')
-        return cls(x, _constant(x, 0))
+        return _new(x, _constant(x, 0))
 
     @property
     def value(self) -> Any:
@@ -260,6 +465,13 @@ class Dual:
 
     @property
     def derivative(self) -> Any:
+        d = self._look()
+        if isinstance(self._derivative, _Tangent) and not self._derivative.owner.done:
+            _has_been_read(self._derivative.owner)
+        return d
+
+    def _look(self) -> Any:
+        """the derivative, for what makes no Dual of it"""
         d = self._derivative
         if isinstance(d, _Tangent):
             if not d.owner.done and len(d.parts) > 1:
@@ -277,7 +489,7 @@ class Dual:
         return type(self), (self._value, self.derivative)
 
     def __copy__(self) -> 'Dual':
-        return self  # immutable; a new one would have no owner
+        return self  # immutable, and it keeps its pass
 
     def __deepcopy__(self, memo: Any) -> 'Dual':
         return self
@@ -286,36 +498,30 @@ class Dual:
         """equal parts, equal Duals (a MultiInterval and an OutwardMultiInterval part compare as they do alone)"""
         if not isinstance(other, Dual):
             return NotImplemented
-        return self._value == other._value and self.derivative == other.derivative
+        return self._value == other._value and self._look() == other._look()
 
     def __hash__(self) -> int:
-        return hash((self._value, self.derivative))
+        return hash((self._value, self._look()))
 
     def __repr__(self) -> str:
-        return f'{type(self).__name__}({self._value!r}, {self.derivative!r})'
+        return f'{type(self).__name__}({self._value!r}, {self._look()!r})'
 
     def __str__(self) -> str:
-        return f'{self._value} d {self.derivative}'
-
-    def _carried(self) -> Any:
-        """what this module's chain rules read: a running pass's tangent, or, for a Dual kept past its pass, the one
-        derivative the public `derivative` gives (so Duals kept from two finished passes combine)"""
-        d = self._derivative
-        return d.parts[0] if isinstance(d, _Tangent) and d.owner.done else d
+        return f'{self._value} d {self._look()}'
 
     def _coerce(self, other: Any) -> 'Dual':
         """a Dual as it is; a number or a bare set as a constant; else NotImplemented"""
         if isinstance(other, Dual):
             return other
         if isinstance(other, Real) and not isinstance(other, bool):
-            return Dual(_constant(self._value, other), _constant(self._value, 0))
+            return _new(_constant(self._value, other), _constant(self._value, 0))
         if isinstance(other, _PART):
             return Dual.constant(other)
         return NotImplemented
 
     def _chain(self, value: Any, factor: Any) -> 'Dual':
         """a function of self: `value`, and the derivative `factor * self'`"""
-        return Dual(value, _times(factor, self._carried(), self._value))
+        return _new(value, _times(factor, self._derivative, self._value))
 
     # ARITHMETIC
 
@@ -323,8 +529,8 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        du, dv = _pair(self, other)
-        return Dual(self._value + other._value, du + dv)
+        u, du, v, dv = _pair(self, other)
+        return _new(u + v, du + dv)
 
     __radd__ = __add__
 
@@ -332,8 +538,8 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        du, dv = _pair(self, other)
-        return Dual(self._value - other._value, du - dv)
+        u, du, v, dv = _pair(self, other)
+        return _new(u - v, du - dv)
 
     def __rsub__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -345,12 +551,13 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        du, dv = _pair(self, other)
-        d = du * other._value + self._value * dv
-        if any(_set(v).cuts == _ZERO and not isinstance(dv, _Tangent) and _set(dv).cuts == _ZERO
-               for v, dv in ((self._value, du), (other._value, dv))):
-            d = _times_zero(d)
-        return Dual(self._value * other._value, d)
+        u, du, v, dv = _pair(self, other)
+        value, d = u * v, du * v + u * dv
+        if (_is_zero(du) and _is_zero(u)) or (_is_zero(dv) and _is_zero(v)):
+            value = _settled(value)
+            if not isinstance(value, Dual):
+                d = _times_zero(d)
+        return _new(value, d)
 
     __rmul__ = __mul__
 
@@ -362,9 +569,9 @@ class Dual:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
-        du, dv = _pair(self, other)
-        q = self._value / other._value
-        return Dual(q, _quotient_rule(self._value, other._value, q, du, dv))
+        u, du, v, dv = _pair(self, other)
+        q = u / v
+        return _new(q, _quotient_rule(u, v, q, du, dv))
 
     def __rtruediv__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -377,18 +584,18 @@ class Dual:
         u, r = self._value, self._value.reciprocal()
         if _in_range((u, u)):
             return self._chain(r, -1 / u ** 2)
-        du = self._carried()
-        return Dual(r, _by_sides(u, lambda u: -du / u / u))
+        du = self._derivative
+        return _new(r, _by_sides(u, lambda u: -du / u / u))
 
     def __neg__(self) -> 'Dual':
-        return Dual(-self._value, -self._carried())
+        return _new(-self._value, -self._derivative)
 
     def __pos__(self) -> 'Dual':
         return self
 
     def __abs__(self) -> 'Dual':
         """`abs(u)' = sign(u) u'`: at `u = 0` the value 0, which is no derivative (see the module)"""
-        return self._chain(abs(self._value), self._value.sign())
+        return self._chain(abs(self._value), _sign(self._value))
 
     def __pow__(self, exponent: Any, modulo: Any = None) -> 'Dual':
         """
@@ -407,7 +614,7 @@ class Dual:
             if _is_integral(exponent):
                 n = int(exponent)  # type: ignore[call-overload]  # a foreign real, integral by `_is_integral`
                 if n == 0:
-                    return Dual(value, _constant(self._value, 0))
+                    return _new(value, _constant(self._value, 0))
                 return self._chain(value, _power_slope(self._value, n))
             return self._chain(value, _power_slope(self._value, _constant(self._value, exponent)))
         exponent = self._coerce(exponent)
@@ -437,11 +644,11 @@ class Dual:
         if n < 0:
             # `r u' / (n u)`: `r ** (n - 1)` is out of the doubles for a tiny or huge u (at n = -1 it is `u ** 2`).
             # an even root has no value below 0, so a side `u <= 0` has no derivative, not one of the wrong sign at 0
-            du = self._carried()
+            du = self._derivative
 
             def slope(u: Any) -> Any:
                 return _times(u.rootn(n), du, u) / n / (0 if n % 2 == 0 and _set(u) and _set(u).sup <= 0 else u)
-            return Dual(r, _by_sides(u, slope))
+            return _new(r, _by_sides(u, slope))
         if n <= 3:
             return self._chain(r, 1 / (n * r ** (n - 1)))
         if n % 2:
@@ -548,7 +755,7 @@ class Dual:
     def asinh(self) -> 'Dual':
         """`1 / sqrt(u ** 2 + 1)`; where the square leaves the doubles, `1 / hypot(u, 1)`"""
         return self._chain(self._value.asinh(), _by_magnitude(self._value, _SQUARE, lambda u: 1 / (u ** 2 + 1).sqrt(),
-                                                              lambda u: 1 / u.hypot(_constant(u, 1))))
+                                                              lambda u: 1 / _hypot_one(u)))
 
     def acosh(self) -> 'Dual':
         """`1 / sqrt(u ** 2 - 1)`; where the square leaves the doubles, `1 / sqrt(u - 1) / sqrt(u + 1)`"""
@@ -568,8 +775,56 @@ class Dual:
 
 
 def _set(part: Any) -> Any:
-    """a part's bare set"""
-    return part.interval if isinstance(part, DecoratedInterval) else part
+    """a part's bare set (of a Dual, its value's)"""
+    while not isinstance(part, MultiInterval):
+        part = part.interval if isinstance(part, DecoratedInterval) else part._value
+    return part
+
+
+def _is_zero(d: Any) -> bool:
+    """whether a derivative, or a value, is `[0]` whatever an outer variable does: a Dual whose value is 0 is not"""
+    return isinstance(d, _PART) and _set(d).cuts == _ZERO
+
+
+# A SET THAT IS A DUAL: a chain rule in a derivative inside another one reads values that are Duals of the outer one, and
+# what it does with them must be right by the outer variable too. library ops are; a formula that is not made of them
+# has its derivative here. a rule may choose between two formulas of one function by the set alone (a derivative of
+# either is one of the function), but not by a derivative that is 0, except one that is 0 whatever the outer variable
+# does (`_is_zero`)
+
+def _part(v: Any, part: Any, trivial: bool = False) -> Any:
+    """a part of v's set as v's kind, with v's decoration, or trv; a Dual's derivatives stay: they hold those there"""
+    if isinstance(v, Dual):
+        d = v._derivative
+        if trivial and isinstance(_constant(v, 0), DecoratedInterval):
+            d = _Tangent(map(_trivial, d.parts), d.owner) if isinstance(d, _Tangent) else _trivial(d)
+        return _new(_part(v._value, part, trivial), d)
+    if isinstance(v, DecoratedInterval):
+        return DecoratedInterval(part, Decoration.TRV if trivial else v.decoration)
+    return part
+
+
+def _trivial(d: Any) -> Any:
+    """a decorated derivative as trv"""
+    return _part(d, _set(d), trivial=True)
+
+
+def _sign(u: Any) -> Any:
+    """`sign(u)`, the derivative of abs; its own is 0, and has no value at `u = 0`: trv there"""
+    if not isinstance(u, Dual):
+        return u.sign()
+    s, zero = _set(u), _constant(u, 0)
+    if 0 in s:
+        zero = _part(zero, _set(zero) if s.cuts != _ZERO else type(s)(), trivial=True)
+    return _new(_sign(u._value), _times(zero, u._derivative, u._value))
+
+
+def _hypot_one(u: Any) -> Any:
+    """`hypot(u, 1)`; its derivative is `u / hypot(u, 1)`"""
+    if not isinstance(u, Dual):
+        return u.hypot(_constant(u, 1))
+    r = _hypot_one(u._value)
+    return _new(r, _times(u._value / r, u._derivative, u._value))
 
 
 def _within(u: Any, lo: Any, hi: Any, factor: Callable[[Any], Any]) -> Any:
@@ -585,7 +840,7 @@ def _within(u: Any, lo: Any, hi: Any, factor: Callable[[Any], Any]) -> Any:
     if inside == s:
         return factor(u)
     with silenced(IntervalWarning):  # the op's value over all of u has warned
-        return factor(DecoratedInterval(inside, Decoration.TRV) if isinstance(u, DecoratedInterval) else inside)
+        return factor(_part(u, inside, trivial=True))
 
 
 def _one_minus_square(u: Any) -> Any:
@@ -593,11 +848,13 @@ def _one_minus_square(u: Any) -> Any:
     `1 - u ** 2`. where a float end is near ±1 the rounded square would cancel, so there it is computed on the exact
     values of the ends and rounded once; what comes from an exact end stays exact
     """
+    if isinstance(u, Dual):
+        return _new(_one_minus_square(u._value), _times(-2 * u._value, u._derivative, u._value))
     s = _set(u)
     if not any(is_float(cut.value) and 0.5 < abs(cut.value) < 2 for cut in s.cuts):
         return 1 - u ** 2
     if len(s.cuts) > 2:  # each piece by itself: an exact end of another one may be past the doubles
-        return _join([_one_minus_square(_like(u, piece)) for piece in s.pieces])
+        return _join([_one_minus_square(_part(u, piece)) for piece in s.pieces])
     exact = 1 - type(s).from_cuts(exact_cuts(s.cuts)) ** 2
     rounded = exact + 0.0
     kept = {1 - cut.value ** 2 for cut in s.cuts if not is_float(cut.value)}
@@ -616,6 +873,9 @@ def _root_slope(u: Any, r: Any, n: int) -> Any:
     r's rounding error, one power of u has its own alone. where that power, or n times it, leaves the normal doubles,
     `1 / h / n / h` with h the power of half the exponent, on each piece by itself
     """
+    if isinstance(u, Dual):  # its own derivative is `(1 - n) / n` times it over u
+        slope = _root_slope(u._value, r._value, n)
+        return _new(slope, _times(slope * Fraction(1 - n, n) / u._value, u._derivative, u._value))
     e = Fraction(n - 1, n)
     power = u ** _constant(u, e)
     s, root = _set(power), _set(r)
@@ -625,7 +885,7 @@ def _root_slope(u: Any, r: Any, n: int) -> Any:
         if len(exact.cuts) == len(s.cuts) == len(root.cuts):
             cuts = [b if _exact(of.value) else a for of, a, b in zip(root.cuts, s.cuts, exact.cuts)]
             if all(a < b for a, b in zip(cuts, cuts[1:])):
-                power = _like(power, type(s).from_cuts(cuts))
+                power = _part(power, type(s).from_cuts(cuts))
     product = n * power
 
     def kept(s: Any, small: float, large: float) -> bool:
@@ -660,7 +920,7 @@ def _over_log(u: Any, base: Any) -> Any:
 
 def _reciprocal_one_plus_square(u: Any) -> Any:
     """`1 / (1 + u ** 2)`; where the square leaves the doubles, `(1 / hypot(u, 1)) ** 2`"""
-    return _by_magnitude(u, _SQUARE, lambda u: 1 / (1 + u ** 2), lambda u: (1 / u.hypot(_constant(u, 1))) ** 2)
+    return _by_magnitude(u, _SQUARE, lambda u: 1 / (1 + u ** 2), lambda u: (1 / _hypot_one(u)) ** 2)
 
 
 def _by_magnitude(u: Any, bound: float, near: Callable[[Any], Any], far: Callable[[Any], Any],
@@ -684,7 +944,7 @@ def _by_magnitude(u: Any, bound: float, near: Callable[[Any], Any], far: Callabl
                       (far, piece & cls(bound, math.inf))]
         else:
             parts.append((near, piece))
-    return _join([f(_like(u, part)) for f, part in parts if part])
+    return _join([f(_part(u, part)) for f, part in parts if part])
 
 
 def _times(factor: Any, du: Any, *of: Any) -> Any:
@@ -693,18 +953,18 @@ def _times(factor: Any, du: Any, *of: Any) -> Any:
     that is `[inf]`, and `inf * 0` has no value. where an operand is itself infinite it has none here either
     """
     if isinstance(du, _Tangent):
-        return du._made(_times(factor, d, *of) for d in du.parts)
+        return du._made([_times(factor, d, *of) for d in du.parts])
+    if isinstance(factor, Dual) or isinstance(du, Dual):
+        # the product rule, a zero du' of du staying zero too
+        f, df, d, dd = _pair(*(p if isinstance(p, Dual) else Dual.constant(p) for p in (factor, du)))
+        by_factor = df._made([_times(p, d, *of) for p in df.parts]) if isinstance(df, _Tangent) else _times(df, d, *of)
+        return _new(_times(f, d, *of), by_factor + _times(f, dd, *of))
     if _set(du).cuts == _ZERO and any(is_infinite(cut.value) for cut in _set(factor).cuts) \
             and not any(is_infinite(cut.value) for u in of for cut in _set(u).cuts):
         if isinstance(du, DecoratedInterval):
             return DecoratedInterval(du.interval, min(du.decoration, factor.decoration))
         return du
     return factor * du
-
-
-def _like(v: Any, part: Any) -> Any:
-    """a part of v's set as v's kind, with v's decoration"""
-    return DecoratedInterval(part, v.decoration) if isinstance(v, DecoratedInterval) else part
 
 
 def _by_sides(v: Any, slope: Callable[[Any], Any]) -> Any:
@@ -718,20 +978,38 @@ def _by_sides(v: Any, slope: Callable[[Any], Any]) -> Any:
     if len(s.cuts) <= 2 and not (s and s.inf < 0 < s.sup):
         return slope(v)
     cls = type(s)
-    parts = [_like(v, p) for piece in s.pieces for p in
+    parts = [_part(v, p) for piece in s.pieces for p in
              ((piece & cls(-math.inf, 0), piece & cls(0, math.inf)) if piece.inf < 0 < piece.sup else (piece,))]
     with silenced(IntervalWarning):  # the value over all of v has warned
         slopes = [slope(p) for p in parts]
     if isinstance(slopes[0], _Tangent):
-        return slopes[0]._made(_join(ds) for ds in zip(*(d.parts for d in slopes)))
+        return slopes[0]._made([_join(ds) for ds in zip(*(d.parts for d in slopes))])
     return _join(slopes)
 
 
 def _join(sets: Any) -> Any:
-    """the union of the sets; of decorated ones, with the worst decoration"""
+    """the union of the sets; of decorated ones, with the worst decoration; of Duals, of the values and of the derivatives"""
+    if any(isinstance(s, Dual) for s in sets):
+        return _join_duals([s if isinstance(s, Dual) else Dual.constant(s) for s in sets])
     if isinstance(sets[0], DecoratedInterval):
         return DecoratedInterval(_join([s.interval for s in sets]), min(s.decoration for s in sets))
     return sets[0].union(*sets[1:])
+
+
+def _join_duals(duals: List[Any]) -> Any:
+    """`_join`: a Dual of the innermost pass among them, to which the others are constants"""
+    owners = [d._derivative.owner for d in duals if isinstance(d._derivative, _Tangent)]
+    if not owners:
+        return _new(_join([d._value for d in duals]), _join([d._derivative for d in duals]))
+    owner = max(owners, key=lambda run: run.began)
+    values, tangents = [], []
+    for d in duals:
+        t = d._derivative
+        below = isinstance(t, _Tangent) and t.owner is not owner
+        values.append(d if below else d._value)
+        tangents.append((_constant(d, 0),) if below else t.parts if isinstance(t, _Tangent) else (t,))
+    n = max(map(len, tangents))
+    return _new(_join(values), _Tangent([_join(ds) for ds in zip(*(t * n if len(t) == 1 else t for t in tangents))], owner))
 
 
 def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
@@ -743,9 +1021,9 @@ def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
     """
     if isinstance(du, _Tangent) or isinstance(dv, _Tangent):
         like = du if isinstance(du, _Tangent) else dv
-        return like._made((_quotient_rule(u, v, q, a, b) for a, b in zip(like._with(du), like._with(dv))), dv)
+        return like._made([_quotient_rule(u, v, q, a, b) for a, b in _both(du, dv)])
 
-    if _set(dv).cuts == _ZERO:
+    if _is_zero(dv):
         return (du - u * dv) / v  # `u dv` is 0, but empty or trv where u is infinite, as in `u * v`
     if _in_range((v, v), (du, v), (u, dv)):
         return (du * v - u * dv) / v ** 2
@@ -756,6 +1034,11 @@ def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
         kept = all(not isinstance(cut.value, float) or _SMALL <= abs(cut.value) < math.inf for cut in _set(q).cuts)
         return (du - (q * dv if kept else u * dv / v)) / v
     return _by_sides(v, slope)
+
+
+def _both(du: Any, dv: Any) -> Any:
+    """the pairs of derivatives, part by part, of two tangents, or of one and a constant's derivative"""
+    return du._beside(dv) if isinstance(du, _Tangent) else zip(repeat(du), dv.parts)
 
 
 def _in_range(*products: Tuple[Any, ...], over: Any = None) -> bool:
@@ -802,7 +1085,7 @@ def _load(u: Any, v: Any, exact: bool = True) -> float:
     """about the most `abs(log2(u ** v))` is at the ends of u and v (v a number too): past 1000 the power may leave
     the doubles. without `exact`, only u's float ends count"""
     exponents = [_magnitude(cut.value) for cut in _set(v).cuts if not is_infinite(cut.value)] \
-        if isinstance(v, _PART) else [_magnitude(v)]
+        if not isinstance(v, int) else [_magnitude(v)]
     return max((_log2(cut.value) for cut in _set(u).cuts if exact or is_float(cut.value)), default=0.0) \
         * max(exponents, default=0.0)
 
@@ -815,10 +1098,12 @@ def _normal(power: Any) -> bool:
 
 def _less_one(u: Any, v: Any) -> Any:
     """`v - 1` for an exponent of u: exact where its rounding, times `log u`, would be some ulps of the power"""
+    if isinstance(v, Dual):
+        return _new(_less_one(u, v._value), v._derivative)
     w = v - 1
     if all(0.5 <= cut.value <= 2 ** 53 for cut in _set(v).cuts) or _load(u, w) <= 4:  # in floats `v - 1` is exact there
         return w
-    exact = _like(v, type(_set(v)).from_cuts(exact_cuts(_set(v).cuts))) - 1
+    exact = _part(v, type(_set(v)).from_cuts(exact_cuts(_set(v).cuts))) - 1
     return w if w == exact else exact
 
 
@@ -854,7 +1139,13 @@ def _power_slope(u: Any, v: Any) -> Any:
     quiet = [PowerLimitWarning] if any(is_float(cut.value) for cut in _set(v).cuts) else []
     with silenced(*quiet, *[EmptySetPropagationWarning] if line else []):
         slope = _scaled_power(u, v, u ** _less_one(u, v), lambda v: _less_one(u, v), lambda u, v: v)
-    return _join([slope, _constant(u, 1)]) if line else slope
+    if not line:
+        return slope
+    one = _constant(u, 1)
+    if isinstance(v, Dual):  # `v 0 ** (v - 1)` jumps at 1: no derivative by v there
+        none = _part(one, type(_set(one))(), trivial=True)
+        one = _new(one, _Tangent((none,), v._derivative.owner)) if isinstance(v._derivative, _Tangent) else one
+    return _join([slope, one])
 
 
 def _exponent_slope(u: Any, v: Any, value: Any) -> Any:
@@ -867,8 +1158,7 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
     `u ** v`, pow: `(u ** v)' = u ** v (v' log u + v u' / u)`, or the simpler `v u ** (v - 1) u'` for a constant v and
     `u ** v log u v'` for a constant u, and the sum of those two where `v u' / u` may leave the doubles
     """
-    du, dv = _pair(base, exponent)
-    u, v = base._value, exponent._value
+    u, du, v, dv = _pair(base, exponent)
     value = u ** v
 
     @lru_cache(None)  # each once, for all the parts of a tangent
@@ -885,9 +1175,9 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
         return u.log()
 
     def rule(du: Any, dv: Any) -> Any:
-        if _set(dv).cuts == _ZERO:
+        if _is_zero(dv):
             return _times(by_base(), du, u, v)
-        if _set(du).cuts == _ZERO:
+        if _is_zero(du):
             return _times(by_exponent(), dv, u, v)
         if not _in_range((v, du), over=u):
             return by_exponent() * dv + by_base() * du
@@ -895,26 +1185,78 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
                              lambda x, v: dv * (log() if x is u else x.log()) + v * du / x)
 
     if not isinstance(du, _Tangent) and not isinstance(dv, _Tangent):
-        return Dual(value, rule(du, dv))
+        return _new(value, rule(du, dv))
     like = du if isinstance(du, _Tangent) else dv
-    return Dual(value, like._made((rule(a, b) for a, b in zip(like._with(du), like._with(dv))), dv))
+    return _new(value, like._made([rule(a, b) for a, b in _both(du, dv)]))
 
 
-def _plain_pass(F: Callable[..., Any], box: Tuple[Any, ...], j: int) -> Tuple[Any, _Pass]:
-    """`F(c_1, ..., Dual.variable(x_j), ..., c_n)` with `c_k = Dual.constant(x_k)`, and the pass, now over, that the
-    variable's derivative belonged to"""
-    run = _Pass()
+def _seeds(box: Tuple[Any, ...], run: _Pass, seeds: Any) -> List[Dual]:
+    """the arguments of a pass: `x_k` with the derivatives `seeds[k]`, or None for a constant. (one at a Dual of an outer
+    pass is this pass's all the same, so that its `value` is that Dual)"""
+    return [_new(c, _Tangent([_constant(c, s) for s in seed or (0,)], run)) if seed or isinstance(c, Dual) else Dual.constant(c)
+            for c, seed in zip(box, seeds)]
+
+
+def _at_a_kind(go: Callable[[Tuple[Any, ...], Optional[_OfNumbers]], Any], box: Tuple[Any, ...], numbers: bool) -> Any:
+    """`go(box, None)`, or for a box of `numbers` `go(box, of)`, and again at points of the kind it asked for"""
+    if not numbers:
+        return go(box, None)
+    of = _OfNumbers()
     try:
-        return F(*(Dual(c, _Tangent((_constant(c, 1),), run)) if k == j else Dual.constant(c)
-                   for k, c in enumerate(box))), run
-    finally:
-        run.done = True
+        out = go(box, of)
+        if of.kind is None:
+            return out
+    except Exception:
+        if of.kind is None:
+            raise
+    return go(tuple([_constant(of.kind, c.cuts[0].value) for c in box]), None)
 
 
-def _result(y: Dual, run: _Pass) -> Any:
-    """the derivative of an output of the plain pass `run`, now over"""
-    d = y._carried()
-    return _by_another(d, run) if isinstance(d, _Tangent) else d
+def _plain_pass(F: Callable[..., Any], box: Tuple[Any, ...], j: int, closed: bool = False,
+                numbers: Optional[_OfNumbers] = None) -> Tuple[Any, _Pass]:
+    """`F(c_1, ..., Dual.variable(x_j), ..., c_n)` with `c_k = Dual.constant(x_k)`, and the pass, now over, that the
+    variable's derivative belonged to; `closed` for a solver's"""
+    with _running(closed, any(isinstance(c, Dual) for c in box), numbers) as run:
+        return F(*_seeds(box, run, [(1,) if k == j else None for k in range(len(box))])), run
+
+
+def _parts(y: Dual, run: _Pass) -> Tuple[Any, Tuple[Any, ...]]:
+    """
+    an output of the pass `run`, now over, as its value and its derivatives by `run`'s variables (one, if they are the
+    same for each). of a Dual that is not `run`'s: one of an outer pass is a constant, `[0]` with the worst decoration
+    of its parts; one kept from a pass inside this one, now over, is its value here
+    """
+    while True:
+        d = y._derivative
+        if not isinstance(d, _Tangent):
+            return y._value, (_lifted(d, run),)
+        owner = d.owner
+        if owner is run or (owner.loose and _is_of(owner, run)):
+            return y._value, tuple([_lifted(part, run) for part in d.parts])
+        if owner.began < run.began:
+            if run.closed:
+                raise _closed()
+            if not owner.done or owner.loose or _is_deep(y):
+                run.mixed = True
+            zero = _constant(y, 0)
+            if isinstance(zero, DecoratedInterval):
+                zero = DecoratedInterval(zero.interval, min(map(_worst, d.parts)))
+            return y, (_lifted(zero, run),)
+        if not owner.done:
+            raise NestedDerivativeError('the function returned a Dual of a derivative that is still running elsewhere')
+        if not isinstance(y._value, Dual):
+            return y._value, (_lifted(_constant(y, 0), run),)
+        y = y._value
+
+
+def _lifted(d: Any, run: _Pass) -> Any:
+    """a derivative that `run` gives to an outer pass: where Duals of the two have met it is a Dual, a constant if it does
+    not vary with the outer variable (so that a function may return it as it is); else a set. what it owes to a Dual kept
+    from a pass now over is a constant's"""
+    d = _settled(d)
+    while isinstance(d, Dual) and d._derivative.owner.done and not d._derivative.owner.loose:
+        d = _settled(d._value)
+    return Dual.constant(d) if run.mixed and not isinstance(d, Dual) else d
 
 
 def derivative(f: Callable[..., Any], x: Any) -> Any:
@@ -924,13 +1266,20 @@ def derivative(f: Callable[..., Any], x: Any) -> Any:
     inside another derivative's `f`, its own `f` may not use that one's `Dual`: a `NestedDerivativeError`
     ("derivatives do not nest", there)
     """
-    variable = Dual.variable(x)
-    y, run = _plain_pass(f, (variable.value,), 0)
-    if isinstance(y, Real) and not isinstance(y, bool):
-        return _constant(variable.value, 0)
-    if not isinstance(y, Dual):
-        raise TypeError(f'f returned {type(y).__name__}, not a Dual or a number')
-    return _result(y, run)
+    number = isinstance(x, Real) and not isinstance(x, bool)
+    if number:
+        x = MultiInterval(x)
+    if not isinstance(x, (Dual, *_PART)):
+        raise TypeError(f'expected a MultiInterval, a DecoratedInterval or a number, got {type(x).__name__}')
+
+    def go(box: Tuple[Any, ...], numbers: Optional[_OfNumbers]) -> Any:
+        y, run = _plain_pass(f, box, 0, numbers=numbers)
+        if isinstance(y, Real) and not isinstance(y, bool):
+            return _lifted(_constant(box[0], 0), run)
+        if not isinstance(y, Dual):
+            raise TypeError(f'f returned {type(y).__name__}, not a Dual or a number')
+        return _parts(y, run)[1][0]
+    return _at_a_kind(go, (x,), number)
 
 
 # SEVERAL VARIABLES (M16): a gradient or a jacobian is one pass, its Duals carrying the n derivatives side by side
@@ -945,61 +1294,61 @@ def _box(xs: Any) -> Tuple[Any, ...]:
     if not xs:
         raise ValueError('xs needs at least one variable')
     for x in xs:
-        if not isinstance(x, _PART) and not (isinstance(x, Real) and not isinstance(x, bool)):
+        if not isinstance(x, (Dual, *_PART)) and not (isinstance(x, Real) and not isinstance(x, bool)):
             raise TypeError(f'expected a MultiInterval, a DecoratedInterval or a number, got {type(x).__name__}')
-    sets = [x for x in xs if isinstance(x, _PART)]
-    if len({isinstance(x, DecoratedInterval) for x in sets}) > 1:
+    sets = [x for x in xs if isinstance(x, (Dual, *_PART))]
+    if len({isinstance(_constant(x, 0), DecoratedInterval) for x in sets}) > 1:
         raise TypeError('xs is MultiIntervals or DecoratedIntervals, not one of each')
     like = sets[0] if sets else MultiInterval(0)
-    return tuple(x if isinstance(x, _PART) else _constant(like, x) for x in xs)
+    return tuple(x if isinstance(x, (Dual, *_PART)) else _constant(like, x) for x in xs)
 
 
-def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any]) -> Tuple[List[Tuple[Any, ...]], List[Any]]:
+def _rows(F: Callable[..., Any], box: Any, outputs: Callable[[Any], Any],
+          closed: bool = False, numbers: Optional[_OfNumbers] = None) -> Tuple[List[Tuple[Any, ...]], List[Any]]:
     """
     F's outputs over the box (n sets of one kind), each as the tuple of its n partials, and every value
     computed for them. `outputs(ys)` reads what F returned as a sequence, each a `Dual` or a number, or raises;
-    a number's partials are None. one pass for n > 1, and the n plain passes where that one was refused:
-    decided by the pass's flag alone, so an exception of F's own is raised as it is, from the one call
+    a number's partials are `[0]`. one pass for n > 1, and the n plain passes where that one was refused:
+    decided by the pass's flag alone, so an exception of F's own is raised as it is, from the one call.
+    `closed` for a solver's
     """
     n = len(box)
     if n > 1:
-        run = _Pass()
-        try:
-            ys = outputs(F(*(Dual(c, _Tangent((_constant(c, int(j == k)) for j in range(n)), run))
-                             for k, c in enumerate(box))))
-            rows = [_partials(y, n, run) for y in ys]
-            if not run.refused:  # F may have looked and gone on
-                return rows, _values(ys)
-        except Exception as e:
-            if not run.refused:
-                raise
-            if isinstance(e, _OnePassRefused) and e.owner is not run and not e.owner.done:
-                raise  # an outer pass is void too: no use to answer this one for it
-        finally:
-            run.done = True
+        with _running(closed, any(isinstance(c, Dual) for c in box), numbers) as run:
+            try:
+                ys = outputs(F(*_seeds(box, run, [[int(j == k) for j in range(n)] for k in range(n)])))
+                rows, values = _read(ys, box, run)
+                if not run.refused:  # F may have looked and gone on
+                    return [row * n if len(row) == 1 else row for row in rows], values
+            except Exception as e:
+                if not run.refused:
+                    raise
+                if isinstance(e, _OnePassRefused) and e.owner is not run and not e.owner.done:
+                    raise  # an outer pass is void too: no use to answer this one for it
     columns: List[List[Any]] = []
-    values: List[Any] = []
+    values = []
     for j in range(n):
-        out, run = _plain_pass(F, box, j)
+        out, run = _plain_pass(F, box, j, closed, numbers)
         ys = outputs(out)
-        columns.append([_result(y, run) if isinstance(y, Dual) else None for y in ys])
-        values.extend(_values(ys))
+        rows, more = _read(ys, box[j:j + 1], run)
+        columns.append([row[0] for row in rows])
+        values.extend(more)
     if len({len(column) for column in columns}) > 1:
         raise ValueError('F returned sequences of different lengths')
     return list(zip(*columns)), values
 
 
-def _partials(y: Any, n: int, run: _Pass) -> Tuple[Any, ...]:
-    """an output of the one pass `run` as its n partials: a constant Dual's one set (`_by_another`'s for a Dual of
-    an outer pass), or a number's None, n times"""
-    d = y._carried() if isinstance(y, Dual) else None
-    if not isinstance(d, _Tangent):
-        return (d,) * n
-    return d.parts if d.owner is run else (_by_another(d, run),) * n
-
-
-def _values(ys: Any) -> List[Any]:
-    return [y.value for y in ys if isinstance(y, Dual)]
+def _read(ys: Any, xs: Tuple[Any, ...], run: _Pass) -> Tuple[List[Tuple[Any, ...]], List[Any]]:
+    """the partials by xs of each output of `run` (one, if they are the same), and the values of those that are Duals"""
+    rows, values = [], []
+    for y in ys:
+        if isinstance(y, Dual):
+            value, row = _parts(y, run)
+            values.append(value)
+        else:
+            row = tuple([_lifted(_constant(x, 0), run) for x in xs])
+        rows.append(row)
+    return rows, values
 
 
 def _checked(ys: Any) -> Any:
@@ -1012,9 +1361,9 @@ def _checked(ys: Any) -> Any:
 
 def _partial_rows(F: Callable[..., Any], xs: Any, outputs: Callable[[Any], Any]) -> Tuple[Tuple[Any, ...], ...]:
     """the jacobian's rows over the box xs, a number's partials `[0]`"""
-    box = _box(xs)
-    rows, _ = _rows(F, box, lambda ys: _checked(outputs(ys)))
-    return tuple(tuple(_constant(x, 0) if d is None else d for x, d in zip(box, row)) for row in rows)
+    def go(box: Tuple[Any, ...], numbers: Optional[_OfNumbers]) -> Any:
+        return tuple(_rows(F, box, lambda ys: _checked(outputs(ys)), numbers=numbers)[0])
+    return _at_a_kind(go, _box(xs), not any(isinstance(x, (Dual, *_PART)) for x in xs))
 
 
 def _sequence(ys: Any) -> Any:

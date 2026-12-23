@@ -48,6 +48,7 @@ from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
+from multiinterval.errors import IntervalWarning
 from multiinterval.errors import NestedDerivativeError
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.solver import newton
@@ -704,34 +705,42 @@ def test_derivatives_over_a_set_are_tight(name, x):
         assert abs(end - tight) <= 4 * math.ulp(tight)
 
 
+def _later(x):
+    e = arb(1).exp()
+    return e / (2 * (e + 1).sqrt()) * ((2 * x).sin() + 2 * x * (2 * x).cos())
+
+
+# f, and the derivative of x * df/dy(x, 1) by x
 MIXED = {
-    'x + y': lambda x, y: x + y,
-    'y - x': lambda x, y: y - x,
-    'x * y': lambda x, y: x * y,
-    'y / x': lambda x, y: y / x,
-    'x / y': lambda x, y: x / y,
-    'x ** y': lambda x, y: x ** y,
-    'y ** x': lambda x, y: y ** x,
-    'later': lambda x, y: (y.exp() + 1).sqrt() * (2 * x).sin(),
+    'x + y': (lambda x, y: x + y, lambda x: arb(1)),
+    'y - x': (lambda x, y: y - x, lambda x: arb(1)),
+    'x * y': (lambda x, y: x * y, lambda x: 2 * x),
+    'y / x': (lambda x, y: y / x, lambda x: arb(0)),
+    'x / y': (lambda x, y: x / y, lambda x: -2 * x),
+    'x ** y': (lambda x, y: x ** y, lambda x: 2 * x * x.log() + x),
+    'y ** x': (lambda x, y: y ** x, lambda x: 2 * x),
+    'later': (lambda x, y: (y.exp() + 1).sqrt() * (2 * x).sin(), _later),
 }
 
 
 @pytest.mark.parametrize('name', sorted(MIXED))
-def test_duals_of_two_running_derivatives_do_not_mix(name):
-    """IV-90: the outer Dual's derivative was added to the inner's as if by the same variable, `[2]` for the true 1 at
-    `x + y` and `[4.0]` for 6 at `x * y`. the error is a TypeError, and the outer derivative runs on after it"""
-    f = MIXED[name]
-    for x in (MultiInterval(3.0), O(2, 3), DecoratedInterval(O(2, 3))):
-        one = x * 0 + 1
-        with pytest.raises(NestedDerivativeError, match='derivatives do not nest'):
-            derivative(lambda x: x * derivative(lambda y: f(x, y), one), x)
-
-        def falls_back(x):
-            try:
-                return derivative(lambda y: f(x, y), one)
-            except TypeError:
-                return x ** 2
-        assert derivative(falls_back, x) == 2 * x
+def test_duals_of_two_running_derivatives_mix(name):
+    """IV-95: the inner derivative carries its own derivative by the outer variable. before IV-90 the two derivatives
+    were added as if by the same variable, `[2]` for the true 1 at `x + y` and `[4.0]` for 6 at `x * y`; and it was an
+    error until this"""
+    f, true = MIXED[name]
+    for x in (MultiInterval(3.0), O(3), O(2, 3), DecoratedInterval(O(2, 3))):
+        d = derivative(lambda x: x * derivative(lambda y: f(x, y), x * 0 + 1), x)
+        bare = d.interval if isinstance(d, DecoratedInterval) else d
+        assert type(d) is type(x) and type(bare) is type(getattr(x, 'interval', x))
+        for at in (3, 2, Fraction(5, 2)):
+            if at in getattr(x, 'interval', x):
+                if type(bare) is O:
+                    with ctx.workprec(200):
+                        assert _inside(bare, true(_arb(at))), (name, x, d)
+                else:
+                    assert abs(float(bare.mid()) - float(true(_arb(at)))) < 1e-13 and bare.wid() < 1e-13, (name, d)
+        assert not isinstance(d, DecoratedInterval) or d.decoration is Decoration.COM
 
 
 def test_a_derivative_inside_another_that_does_not_use_its_dual():
@@ -753,7 +762,7 @@ def test_an_outer_dual_that_does_not_vary_is_a_constant_inside():
     assert derivative(lambda x: x + derivative(lambda y: x + y * 0, 1), 1) == MultiInterval(1)
     inner = []
     derivative(lambda x: inner.append(derivative(lambda y: x, DecoratedInterval(O(1)))) or x, DecoratedInterval(O(1, 2)))
-    assert str(inner[0]) == '[0]_com'
+    assert inner[0] == Dual.constant(DecoratedInterval(O(0)))  # of an inner function that used the outer Dual
     # what does not vary, but is not proved C1, takes its decoration along
     derivative(lambda x: inner.append(derivative(lambda y: y + x.sqrt() * 0, DecoratedInterval(O(1)))) or x,
                DecoratedInterval(O(0, 1)))
@@ -762,14 +771,34 @@ def test_an_outer_dual_that_does_not_vary_is_a_constant_inside():
 
 def test_an_outer_dual_whose_derivative_is_zero_at_a_point_still_varies():
     """IV-90's first build took it for a constant: the function is x + 4/3 x at x >= 0, and it gave `[1]`"""
+    # `u ** (1 / 3)` at u = x ** 3 = 0 has a vertical tangent, so the module gives no derivative there
     for x in (MultiInterval(0), DecoratedInterval(O(0))):
-        with pytest.raises(NestedDerivativeError):
-            derivative(lambda x: x + derivative(lambda y: abs(y + x ** 3) ** Fraction(4, 3), x.value), x)
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore', IntervalWarning)
+            d = derivative(lambda x: x + derivative(lambda y: abs(y + x ** 3) ** Fraction(4, 3), x.value), x)
+        assert (d.interval if isinstance(d, DecoratedInterval) else d).is_empty
+        assert not isinstance(d, DecoratedInterval) or d.decoration is Decoration.TRV
+    d = derivative(lambda x: x + derivative(lambda y: abs(y + x ** 3) ** Fraction(4, 3), 0), 2)
+    assert abs(float(d.mid()) - 7 / 3) < 1e-12
+    assert derivative(lambda x: derivative(lambda y: y * x ** 3, 1), 2) == MultiInterval(12)
 
 
 def _by_hand(y):
     """`y ** 2` by a chain rule of its own: a Dual with no tag"""
+    if isinstance(y, _Squared):
+        return y.of ** 2
     return Dual(y.value ** 2, 2 * y.value * y.derivative) if isinstance(y, Dual) else y ** 2
+
+
+class _Squared:
+    """a Dual that `_by_hand` squares by the library's rule"""
+    def __init__(self, of):
+        self.of = of
+
+
+def _close(a, b):
+    a, b = (d.interval if isinstance(d, DecoratedInterval) else d for d in (a, b))
+    return bool(a) and bool(b) and max(abs(a.inf - b.inf), abs(a.sup - b.sup)) <= 1e-9 * max(1, abs(b.inf))
 
 
 @pytest.mark.parametrize('make', [MultiInterval, O, lambda v: DecoratedInterval(O(v))])
@@ -785,11 +814,13 @@ def test_an_inner_dual_made_by_hand_is_not_a_constant(make):
               lambda x, y: x ** _by_hand(y), lambda x, y: _by_hand(y) ** x, lambda x, y: -(_by_hand(y) * x).exp().rootn(-3),
               lambda x, y: (1 + x * _by_hand(y)).reciprocal() * 2, lambda x, y: x ** 2 + (_by_hand(y) + x) / 3,
               lambda x, y: _by_hand(y) - _by_hand(y) * 7 * x ** 0 + x):
-        for at in (0.0, 2):
-            with pytest.raises(NestedDerivativeError):
-                derivative(lambda x: x * derivative(lambda y: f(x + 1, y), three), make(at))
-            with pytest.raises(NestedDerivativeError):
-                gradient(lambda x, z: x * z * gradient(lambda y, w: f(x + 1, y) * 2, [three, three])[0], [make(at), make(5)])
+        for at in (0.0, 2):  # as with `y ** 2`, the library's own rule
+            by_hand, true = (derivative(lambda x: x * derivative(lambda y: f(x + 1, u(y)), three), make(at))
+                             for u in (lambda y: y, _Squared))
+            assert _close(by_hand, true), (at, by_hand, true)
+            by_hand, true = (gradient(lambda x, z: x * z * gradient(lambda y, w: f(x + 1, u(y)) * 2, [three, three])[0],
+                                      [make(at), make(5)]) for u in (lambda y: y, _Squared))
+            assert all(map(_close, by_hand, true)), (at, by_hand, true)
 
 
 def test_a_dual_made_by_hand_before_the_inner_derivative_is_a_constant_to_it():
@@ -825,8 +856,7 @@ def test_duals_made_by_hand_in_one_derivative():
 def test_a_copied_dual_keeps_its_derivative_s_tag():
     """it is immutable, so its copy is itself. a copy had no tag, and `[2]` for the true 1"""
     for again in (copy.copy, copy.deepcopy):
-        with pytest.raises(NestedDerivativeError):
-            derivative(lambda x: x * derivative(lambda y: again(x) + y, 1), 1)
+        assert derivative(lambda x: x * derivative(lambda y: again(x) + y, 1), 1) == MultiInterval(1)
 
 
 def test_a_newton_inside_a_derivative_on_its_dual():
@@ -836,12 +866,12 @@ def test_a_newton_inside_a_derivative_on_its_dual():
             derivative(lambda x: x * len(newton(lambda y: y * y - x, MultiInterval(1, 3))), x)
 
 
-def test_the_nested_uses_that_are_wrong_and_not_seen():
-    """the documented limit (IV-82, IV-90): a bare set, and a Dual made by hand, do not say what derivative they are of"""
+def test_the_nested_use_that_is_wrong_and_not_seen():
+    """the documented limit (IV-82, IV-90): a bare set does not say what derivative it is of"""
     assert derivative(lambda x: x * derivative(lambda y: x.value + y, 1), 1) == MultiInterval(1)  # right
     assert derivative(lambda x: x * derivative(lambda y: x.value * y, 1), 1) == MultiInterval(1)  # x * x: truly 2
     x = Dual.variable(1)
-    assert (x * derivative(lambda y: x + y, 1)).derivative == MultiInterval(2)  # truly 1
+    assert (x * derivative(lambda y: x + y, 1)).derivative == MultiInterval(1)  # an outer one made by hand is right (IV-95)
 
 
 def test_derivatives_in_several_threads_do_not_meet():

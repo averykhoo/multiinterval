@@ -39,7 +39,6 @@ from multiinterval import solver
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
-from multiinterval.errors import NestedDerivativeError
 from multiinterval.solver import RootBox
 from multiinterval.solver import newton
 from multiinterval.solver import solve
@@ -635,8 +634,8 @@ def _one(x):
 
 
 def test_a_gradient_inside_a_system():
-    """an inner gradient whose function uses an outer variable: an error (IV-90). the second system is `(x * y - 4,
-    x - y)`, with a zero at (2, 2) that was lost"""
+    """an inner gradient whose function uses an outer variable (IV-95). `(x * y - 4, x - y)` has zeros at (2, 2) and
+    (-2, -2), which were lost before IV-90"""
     def F(x, y):
         return (y * gradient(lambda a, b: a + b + x, [_one(x)] * 2)[0] - 1, x - y)
 
@@ -645,9 +644,11 @@ def test_a_gradient_inside_a_system():
 
     def H(x, y):  # `(x * y - 4, x - y)` again, by a Dual without a tag
         return (y * derivative(lambda a: x * (Dual(a.value, a.derivative) if isinstance(a, Dual) else a), _one(x)) - 4, x - y)
-    for system in (F, G, H):
-        with pytest.raises(NestedDerivativeError):
-            solve(system, [M(-10, 10)] * 2)
+    assert solve(F, [M(-10, 10)] * 2) == (RootBox((O(1), O(1)), True),)
+    for system in (G, H):
+        roots = solve(system, [M(-10, 10)] * 2)
+        assert [r.unique for r in roots] == [True, True]
+        assert all(k in s for k, r in zip((-2, 2), roots) for s in r.box)
 
 
 def test_a_gradient_inside_a_system_apart_from_its_variables():

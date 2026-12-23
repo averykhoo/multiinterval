@@ -27,7 +27,6 @@ from multiinterval import solver
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
-from multiinterval.errors import NestedDerivativeError
 from multiinterval.solver import Root
 from multiinterval.solver import newton
 
@@ -464,12 +463,11 @@ def _one(x):
     return DecoratedInterval(OutwardMultiInterval(1)) if isinstance(x, Dual) else OutwardMultiInterval(1)
 
 
-def test_a_derivative_inside_on_newton_s_own_dual_is_an_error():
-    """IV-90: `x * d/dy (x + y) - 3` is x - 3. the inner derivative was 2 for 1, and newton gave `()`, no zero"""
+def test_a_derivative_inside_on_newton_s_own_dual():
+    """`x * d/dy (x + y) - 3` is x - 3. before IV-90 the inner derivative was 2 for 1, and newton gave `()`, no zero"""
     for inner in (lambda x: derivative(lambda y: x + y, _one(x)),
                   lambda x: gradient(lambda a, b: a * b + x, [_one(x)] * 2)[0]):
-        with pytest.raises(NestedDerivativeError):
-            newton(lambda x: x * inner(x) - 3, MultiInterval(0, 10))
+        assert newton(lambda x: x * inner(x) - 3, MultiInterval(0, 10)) == (Root(OutwardMultiInterval(3), True),)
         assert inner(OutwardMultiInterval(3)) == OutwardMultiInterval(1)  # at a point there is no outer Dual
 
 
@@ -481,8 +479,8 @@ def test_a_dual_made_by_hand_in_a_derivative_inside():
     """each has its zero at 2. IV-90's first build lost both: the inner derivative was `[0]`"""
     root, = newton(lambda x: x * derivative(lambda y: _by_hand(y) + x * 0, _one(x) * 3) - 12, MultiInterval(0, 10))
     assert root.unique and 2 in root.interval
-    with pytest.raises(NestedDerivativeError):
-        newton(lambda x: x * derivative(lambda y: _by_hand(y) * x, _one(x) * 3) - 24, MultiInterval(0, 10))
+    root, = newton(lambda x: x * derivative(lambda y: _by_hand(y) * x, _one(x) * 3) - 24, MultiInterval(0, 10))
+    assert root.unique and 2 in root.interval
 
 
 def test_a_derivative_inside_apart_from_newton_s_dual():
