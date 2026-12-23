@@ -642,7 +642,10 @@ def test_a_gradient_inside_a_system():
 
     def G(x, y):
         return (y * derivative(lambda a: a * x, _one(x)) - 4, x - y)
-    for system in (F, G):
+
+    def H(x, y):  # `(x * y - 4, x - y)` again, by a Dual without a tag
+        return (y * derivative(lambda a: x * (Dual(a.value, a.derivative) if isinstance(a, Dual) else a), _one(x)) - 4, x - y)
+    for system in (F, G, H):
         with pytest.raises(NestedDerivativeError):
             solve(system, [M(-10, 10)] * 2)
 
