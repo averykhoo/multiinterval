@@ -290,7 +290,7 @@ def test_pandas_and_numpy_scalars_on_the_left_are_the_numeric_ones(lo, hi, h, aw
 
 @pytest.mark.parametrize('kind', [T, D])
 @pytest.mark.parametrize('seconds, message', [
-    (M(0, 10 ** 5000), 'is past the range of a pandas'),
+    (M(0, 10 ** 5000), r'is past the range to_pandas\(\) converts to a Time'),
     (M(Fraction(1, 10 ** 5000)), 'is not a whole number of nanoseconds'),
     (M(10 ** 5000, float('inf')), 'has an infinite end'),
     (M(0) | M(10 ** 5000), 'is one piece; .* has 2'),
@@ -339,3 +339,99 @@ def test_a_bound_of_a_wrong_type_is_a_type_error_beside_nat():
                 cls(*bounds)
         with pytest.raises(ValueError, match='NaT is not'):
             cls(pd.NaT, pd.NaT)
+
+
+def far(instant, tz):
+    """the aware Timestamp of a UTC instant, whose local year in tz is outside 1..9999"""
+    return pd.Timestamp(np.datetime64(instant), tz='UTC').tz_convert(tz)
+
+
+# the Timestamp, its exact UTC seconds, and how an error message shows it
+FAR = [
+    (far('9999-12-31T23:30:00.000001', 'Asia/Tokyo'), 253402299000 + Fraction(1, 10 ** 6),
+     "Timestamp('9999-12-31T23:30:00.000001+00:00')"),
+    (far('0001-01-01T00:00:00', 'America/New_York'), -62135596800, "Timestamp('0001-01-01T00:00:00+00:00')"),
+    (far('20000-01-01T00:00:00.250', 'Asia/Tokyo'), 568971820800 + Fraction(1, 4),
+     "Timestamp('20000-01-01T00:00:00.250+00:00')"),
+    (far('-3000-01-01T00:00:00', 'America/New_York'), -156838032000,
+     "Timestamp('-3000-01-01T00:00:00+00:00')"),
+]
+UTC = datetime.timezone.utc
+far_cases = pytest.mark.parametrize('x, seconds, shown', FAR, ids=['9999', '1', '20000', '-3000'])
+
+
+@far_cases
+def test_aware_timestamp_of_a_local_year_python_has_not(x, seconds, shown):
+    """IV-86: `utcoffset()` of such a Timestamp is pandas' NotImplementedError; its `asm8` has the exact instant"""
+    point = D.from_seconds(seconds, tz=UTC)
+    day = D(dt(2024, 1, 1, tzinfo=UTC), dt(2024, 1, 2, tzinfo=UTC))
+    a = D(x)
+    assert a == D(x, tz=UTC) == point and a.inf_seconds == seconds and a.tz == x.tzinfo
+    assert D.from_pandas(pd.Interval(x, x, closed='both')) == point
+    assert x in a and x in ~day and x not in day
+    late = seconds > 0
+    assert (D(day.inf, x) if late else D(x, day.inf)).seconds == M(*sorted((day.inf_seconds, seconds)))
+    assert (~day)[x:x] == point and day.union(x) == day | x == x | day == day | point
+    assert bool(day < x) is bool(x > day) is late and bool(day > x) is bool(x < day) is not late
+    assert (x - day).seconds == seconds - day.seconds and (day - x).seconds == day.seconds - seconds
+    assert (a + pd.Timedelta(1, 'h')).seconds == M(seconds + 3600) == (T(td(hours=1)) + x).seconds
+    assert eval(repr(a), {'DateTimeInterval': D, 'MultiInterval': M, 'zoneinfo': zoneinfo, 'datetime': datetime}) == a
+    with pytest.raises(OverflowError, match='`inf_seconds` gives it exactly'):
+        D(x).inf
+    with pytest.raises(ValueError, match='is past the range to_pandas'):
+        D(x).to_pandas()
+
+
+@far_cases
+def test_error_messages_name_a_timestamp_pandas_cannot_repr(x, seconds, shown):
+    """IV-86: the documented error, not the NotImplementedError of the Timestamp's `repr` (pandas 3.0.5)"""
+    try:
+        shown = repr(x)  # a pandas that has learnt it
+    except NotImplementedError:
+        pass
+    naive, aware = dt(2024, 1, 1), dt(2024, 1, 1, tzinfo=UTC)
+    for bounds in ((naive, x), (x, naive), (naive.date(), x)):
+        with pytest.raises(TypeError, match='cannot mix naive and aware ends') as e:
+            D(*bounds)
+        assert shown in str(e.value)
+    for f in (lambda: x in D(naive), lambda: D(naive) | x, lambda: D(naive) < x, lambda: D(naive) - x,
+              lambda: D().union(naive, x), lambda: D(naive)[x:]):
+        with pytest.raises(TypeError, match='cannot mix naive and aware'):
+            f()
+    with pytest.raises(ValueError, match='is after end') as e:
+        D(*((x, aware) if seconds > 0 else (aware, x)))
+    assert shown in str(e.value)
+    for cls in (D, T):
+        with pytest.raises(ValueError, match='half-open degenerate interval at') as e:
+            cls(x, end_closed=False)
+        assert shown in str(e.value)
+    for bounds in ((x, 'a'), ('a', x)):
+        with pytest.raises(TypeError, match='expected a datetime'):
+            D(*bounds)
+    for bounds in ((x, pd.NaT), (pd.NaT, x)):
+        with pytest.raises(ValueError, match='NaT is not a point of time'):
+            D(*bounds)
+
+
+@pytest.mark.parametrize('x, limit', [
+    (D.from_seconds(253402300800), 'a Timestamp, years 1 to 9999 (in the display zone); '),
+    (D.from_seconds(10 ** 10 + NS), 'a Timestamp, 1677 to 2262 for an end finer than a microsecond; '),
+    (T.from_seconds(Fraction(2 ** 63, 10 ** 6)), 'a Timedelta, below 2**63 microseconds; '),
+    (T(pd.Timedelta(np.timedelta64(10 ** 15, 's'))), 'a Timedelta, below 2**63 microseconds; '),  # pandas holds it
+    (T.from_seconds(Fraction(2 ** 63 + 1, 10 ** 9)),
+     'a Timedelta, below 2**63 nanoseconds for an end finer than a microsecond; '),
+], ids=str)
+def test_to_pandas_names_the_range_it_converts(x, limit):
+    """IV-86: it said the end was past pandas' range, which reaches further in units 's' and 'ms'"""
+    with pytest.raises(ValueError) as e:
+        x.to_pandas()
+    assert f' s is past the range to_pandas() converts to {limit}`seconds` gives it exactly' in str(e.value)
+
+
+def test_to_pandas_at_the_ends_of_its_range():
+    """the last ends the message's limits let through"""
+    for x in (D(dt.max), D(dt.min), D(dt.max.replace(tzinfo=SGT)), D(dt.min.replace(tzinfo=SGT)),
+              D(pd.Timestamp.max), D(pd.Timestamp.min),
+              T.from_seconds(Fraction(2 ** 63 - 1, 10 ** 6)), T.from_seconds(-Fraction(2 ** 63 - 1, 10 ** 6)),
+              T(pd.Timedelta.max), T(pd.Timedelta.min)):
+        assert type(x).from_pandas(x.to_pandas()) == x

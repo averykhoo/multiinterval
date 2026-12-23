@@ -84,9 +84,12 @@ subset; a datetime is a point.
 **pandas** stays optional: the library never imports it to read a value, it looks for it in
 `sys.modules` (a `Timestamp` exists only once its user has imported pandas); only `to_pandas()` imports
 it. `to_pandas()` of one bounded piece is a `pd.Interval` and `from_pandas()` takes it back; an empty
-set, several pieces, an unbounded end, an end that is no whole number of nanoseconds, one past
-pandas' range and one pandas would move by a microsecond (in a display zone whose utc offset has a fraction of
-a second; none in use has) have no `pd.Interval` and raise `ValueError`.
+set, several pieces, an unbounded end, an end that is no whole number of nanoseconds, one past the range
+`to_pandas()` converts and one pandas would move by a microsecond (in a display zone whose utc offset has a
+fraction of a second; none in use has) raise `ValueError`. that range: an end of whole microseconds is built in
+unit `us`, a `Timestamp` in the years 1 to 9999 of the display zone, a `Timedelta` below 2 ** 63 microseconds; a
+finer one in unit `ns`, 1677 to 2262 or below 2 ** 63 nanoseconds. pandas' units `s` and `ms` go further, and
+`from_pandas()` reads such an interval, but `to_pandas()` does not build one.
 
 >>> import datetime
 >>> d = datetime.date(2024, 1, 1)
@@ -238,14 +241,20 @@ def _timedelta_seconds(td: _dt.timedelta) -> Value:
     return normalize_value(td.days * _DAY + td.seconds + Fraction(td.microseconds, _US))
 
 
+def _is_timestamp(x: Any) -> bool:
+    pd = _pandas()
+    return pd is not None and isinstance(x, pd.Timestamp)
+
+
 def _is_aware(d: _dt.datetime) -> bool:
+    if _is_timestamp(d):  # pandas has no `utcoffset()` of a local year outside 1..9999, and no zone without an offset
+        return d.tzinfo is not None
     return d.tzinfo is not None and d.utcoffset() is not None
 
 
 def _datetime_seconds(d: _dt.datetime) -> Value:
     """exact seconds of a datetime: wall clock since naive 1970-01-01 if naive, UTC if aware"""
-    pd = _pandas()
-    if pd is not None and isinstance(d, pd.Timestamp):
+    if _is_timestamp(d):
         return _pandas_seconds(d)
     return _timedelta_seconds(d - (_EPOCH_UTC if _is_aware(d) else _EPOCH))
 
@@ -329,6 +338,16 @@ def _shown(v: Value) -> str:
     return shortened(_fraction_text(v))
 
 
+def _bound_repr(x: Any) -> str:
+    """`repr(x)` for an error message; pandas has none for an aware `Timestamp` outside 1..9999, shown in UTC"""
+    try:
+        return repr(x)
+    except NotImplementedError:
+        if not _is_timestamp(x):
+            raise
+        return f"{type(x).__name__}('{x.asm8}+00:00')"
+
+
 def _read_bounds(read: Callable[[Any, bool], '_Bound'], start: Any, end: Any) -> Tuple['_Bound', '_Bound']:
     """both bounds read by `read(x, is_start)`. a bound of a wrong type is a TypeError also beside a `NaT` start,
     whose ValueError would hide it"""
@@ -360,7 +379,7 @@ def _piece_cuts(s: _Bound, e: _Bound, start: Any, end: Any) -> tuple:
     midnight, its own or the next by its flag, so a datetime and a date (which python does not order) compare"""
     if s.cut.value > e.cut.value:
         dates = any(isinstance(x, _dt.date) and not isinstance(x, _dt.datetime) for x in (start, end))
-        raise ValueError(f'interval start {start!r} is after end {end!r}'
+        raise ValueError(f'interval start {_bound_repr(start)} is after end {_bound_repr(end)}'
                          + (' as read (a date bound is a midnight: its own, or the next by its flag)' if dates else ''))
     return (s.cut, e.cut) if s.cut < e.cut else ()
 
@@ -375,6 +394,7 @@ class _TimeInterval:
     _tz: Optional[_dt.tzinfo]
     _scalar_name: str
     _pandas_name: str
+    _pandas_limits: Tuple[str, str]  # what `to_pandas()` converts: an end of whole microseconds, a finer one
     _pandas_scalar: Callable[[Any, Any], Any]
     _pandas_ns: Callable[[Any, int], Any]
     # numpy hands an operator back to python (`np.float64(2) * td` is `td.__rmul__`), never an object array
@@ -726,8 +746,10 @@ class _TimeInterval:
         """
         one bounded piece as a `pd.Interval` (imports pandas). an empty set, several pieces (`[p.to_pandas()
         for p in A]`), an infinite end (pandas has none), an end that is no whole number of
-        nanoseconds, one past pandas' range and one pandas would move (a display zone whose utc offset has a
-        fraction of a second) raise ValueError
+        nanoseconds, one past the range converted and one pandas would move (a display zone whose utc offset
+        has a fraction of a second) raise ValueError. the range is a Timestamp's years 1 to 9999 and a
+        Timedelta below 2 ** 63 microseconds; for an end finer than a microsecond, 1677 to 2262 and below
+        2 ** 63 nanoseconds. an end that pandas holds only in a coarser unit (`s`, `ms`) is past it
         """
         import pandas as pd
         if len(self._mi) != 1:
@@ -743,14 +765,15 @@ class _TimeInterval:
         if ns.denominator != 1:
             raise ValueError(f'{_shown(v)} s is not a whole number of nanoseconds, so it has no pandas '
                              f'{self._pandas_name}; `seconds` gives it exactly')
+        whole = ns % 1000 == 0
         try:
-            if ns % 1000 == 0:  # a whole microsecond: through datetime, unit 'us' (to year 9999)
+            if whole:  # a whole microsecond: through datetime, unit 'us' (to year 9999)
                 scalar = self._pandas_scalar(pd, self._out(v, 'seconds'))
             else:
                 scalar = self._pandas_ns(pd, int(ns))  # unit 'ns': 1677 to 2262
         except (OverflowError, pd.errors.OutOfBoundsDatetime, pd.errors.OutOfBoundsTimedelta):
-            raise ValueError(f'{_shown(v)} s is past the range of a pandas {self._pandas_name}; `seconds` gives it '
-                             f'exactly') from None
+            raise ValueError(f'{_shown(v)} s is past the range to_pandas() converts to a {self._pandas_name}, '
+                             f'{self._pandas_limits[0 if whole else 1]}; `seconds` gives it exactly') from None
         if _pandas_seconds(scalar) != v:
             # pandas reads a utc offset with a fraction of a second as a double, at times a microsecond off (3.0.5). its
             # `tz_convert` from UTC keeps the instant but drops that fraction from the wall time, so it is no way out
@@ -855,13 +878,13 @@ class DateTimeInterval(_TimeInterval):
             return
         if end is None:
             if start_closed != end_closed:
-                raise ValueError(f'half-open degenerate interval at {start!r}')
+                raise ValueError(f'half-open degenerate interval at {_bound_repr(start)}')
             end = start
         def read(x: Any, is_start: bool) -> _Bound:
             return _datetime_bound(x, is_start, start_closed if is_start else end_closed, tz)
         s, e = _read_bounds(read, start, end)
         if s.aware is not None and e.aware is not None and s.aware != e.aware:
-            raise TypeError(f'cannot mix naive and aware ends: {start!r}, {end!r}')
+            raise TypeError(f'cannot mix naive and aware ends: {_bound_repr(start)}, {_bound_repr(end)}')
         aware = s.aware if s.aware is not None else e.aware
         cuts = _piece_cuts(s, e, start, end)
         self._init(MultiInterval.from_cuts(cuts), aware, tz if tz is not None else s.tz or e.tz)
@@ -899,6 +922,7 @@ class DateTimeInterval(_TimeInterval):
 
     _scalar_name = 'datetime'
     _pandas_name = 'Timestamp'
+    _pandas_limits = ('years 1 to 9999 (in the display zone)', '1677 to 2262 for an end finer than a microsecond')
 
     @property
     def tz(self) -> Optional[_dt.tzinfo]:
@@ -1088,7 +1112,7 @@ class TimeDeltaInterval(_TimeInterval):
             return
         if end is None:
             if start_closed != end_closed:
-                raise ValueError(f'half-open degenerate interval at {start!r}')
+                raise ValueError(f'half-open degenerate interval at {_bound_repr(start)}')
             end = start
         def read(x: Any, is_start: bool) -> _Bound:
             return _timedelta_bound(x, is_start, start_closed if is_start else end_closed)
@@ -1116,6 +1140,7 @@ class TimeDeltaInterval(_TimeInterval):
 
     _scalar_name = 'timedelta'
     _pandas_name = 'Timedelta'
+    _pandas_limits = ('below 2**63 microseconds', 'below 2**63 nanoseconds for an end finer than a microsecond')
 
     def _coerce(self, other: Any) -> Any:
         if isinstance(other, TimeDeltaInterval):

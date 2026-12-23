@@ -254,6 +254,30 @@ Interval(float('-inf'), float('inf'))
   [0] (1.5707963267948966, 1.5707963267948968)
 
   ```
+
+  **pandas** columns hold sets as elements (`pd.Series([A, B])`, `pd.DataFrame({'a': [A, B]})`,
+  `df['c'] = [A] * len(df)`), and a numeric `Series` meets a set elementwise, in either order. a `DataFrame`
+  does not: pandas takes a set for the list of its pieces and matches it to the columns, so `df + A`, `A + df`,
+  `df == A` and `np.add(df, A)` are a `RecursionError` or a `ValueError`. go through the columns
+  (`df.apply(lambda c: c + A)`) or the elements (`df.map(lambda x: x + A)`). a bare set is no column either:
+  write `pd.Series([A])` for `pd.Series(A)`, `[A] * len(df)` for `df['c'] = A`, and
+  `pd.DataFrame({'a': [A, B]})` for `pd.DataFrame([A, B])`, which spreads the pieces over columns. with a
+  `DateTimeInterval` or `TimeDeltaInterval` use `map` for a `Series` too; a `DataFrame` operator can take their
+  pieces column by column without an error (seen on pandas 3.0.5):
+
+  ```python
+  >>> import pandas as pd
+  >>> df = pd.DataFrame({'a': [1, 2], 'b': [3, 4]})
+  >>> A = MI(0, 1) | MI(5)
+  >>> print(*(df['a'] + A))                          # a Series: elementwise
+  { [1, 2] , [6] } { [2, 3] , [7] }
+  >>> by_column, by_element = df.apply(lambda c: c + A), df.map(lambda x: x + A)
+  >>> print(*by_column['b'])
+  { [3, 4] , [8] } { [4, 5] , [9] }
+  >>> bool((by_column == by_element).all(axis=None))
+  True
+
+  ```
 * **time** (M8): `DateTimeInterval` and `TimeDeltaInterval` are sets of instants and of durations,
   immutable and hashable, thin wrappers over a `MultiInterval` of exact seconds with its set algebra,
   relations and `TruthSet` comparisons, and datetime and timedelta arithmetic (`dt - dt` is a
