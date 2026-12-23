@@ -49,6 +49,7 @@ from hypothesis.control import currently_in_test_context
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import elementary
+from multiinterval import ops
 from multiinterval.functions import NAMES
 from multiinterval.kernel import restrict
 from multiinterval.kernel import normalize
@@ -411,6 +412,22 @@ def _check_end(sign, end, closed, x, x_closed, want, nearest: bool, flags: bool,
         assert closed == (x_closed and s == 0), f'{where}: the end {end!r} is {"closed" if closed else "open"}, x={x!r}'
 
 
+def _check_mixed_end(own, other, end, closed, want, flags, where):
+    """
+    `_check_end` to nearest for a piece with one float and one exact end, each `(sign, x, closed)`, but where the end is
+    what f at the other operand end gives (IV-85): the enclosure of a closed exact end, further out than the float end's
+    double, or the double of a closed float end, which closes the enclosure's bound it is equal to
+    """
+    (sign, x, x_closed), (other_sign, y, y_closed) = own, other
+    if _finite_float(x):
+        if not _rounds_onto(sign, end):
+            assert y_closed, f'{where}: {end!r} is not the nearest double to f({x!r}), and the exact end is open'
+            _check_end(other_sign, end, closed, y, y_closed, want, True, flags, where)
+        return
+    attained = closed and y_closed and _rounds_onto(other_sign, end)
+    _check_end(sign, end, closed, x, x_closed, want, True, flags and not attained, where)
+
+
 def _floor_quarter_turns(x) -> int:
     """floor(2x / pi), decided by arb"""
     k = (2 * _arb(x) / arb.pi()).floor().unique_fmpz()
@@ -517,6 +534,8 @@ def test_ends_are_sharp_where_monotone(case, rng):
     ('acos', normalize([piece(-1.0000000000000002, -1.0)])),
     ('asin', normalize([piece(0.9999999999999999, 1.0)])),  # the gate, 2026-10-08: the oracle clipped by intersection
     ('acos', normalize([piece(-1.0, -0.9999999999999999)])),
+    ('acot', normalize([piece(-1.5e-323, 0, False, True)])),  # IV-85: reaches on to acot(0)'s enclosure
+    ('atan', normalize([piece(2.3, Fraction(23, 10))])),
 ])
 def test_ends_are_sharp_where_the_fuzz_looked(name, a):
     _check_sharp(name, None, a)
@@ -586,6 +605,11 @@ def _check_sharp(name, base, a):
             assert len(ps) == 1, f'{where}: {ps}, not one piece'
             r_lo, r_lo_closed, r_hi, r_hi_closed = ps[0]
             flags = not (nearest and r_lo == r_hi)  # to nearest a piece squeezed onto one double is that point, closed
+            if nearest and ops.mixed(normalize([piece(lo, hi, lo_closed, hi_closed)])):
+                own_low, own_high = (s_low, low[0], low[1]), (s_high, high[0], high[1])
+                _check_mixed_end(own_low, own_high, r_lo, r_lo_closed, DOWN, flags, where)
+                _check_mixed_end(own_high, own_low, r_hi, r_hi_closed, UP, flags, where)
+                continue
             _check_end(s_low, r_lo, r_lo_closed, low[0], low[1], DOWN, nearest, flags, where)
             _check_end(s_high, r_hi, r_hi_closed, high[0], high[1], UP, nearest, flags, where)
     _settle(run, lo, hi)

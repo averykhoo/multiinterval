@@ -25,7 +25,11 @@ inverses, roots, and the two-argument atan2, pow and hypot
   loses the true value: `sqrt([2])` is the open one-ulp piece around the square root of 2, open
   because neither double is attained. a float end gives a float, rounded to nearest (flags kept: a
   conservative reading, not a promise), or outward with `outward=True` (`OutwardMultiInterval`),
-  where an end that rounding moved is open as well
+  where an end that rounding moved is open as well. to nearest, a piece with one float and one exact end
+  holds f at each of its closed ends: where the float end's double passes the exact end's value, the piece
+  reaches on to that value's enclosure (`_Function.reaching`, IV-85). a piece of sin or cos with one
+  extremum inside can still miss it by one double (`lower_end`, IV-81), and so can asin or acos of a piece
+  that reaches past ±1 (D-32)
 * **gaps**: each piece is rounded by itself, so to nearest two pieces whose images overlap by less than an ulp can
   leave out the double between them. with floats and exact numbers mixed that gap is filled where the pieces overlap
   in |x| (cosh, sech, cos, sec: `_settle_even`, IV-75). it stays between pieces a periodic function maps onto each
@@ -299,9 +303,39 @@ class _Function:
 
     def between(self, low_end: Tuple[Any, bool], high_end: Tuple[Any, bool]) -> Piece:
         """the piece from f at one `(x, closed)` end to f at another"""
-        lo, lo_closed = self.end(*low_end, DOWN)
-        hi, hi_closed = self.end(*high_end, UP)
-        return _settled(lo, lo_closed, hi, hi_closed)
+        low, high = self.end(*low_end, DOWN), self.end(*high_end, UP)
+        if self._rounds_directed(low_end[0]) == self._rounds_directed(high_end[0]):
+            return _settled(*low, *high)
+        return self.reaching(low_end, high_end, low, high)
+
+    def reaching(self, low_end: Tuple[Any, bool], high_end: Tuple[Any, bool], low: Tuple[Value, bool],
+                 high: Tuple[Value, bool]) -> Piece:
+        """
+        the piece from `low` to `high`, f at `low_end` rounded DOWN and at `high_end` rounded UP, one of the two ends a
+        float (its value to nearest, r) and the other, q, exact: made to hold f at q alone, if q is closed (IV-85).
+        r can lie past f(q), and then the enclosure of an irrational f(q) sticks out on r's side: sqrt over
+        `[49/5, 9.8]` was the one double r = 3.1304951684997055, just below sqrt(49/5)
+
+        say q is the high end; the other case is its mirror. `high` is U, the double above f(q), and f at q alone is
+        the open (D, U), so the piece starts at D where D < r. r <= U, as rounding is monotone; where r = U the end U is
+        closed if the float end is, as r is f there. D is the double before U. where a rounding gave up
+        (`PrecisionLimitWarning`), both are at most one double off, and f(q) is beside one double d only: D >= prev(d)
+        and U <= next(d). so D is never below the second double before U, and with r at or below that one it need not be
+        computed. this counts doubles, so it holds for subnormals and past the largest one (U = inf, D the largest) as
+        it is
+
+        a rational f(q) is exact, its own enclosure: the two ends hold it already, crossed or not (`_settled`)
+        """
+        if is_float(low_end[0]):
+            if high_end[1] and not high[1] and low[0] > math.nextafter(high[0], -INF, steps=2):
+                below, _ = self.end(*high_end, DOWN)
+                if below < low[0]:
+                    return below, False, high[0], low[1] and low[0] == high[0]
+        elif low_end[1] and not low[1] and high[0] < math.nextafter(low[0], INF, steps=2):
+            above, _ = self.end(*low_end, UP)
+            if above > high[0]:
+                return low[0], high[1] and low[0] == high[0], above, False
+        return _settled(*low, *high)
 
     # MONOTONE FUNCTIONS
 
@@ -521,12 +555,7 @@ class _Function:
             a: Tuple[Any, bool] = left_x
             b: Tuple[Any, bool] = right_x
             if self._rounds_directed(a[0]) != self._rounds_directed(b[0]):  # one end to nearest: see `lower_end`
-                down_a, down_b, up_a, up_b = self.end(*a, DOWN), self.end(*b, DOWN), self.end(*a, UP), self.end(*b, UP)
-                near = _neighbours(down_a[0], down_b[0]) and _neighbours(up_a[0], up_b[0])
-                order = elementary.compare(self.name, a[0], b[0], self.name if near else None)
-                if order == 0:
-                    return _settled(min(down_a[0], down_b[0]), True, max(up_a[0], up_b[0]), True)
-                return _settled(*down_a, *up_b) if order < 0 else _settled(*down_b, *up_a)
+                return self.mixed_segment(*((a, b) if is_float(a[0]) else (b, a)))
             down_a, down_b = self.end(*a, DOWN), self.end(*b, DOWN)
             up_a = up_b = None
             if down_a[0] != down_b[0]:
@@ -554,6 +583,31 @@ class _Function:
             return _settled(lo, lo_closed, v, v_closed)
         hi, hi_closed = self.end(*x_end, UP)
         return _settled(v, v_closed, hi, hi_closed)
+
+    def mixed_segment(self, x: Tuple[Any, bool], q: Tuple[Any, bool]) -> Piece:
+        """
+        the monotone segment between a float end x, its value rounded to nearest (r), and an exact end q
+
+        r and a double on one side of f(q) order the two values where they differ: with U >= f(q) and U < r, f(x) is
+        above the midpoint of r and the double before it, which is at or above U; so too with D <= f(q) and D > r. (D
+        and U are doubles, or both the exact 1 of sec 0.)
+        `compare` is asked only for the rest, r between D and U (`lower_end`, for its meter too)
+        """
+        near, below = self.end(*x, DOWN), self.end(*q, DOWN)
+        r, down = near[0], below[0]
+        if r > math.nextafter(down, INF, steps=2):  # U is at most that double (`reaching`)
+            return _settled(*below, *near)
+        above = self.end(*q, UP)
+        up = above[0]
+        if down > r:
+            return _settled(*near, *above)
+        if up < r:
+            return _settled(*below, *near)
+        metered = _neighbours(r, down) and _neighbours(r, up)
+        order = elementary.compare(self.name, x[0], q[0], self.name if metered else None)
+        if order == 0:
+            return _settled(min(r, down), True, max(r, up), True)
+        return self.reaching(x, q, near, above) if order < 0 else self.reaching(q, x, below, near)
 
 
 # the sorted early exit (IV-47), shared with `x % m` (multiinterval/periodic.py, whose docstring is the contract): sin, cos,
