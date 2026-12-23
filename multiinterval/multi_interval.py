@@ -946,7 +946,8 @@ class MultiInterval:
     def expand(self, distance: Any) -> 'MultiInterval':
         """
         widen every piece by a finite `distance >= 0` on both sides, keeping its endpoint flags. an end is
-        the exact value, rounded once to nearest if it or the distance is a float, as `+` gives it
+        the exact value, rounded once to nearest if it or the distance is a float: with floats and exact numbers mixed
+        it is `self + MultiInterval(-distance, distance)`, so what a closed end alone expands to lies in the result
 
         >>> MultiInterval(Fraction(5, 3)).expand(2.0)
         MultiInterval.parse('[-0.3333333333333333, 3.6666666666666665]')
@@ -960,18 +961,12 @@ class MultiInterval:
             if isinstance(lo, float) is is_float is isinstance(hi, float):
                 out.append(kernel.piece(lo - distance, hi + distance, lo_closed, hi_closed))
                 continue
-            new_lo, new_hi = ops._sub(lo, distance), ops._add(hi, distance)  # python's own would round twice
+            if any(isinstance(end, float) is not is_float and not ops.is_infinite(end) for end in (lo, hi)):
+                return self._wrap(ops.add(self._cuts, kernel.piece(-distance, distance)))  # floats and exact ends
+            new_lo, new_hi = ops._sub(lo, distance), ops._add(hi, distance)  # python's own `inf + 10 ** 400` raises
             assert new_lo is not None and new_hi is not None  # only inf - inf has no value
-            if not (lo_closed and hi_closed) and new_lo == new_hi:
-                # rounding squeezed the exact ends to one point, which stays, as in `+`
-                lo_closed = hi_closed = True
             out.append(kernel.piece(new_lo, new_hi, lo_closed, hi_closed))
-        result = kernel.normalize(out)
-        if ops._touching(result):  # mixed, no gap the exact result lacks, as in `+` (IV-72)
-            around = kernel.normalize([kernel.piece(-distance, distance)])
-            split = [list(kernel.pieces(cuts)) for cuts in (self._cuts, around)]
-            result = ops._settle_nearest(ops.ADD, (self._cuts, around), split, [], out, result)
-        return self._wrap(result)
+        return self._wrap(kernel.normalize(out))
 
     # NUMERIC FUNCTIONS (ieee 1788's mid, rad, wid, mag, mig, midRad; see multiinterval.numeric)
 

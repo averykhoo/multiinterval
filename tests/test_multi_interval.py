@@ -424,11 +424,14 @@ def _once(x, y):
 
 @given(_number, _number, _number.map(abs))
 def test_expand_is_exact_and_rounds_once(lo, hi, d):
-    """IV-73: python's mixed `lo - d` rounded the exact one first, and raised OverflowError past the doubles"""
+    """
+    IV-73: python's mixed `lo - d` rounded the exact one first, and raised OverflowError past the doubles. IV-84: each
+    end is the outermost of what the two closed ends alone give (`[1/10, 0.1]` by 1/5 ends at 3/10, not at 0.1's 0.3)
+    """
     lo, hi = min(lo, hi), max(lo, hi)
     if lo == hi:
         hi = lo  # a point is one value
-    expected = MultiInterval(_once(lo, -d), _once(hi, d))
+    expected = MultiInterval(min(_once(lo, -d), _once(hi, -d)), max(_once(hi, d), _once(lo, d)))  # of a tie, its own
     got = MultiInterval(lo, hi).expand(d)
     assert repr(got) == repr(expected)  # the ends' types too
 
@@ -438,6 +441,10 @@ def test_expand_mixed_examples():
     assert repr(MultiInterval(Fraction(5, 3)).expand(2.0)) == repr(P('[-0.3333333333333333, 3.6666666666666665]'))
     assert MultiInterval(0.5).expand(big) == P('[-inf, inf]') == MultiInterval(0.5) + MultiInterval(-big, big)
     assert MultiInterval(-inf, 1).expand(big) == MultiInterval(-inf, 1 + big)  # `-inf - 10 ** 400` raised too
+    # what a closed end alone gives lies in the result (IV-84): 3/10 is above 0.1 + 1/5, which rounds to 0.3
+    a = MultiInterval(Fraction(1, 10), 0.1)
+    assert repr(a.expand(Fraction(1, 5))) == repr(MultiInterval(Fraction(-1, 10), Fraction(3, 10)))
+    assert MultiInterval(1.0).expand(big) == P('[-inf, inf]') == MultiInterval(0, 1.0).expand(big)  # -10 ** 400, inf
     # a float distance gives float ends even at 0.0 (D-31), an exact one keeps them exact
     assert repr(MultiInterval(1, 2).expand(0.0)) == repr(MultiInterval(1.0, 2.0))
     assert repr(MultiInterval(1, 2).expand(0)) == repr(MultiInterval(1, 2))

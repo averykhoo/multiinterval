@@ -25,9 +25,9 @@ symbolically here, so an infinite operand never makes a result float. a float co
 nearest, or with `outward=True` computed exactly and rounded down for a low end and up for a high
 one (the `OUTWARD` descriptors), which gives the tightest float enclosure of the exact result.
 to nearest with floats and exact numbers mixed, `+ - * /` and an even power have a gap only where the exact
-result has one (`_settle_nearest`, IV-72); all-float operands round each box before the union and can lose a
-point (D-134). `fma` of such a mix takes at each end the outermost of its corners, each rounded by its own type
-(`outer_ends`, IV-83; `hypot`, `%` and `//` use it too).
+result has one (`_settle_nearest` for `*`, `/` and the power, IV-72); all-float operands round each box before the
+union and can lose a point (D-134). `+`, `-` and `fma` of such a mix take at each end the outermost of their corners,
+each rounded by its own type (`outer_ends`, IV-83, IV-84; `hypot`, `%` and `//` use it too).
 
 >>> from multiinterval.fmt import format_cuts, parse
 >>> format_cuts(reciprocal(parse('[-1, 0]')))
@@ -199,10 +199,11 @@ def _max_attained(v: Value, box: Box) -> bool:
 def _settle_nearest(desc: OpDescriptor, operands: Tuple[Cuts, ...], split: List[List[Piece]], empty_boxes: List[Box],
                     boxes: List[Pair], result: Cuts) -> Cuts:
     """
-    the nearest result of `+ - * /` with floats and exact numbers mixed: `result`, the union of the rounded boxes, with
-    its false gaps filled (IV-72). a gap is false where one piece of the exact result has boxes on both sides of it:
-    `(0.0, 1.0) + {0, 1 - 10**-20}` is `(0, 1)` and `(1 - 10**-20, 2 - 10**-20)`, whose start rounds onto 1.0, open on
-    both sides. all-float results keep such gaps (D-134), all-exact ones are never rounded
+    the nearest result of `*` and `/` with floats and exact numbers mixed (`+` and `-`: `_mixed_sum`): `result`, the
+    union of the rounded boxes, with its false gaps filled (IV-72). a gap is false where one piece of the exact result
+    has boxes on both sides of it: `(1.0, 2.0) * {1, 2 - 10**-20}` is `(1, 2)` and `(2 - 10**-20, 4 - 2 * 10**-20)`,
+    whose start rounds onto 2.0, open on both sides. all-float results keep such gaps (D-134), all-exact ones are
+    never rounded
 
     the repair is local. the result pieces beside a false gap become one, from the first one's start to the last one's
     end, both as they were, and with them any piece between the two; every other piece stays. no rounded exact end lies
@@ -300,8 +301,8 @@ def _exactly_valued(v: Value) -> Value:
     return Fraction(v) if is_float(v) else v
 
 
-ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest)
-SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest)
+ADD = OpDescriptor('add', _add, monotone=(1, 1))  # mixed operands to nearest: `_mixed_sum`
+SUB = OpDescriptor('sub', _sub, monotone=(1, -1))
 MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest)
 DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest)
 RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole)
@@ -604,11 +605,147 @@ def reciprocal(a: Cuts, outward: bool = False) -> Cuts:
 
 
 def add(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+    if not outward and a and b and mixed(a, b):
+        return _mixed_sum(ADD, a, b)
     return apply_binary(_pick(ADD, outward), a, b)
 
 
 def sub(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+    if not outward and a and b and mixed(a, b):
+        return _mixed_sum(SUB, a, b)
     return apply_binary(_pick(SUB, outward), a, b)
+
+
+def _mixed_sum(desc: OpDescriptor, a: Cuts, b: Cuts) -> Cuts:
+    """
+    `a + b` (`ADD`) or `a - b` (`SUB`) of mixed operands, to nearest: each end is the outermost of the corners, each
+    rounded by its own type (`outer_ends`, IV-84), so that the sum of two closed ends lies in the result. the corners
+    are the two monotone ones of each box and every closed one. an open one inside its box does not count: no pair of
+    the operands has its value, and it would move an exact end (`(0, 5e-138) - [-inf, 1/5]` starts at -1/5, and
+    5e-138 - 1/5 rounds to -0.2, below that)
+
+    most calls need none of that: where no corner but a box's own two can round onto an end (`_ends_apart`, for the
+    corners inside one box, `_boxes_apart`, for those of another one) it is the union of the rounded boxes
+
+    >>> from multiinterval.fmt import format_cuts, parse
+    >>> format_cuts(add(parse('[2, 8.3]'), parse('[1.2, 6/5]')))  # 1.2 is a hair below 6/5, but 2 + 1.2 rounds to 3.2
+    '[16/5, 9.5]'
+    >>> format_cuts(sub(parse('[7, 7.8]'), parse('[1.4, 7/5]')))
+    '[5.6, 6.4]'
+    """
+    xs, ys = list(kernel.pieces(a)), list(kernel.pieces(b))
+    if desc is SUB:  # a - b is a + -b
+        ys = [(-hi, hi_closed, -lo, lo_closed) for lo, lo_closed, hi, hi_closed in ys]
+    if _ends_apart(xs + ys):
+        boxes = _sum_boxes(xs, ys)
+        if boxes is not None and len(boxes) == 1:
+            return boxes[0]
+        if boxes is not None and _boxes_apart(boxes):
+            return kernel.normalize(boxes)
+    boxes = _sum_boxes([_exact_piece(x) for x in xs], [_exact_piece(y) for y in ys])
+    # a box without a value (inf - inf) needs its warning
+    exact = apply_binary(desc, exact_cuts(a), exact_cuts(b)) if boxes is None else kernel.normalize(boxes)
+    ends = _ends_by_side(ys)
+    corners = [(x + y, xc and yc, xf or yf) for x, xc, xf, x_side in _ends_by_side(xs) for y, yc, yf, y_side in ends
+               if (xc and yc) or x_side * y_side >= 0]
+    return outer_ends(exact, by_double(exact, corners))
+
+
+def _ends_by_side(pieces: List[Piece]) -> List[Tuple[Value, bool, bool, int]]:
+    """`finite_ends`, each with -1 for a start, 1 for an end and 0 for a point"""
+    out = []
+    for lo, lo_closed, hi, hi_closed in pieces:
+        point = lo == hi
+        if not is_infinite(lo):
+            out.append((_exactly_valued(lo), lo_closed, is_float(lo), 0 if point else -1))
+        if not (point or is_infinite(hi)):
+            out.append((_exactly_valued(hi), hi_closed, is_float(hi), 1))
+    return out
+
+
+def _exact_piece(p: Piece) -> Piece:
+    lo, lo_closed, hi, hi_closed = p
+    return _exactly_valued(lo), lo_closed, _exactly_valued(hi), hi_closed
+
+
+def _sum_boxes(xs: List[Piece], ys: List[Piece]) -> Optional[List[Pair]]:
+    """the sum of each piece of one operand and each of the other (`_sum_box`), None if one of them has no value"""
+    out = []
+    for x in xs:
+        for y in ys:
+            box = _sum_box(x, y)
+            if box is None:
+                return None
+            out.append(box)
+    return out
+
+
+def _sum_box(x: Piece, y: Piece) -> Optional[Pair]:
+    """
+    the sum of two pieces from its own two corners, None without a value. the sum attains a finite end only at its
+    corner, so that alone closes it (`evaluate_box` also finds an end closed where `-1e23 + y` rounds to -1e23 for every
+    y it tries); an infinite end is asked of `evaluate_box`. not for ends a rounding could squeeze to a point
+    """
+    lo, lo_closed, hi, hi_closed = x
+    other_lo, other_lo_closed, other_hi, other_hi_closed = y
+    if is_infinite(lo) or is_infinite(hi) or is_infinite(other_lo) or is_infinite(other_hi):
+        image = evaluate_box(ADD, (x, y))
+        if image is None:
+            return None
+        low, low_closed, high, high_closed = image
+        return kernel.piece(low, high, low_closed if is_infinite(low) else lo_closed and other_lo_closed,
+                            high_closed if is_infinite(high) else hi_closed and other_hi_closed)
+    return kernel.piece(_finite(operator.add, lo, other_lo), _finite(operator.add, hi, other_hi),
+                        lo_closed and other_lo_closed, hi_closed and other_hi_closed)
+
+
+def _ends_apart(pieces: List[Piece]) -> bool:
+    """
+    is no piece of the two operands so narrow that two corners of a box can round to one double? a quick test in
+    doubles, True only if that is proved
+
+    say every finite end is at most T in size, and a piece that is no point is wider than W. every other corner of a box
+    differs from the box's start, and from its end, by the width of one of its pieces or of both, so by more than W.
+    corners are at most 2T in size, where neighbouring doubles are at most `2T * 2**-52` apart, or 2**-1074 if that is
+    more, and two numbers that round to one double are no further apart than that. so `W > T * 2**-51 + 2**-1074` is
+    enough. what is tested is the width of the ends' doubles: rounding two ends and their difference moves it by at most
+    `T * 2**-51 + 2**-1074`. so `width > T * 2**-49` is enough, with T at least 1e-290, where `T * 2**-51` is far above
+    2**-1074 (subnormal ends alone never pass), and below 2**1021, where no sum overflows
+    """
+    top, narrowest = 1e-290, math.inf
+    try:
+        for lo, _, hi, _ in pieces:
+            low, high = float(lo), float(hi)
+            if low != high:
+                narrowest = min(narrowest, high - low)
+            elif lo != hi:
+                return False
+            for size in (abs(low), abs(high)):
+                if top < size < math.inf:
+                    top = size
+    except OverflowError:  # an exact end past the doubles
+        return False
+    return top < 2.0 ** 1021 and narrowest > top * 2.0 ** -49
+
+
+def _boxes_apart(boxes: List[Pair]) -> bool:
+    """
+    is the union of the rounded boxes the exact union with each end rounded by its own type? each box is a point or
+    wider than a rounding (`_ends_apart`). rounding keeps the order of numbers with different doubles, so only ends
+    with one double matter. exact ones alone are not rounded. float ones alone are all that double, and no gap closes or
+    opens there unless a box starts and another ends at it. any other mix of ends is worked out exactly
+    """
+    # a double -> the ends there, of these bits: 1 exact, 2 a float start, 4 a float end, 8 a float point
+    seen: Dict[float, int] = {}
+    for start, end in boxes:
+        low, high = float(start[0]), float(end[0])
+        if not is_infinite(low):
+            bit = 1 if type(start[0]) is not float else 8 if low == high else 2
+            seen[low] = seen.get(low, 0) | bit
+        if not is_infinite(high):
+            bit = 1 if type(end[0]) is not float else 8 if low == high else 4
+            seen[high] = seen.get(high, 0) | bit
+    return not any(bits & 6 == 6 or bits & 1 and bits != 1 for bits in seen.values())
 
 
 def mul(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
@@ -696,6 +833,9 @@ def mixed(*operands: Cuts) -> bool:
     exact while another is rounded: every finite end a float makes every finite result end a float, as
     before (the 1788 layer's operands are all doubles), and no float leaves the exact result as it is
     """
+    types = {type(cut[0]) for cuts in operands for cut in cuts}  # an infinity is a float too
+    if len(types) == 1 or float not in types:
+        return False
     kinds = {is_float(cut.value) for cuts in operands for cut in cuts if not is_infinite(cut.value)}
     return kinds == {True, False}
 
