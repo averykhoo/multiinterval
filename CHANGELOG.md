@@ -53,6 +53,9 @@
 - a derivative of zero stays zero where the op's own derivative overflows: `gradient(lambda x, y: x.exp() + y, [MultiInterval(1000.0), MultiInterval(2)])` is `([inf], [1])`, was `([inf], {})` with an IndeterminateResultWarning. A product, quotient or further op of a value that has itself overflowed (`2 * x.exp() + y`) still gives `{}` there (IV-82).
 - points outside the domain of `log`, `log2`, `log10`, `log1p`, `acosh`, `atanh` and `acoth` give no derivative, as they already did for `sqrt`: `log` at -1 has the empty set, was `[-1]`, and over `[-2, 1]` `[1, inf]`, was `{ [-inf, -1/2] , [1, inf] }`. Decorated, such a derivative is trv, as the value is (IV-82).
 - docs: a `derivative` or `gradient` inside the function of another one, on that one's `Dual`, is not supported: the outer derivative counts as the inner's, the result is wrong, and `newton` and `solve` can lose zeros. No result changed (IV-82).
+- an aware pandas `Timestamp` whose local year is outside 1 to 9999 is read exactly, as a naive or UTC one is: `DateTimeInterval(pd.Timestamp('9999-12-31 23:30', tz='UTC').tz_convert('Asia/Tokyo'))` is that instant, was pandas' `NotImplementedError`, also in `in`, the operators and `from_pandas()`. An error message that names such a `Timestamp` shows its UTC time (IV-86).
+- the `ValueError` of `to_pandas()` for an end past its range names the range it converts: years 1 to 9999 for a `Timestamp`, below 2**63 microseconds for a `Timedelta`, and for an end finer than a microsecond 1677 to 2262 and 2**63 nanoseconds. It said "past the range of a pandas Timestamp", which holds more in units `s` and `ms`. Which ends are refused is unchanged (IV-86).
+- docs: the README says what works between sets and a pandas `Series` or `DataFrame`, and what to write where an operator does not (IV-86).
 
 ## 2.1.1 (2026-12-13)
 
