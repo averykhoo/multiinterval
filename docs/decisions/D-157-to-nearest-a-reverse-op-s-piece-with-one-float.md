@@ -19,3 +19,7 @@ To nearest, `sqr_rev`, `pown_rev`, `cosh_rev`, `sin_rev`, `cos_rev` and `tan_rev
 5. Cost: near ends take 14 to 36% longer, others about the same.
 
 Left: IV-88 (a periodic hull far out, with several pieces). All-float, all-exact, outward and 1788 results are unchanged. Checked by a second agent with its own MPFR oracle: about 129,000 mixed calls, no closed end's solution lost but IV-88's. The agent's call.
+
+## Amendments
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** "Left: IV-88" is done: a periodic hull of a mixed c holds the solutions at the closed ends of x (IV-88, D-158, D-163).
