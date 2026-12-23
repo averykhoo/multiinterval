@@ -680,9 +680,10 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
                 count += len(p) // 2
                 out.append(p)
                 continue
-            out.append(kernel.hull(p))
+            hull = kernel.hull(p)
         else:
-            out.append(_periodic_hull(fn, c, part, first, last, outward))
+            hull = _periodic_hull(fn, c, part, first, last, outward)
+        out.append(hull if outward or not ops.mixed(c) else _to_own_ends(fn, c, part, hull))
         hulled = True
     if hulled:
         warn(HullWarning, f'{fn.name}: more than {ENUMERATION_CAP} pieces, or infinitely many, so their hull '
@@ -713,7 +714,32 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
     changes, as at most two neighbouring branches do. an empty walk from one end means an empty one from the
     other, and nothing of the rounded preimage in the piece; `_keep_squeezed` then adds the doubles its solutions
     round onto
+
+    where all ends of c round by one rule (floats to nearest, or every end outward), the first branch met has the hull's
+    end: the solutions of a later one are above it (walking up), so they round to no less. to nearest, with floats and
+    exact numbers mixed in c, a later branch m can start one double below it, where its low end is exact, so rounded
+    down, and that of k, the first branch met, was rounded to nearest (IV-88). so the pieces of c that are not of floats
+    alone take the union of k, k + 1 and k + 2, which has the hull's end. for let m' be the one of k + 1 and k + 2 with
+    m's parity, and take the piece of c that gives m its low end:
+
+    * m' starts no higher than m, as its ends only move up from m' to m (`_leap`)
+    * m' meets the piece of x. its solutions are above those of k, so its high end rounds to no less than k's low end
+      did, and k's is past e, the piece's own low end, or open at e. past e, that is enough. open at e, k has solutions
+      above e, so all those of m' are above e (e lies in branch k or before it) and no end of m' rounds below e: if its
+      high end is e, so is its low end, and the preimage is squeezed onto the point e, which x holds
+
+    the pieces of floats are walked apart, so that they end as they do alone: where sin's exact 1 cuts one, the enclosure
+    of its solution in the next branch would move the end, with no solution beyond it
+
+    the hull of the branches can still leave out an end of the piece itself: `_to_own_ends`
     """
+    if not outward and ops.mixed(c):
+        floats = [p for p in kernel.pairs(c) if all(isinstance(cut.value, float) for cut in p)]
+        other = [p for p in kernel.pairs(c) if p not in floats]
+        if floats and other:
+            hulls = [_periodic_hull(fn, kernel.normalize(p), part, first, last, outward) for p in (floats, other)]
+            return kernel.hull(kernel.union(*hulls))
+    more = 2 if not outward and ops.mixed(c) else 0  # branches to take after the first one met
     preimages = {}
 
     def preimage(k: int) -> Cuts:
@@ -726,7 +752,8 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
         while kernel.intersection(preimage(k), back) or kernel.intersection(preimage(k + step), back):
             found = kernel.intersection(preimage(k), part)
             if found:
-                return found
+                return kernel.union(found, *(kernel.intersection(preimage(k + n * step), part)
+                                             for n in range(1, more + 1)))
             k += step
         return kernel.EMPTY
 
@@ -748,6 +775,25 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
             return kernel.EMPTY
         hi, hi_closed = next(kernel.pieces(found[-2:]))[2:]
     return _one(lo, hi, lo_closed, hi_closed)
+
+
+def _to_own_ends(fn: _Periodic, c: Cuts, part: Cuts, hull: Cuts) -> Cuts:
+    """
+    a hull of a mixed c's preimage in one piece of x, with each closed end of that piece that is a solution (IV-88). it
+    can be in no branch's rounded preimage: a float end of c that is open rounds onto it and is open there, and far out
+    every branch near may do so. `f(t) in c` at the one point t is decided exactly, without rounding
+
+    an empty hull stays so: `_keep_squeezed` asks for its solutions
+    """
+    if not hull:
+        return hull
+    (lo, lo_closed, hi, hi_closed), = kernel.pieces(part)
+    for t, closed in ((lo, lo_closed), (hi, hi_closed)):
+        if closed and not kernel.contains_point(hull, t):
+            at = partial(_order, fn.name[:-len('_rev')], t), True
+            if _image_meets(at, at, c):
+                hull = kernel.hull(kernel.union(hull, _one(t, t)))
+    return hull
 
 
 # at a k past this `elementary.rounded_inverse_trig` rounds every branch as a value past the doubles, by k's sign

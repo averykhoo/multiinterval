@@ -48,12 +48,15 @@ from multiinterval import elementary
 from multiinterval import mul_rev
 from multiinterval.errors import IntervalWarning
 from multiinterval.kernel import contains_point
+from multiinterval.kernel import hull as kernel_hull
 from multiinterval.kernel import intersection
 from multiinterval.kernel import is_subset
 from multiinterval.kernel import normalize
+from multiinterval.kernel import pairs
 from multiinterval.kernel import piece
 from multiinterval.kernel import pieces
 from multiinterval.kernel import union
+from multiinterval.ops import mixed
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import UP
 from multiinterval.rounding import exact_cuts
@@ -1368,21 +1371,33 @@ from multiinterval import reverse  # noqa: E402
 _PERIODIC = {'sin': reverse._SIN, 'cos': reverse._COS, 'tan': reverse._TAN}
 
 
-def _walk_from(fn, c, part, k, step, outward):
+def _walk_from(fn, c, part, k, step, outward, more=0):
     """the step-by-step walk of `_periodic_hull` before trig-rev-far: the first branch from k on that
-    meets the part, as that intersection"""
+    meets the part, as that intersection, and those of the `more` branches after it"""
     while True:
         found = intersection(reverse.branch_preimage(c, fn.branch(k), outward), part)
         if found:
-            return found
+            return union(found, *(intersection(reverse.branch_preimage(c, fn.branch(k + n * step), outward), part)
+                                  for n in range(1, more + 1)))
         k += step
 
 
 def _stepwise_hull(fn, c, part, first, last, outward):
-    """`_periodic_hull` as it was before trig-rev-far: the reference the leap must equal"""
-    lo, lo_closed = (-INF, False) if first is None else next(pieces(_walk_from(fn, c, part, first, 1, outward)))[:2]
-    hi, hi_closed = (INF, False) if last is None else next(pieces(_walk_from(fn, c, part, last, -1, outward)[-2:]))[2:]
-    return one(lo, hi, lo_closed, hi_closed)
+    """
+    `_periodic_hull` as it was before trig-rev-far: the reference the leap must equal. to nearest, with floats and exact
+    numbers mixed in c, the pieces of floats alone are walked so, and of the others ten branches more (IV-88)
+    """
+    def hull(c, more):
+        lo, lo_closed = (-INF, False) if first is None else \
+            next(pieces(_walk_from(fn, c, part, first, 1, outward, more)))[:2]
+        hi, hi_closed = (INF, False) if last is None else \
+            next(pieces(_walk_from(fn, c, part, last, -1, outward, more)[-2:]))[2:]
+        return one(lo, hi, lo_closed, hi_closed)
+    if outward or not mixed(c):
+        return hull(c, 0)
+    floats = [p for p in pairs(c) if is_float(p[0].value) and is_float(p[1].value)]
+    others = [p for p in pairs(c) if p not in floats]
+    return kernel_hull(union(*(hull(union(*group), more) for group, more in ((floats, 0), (others, 10)) if group)))
 
 
 def _typed(cuts):
