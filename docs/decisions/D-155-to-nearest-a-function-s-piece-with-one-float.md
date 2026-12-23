@@ -20,3 +20,7 @@ To nearest, a `MultiInterval` piece with one float and one exact end holds f at 
 6. Cost: a piece whose ends have results within a few doubles takes 15 to 45% longer; other pieces the same, `sec` half the time.
 
 All-float, all-exact and outward results are unchanged. Checked by a second agent against its own MPFR oracle: 233,636 calls, no value at a closed end lost, none wider than the rule. The agent's call.
+
+## Amendments
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** the `sin` and `cos` part of item 5 is overtaken by D-158: they hold both end values too (IV-81, D-162).
