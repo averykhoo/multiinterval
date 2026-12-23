@@ -47,8 +47,8 @@ non-empty operands is an ordinary answer (no solution there), with no warning
   intersecting after the rounding lost the part; when the double is one `x` does not hold, the
   result leaves `x` by that point. where such a part ends at an int or Fraction that is no double, the
   op itself, exact on the exact part, says which doubles have a solution that rounds to them (`solves`: IV-74 for
-  the periodic ops, IV-75 for the others). where it cannot tell within the work budget, that counts as no solution, with a
-  `PrecisionLimitWarning` (IV-91)
+  the periodic ops, IV-75 for the others). where it cannot tell within the work budget, that counts as no solution, or
+  as one where sin, cos or tan of a part of `x` is asked (`_trig_solves`), with a `PrecisionLimitWarning` (IV-91)
 * the four ops here are even or odd functions of one monotone branch on `[0, inf]`: an even one's
   preimage is `P ∪ -P` and an odd one's `P(c) ∪ -P(-c)`, P being the branch's (`_even`, `_odd`)
 * D12's cap (1000 pieces, then the hull and a `HullWarning`) is for the periodic ones, which have
@@ -107,6 +107,7 @@ from multiinterval import elementary
 from multiinterval import functions
 from multiinterval import kernel
 from multiinterval import ops
+from multiinterval.applicator import recorded
 from multiinterval.applicator import warn
 from multiinterval.cuts import Value
 from multiinterval.cuts import is_numpy_time
@@ -260,16 +261,28 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: C
     if not c or not x or not all(given):
         warn(EmptySetPropagationWarning, f'{name}: an operand is empty, so the result is empty')
         return cls()
-    raw = preimage(*(g.cuts for g in given), c.cuts, cls._outward)
+    with recorded() as given_warnings:
+        result = _nearest_or_outward(name, c, x, preimage, solves, given, periodic, cls._outward)
+    undecided = PrecisionLimitWarning, _undecided(name)
+    for n, warning in enumerate(given_warnings):
+        if warning != undecided or n == given_warnings.index(undecided):  # that one once, however many ends it is about
+            warn(*warning)
+    return cls.from_cuts(result)
+
+
+def _nearest_or_outward(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., Optional[bool]],
+                        given: Sequence[Any], periodic: bool, outward: bool) -> Cuts:
+    """`_reverse`'s result, for operands of its class"""
+    raw = preimage(*(g.cuts for g in given), c.cuts, outward)
     result = kernel.intersection(raw, x.cuts)
-    if not cls._outward and x.cuts != kernel.REALS:
+    if not outward and x.cuts != kernel.REALS:
         def rounded() -> Cuts:  # the rounded preimage, not cut to x, around every point of x
             if not periodic:
                 return raw
             return preimage(*(g.cuts for g in given[:-1]), _around(x.cuts), c.cuts, False)
         result = _keep_squeezed(result, x.cuts, lambda: preimage(*(g.cuts for g in given), c.cuts, True), rounded,
                                 lambda s: _decided(name, solves(*(g.cuts for g in given), c.cuts, exact_cuts(s))))
-    return cls.from_cuts(result)
+    return result
 
 
 def _around(x: Cuts) -> Cuts:
@@ -351,9 +364,45 @@ def _trig_solves(name: str, c: Cuts, s: Cuts) -> bool:
     image meets c (only its finite values: a pole is no solution). f is irrational but at 0 and at an extremum, which
     the image holds exactly, so its other ends are the open neighbouring doubles and it holds a double iff f takes it: the
     answer is exact for a c with double ends, and for another exact end of c it is so but within one double of it
+
+    an image end given up on is one double too far out, so what meets c may be no value of f: that counts as a
+    solution, with a warning if the answer turns on it
     """
     c, s = kernel.intersection(c, _REAL_LINE), kernel.intersection(s, _REAL_LINE)
-    return bool(s) and _meets(_quietly(lambda: functions.apply(name, s, outward=True)), c)
+    if not s:
+        return False
+    with recorded() as given:
+        image = functions.apply(name, s, outward=True)
+    meets = _meets(image, c)
+    if meets and any(category is PrecisionLimitWarning for category, _ in given):
+        if not _meets(_without_given_up(name, s, image), c):
+            warn(PrecisionLimitWarning, _undecided(f'{name}_rev'))
+    return meets
+
+
+def _without_given_up(name: str, s: Cuts, image: Cuts) -> Cuts:
+    """
+    f's outward image of a piece s without the values that are not known to be f's: where f was given up on at an end t
+    of s, f(t) is beside a double d, and an end of the image for it is the double before or after d. f takes what is past
+    d from there, but d, and what is between, only maybe. an end of the image that the other end of s has, settled, stays
+    """
+    low, high, given_up = set(), set(), []
+    for t in (Fraction(cut.value) for cut in s):
+        with recorded() as given:
+            down = elementary.rounded(name, t, DOWN)
+        if any(category is PrecisionLimitWarning for category, _ in given):
+            given_up.append(elementary.rounded(name, t, NEAREST))  # d: far from a midpoint, so no work
+        else:
+            low.add(down)
+            high.add(elementary.rounded(name, t, UP))
+    unsure = []
+    for d in given_up:
+        for lo, lo_closed, hi, hi_closed in kernel.pieces(image):
+            if lo == math.nextafter(d, -INF) and not lo_closed and lo not in low:
+                unsure.append(_one(lo, d))
+            if hi == math.nextafter(d, INF) and not hi_closed and hi not in high:
+                unsure.append(_one(d, hi))
+    return kernel.difference(image, kernel.union(*unsure))
 
 
 # an end of an interval of values: the sign of the end minus v, as a function of v, and whether the end is closed
@@ -388,13 +437,17 @@ def _any(answers: Iterable[Optional[bool]]) -> Optional[bool]:
     return False if known else None
 
 
+def _undecided(op: str) -> str:
+    """the warning's text, one for every such end of a call: `_reverse` gives it once"""
+    return (f'{op}: the value at an end of x, or at a rounding boundary beside it, is too close to an end of c, or to a '
+            'double, to order within the work budget, so the result may leave out a double that a solution in x rounds '
+            'to, or hold one that none does. to fail instead: warnings.simplefilter("error", PrecisionLimitWarning)')
+
+
 def _decided(op: str, answer: Optional[bool]) -> bool:
     """whether there is a solution: one not known counts as none, with a warning (IV-91)"""
     if answer is None:
-        warn(PrecisionLimitWarning, f'{op}: the value at an end of x, or at a rounding boundary beside it, is too close '
-             'to an end of c to order within the work budget; it counts as no solution, so the result may leave out '
-             'the double such a solution rounds to. to fail instead: '
-             'warnings.simplefilter("error", PrecisionLimitWarning)')
+        warn(PrecisionLimitWarning, _undecided(op))
     return bool(answer)
 
 
@@ -764,7 +817,9 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
       high end is e, so is its low end, and the preimage is squeezed onto the point e, which x holds
 
     the pieces of floats are walked apart, so that they end as they do alone: where sin's exact 1 cuts one, the enclosure
-    of its solution in the next branch would move the end, with no solution beyond it
+    of its solution in the next branch would move the end, with no solution beyond it. they are not walked from an end
+    where the hull of the others is already the piece's own: nothing in the piece is past that, and their walk is the
+    slow one (0.9 s at 1e300, as for the floats alone)
 
     the hull of the branches can still leave out an end of the piece itself: `_to_own_ends`
     """
@@ -772,8 +827,13 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
         floats = [p for p in kernel.pairs(c) if all(isinstance(cut.value, float) for cut in p)]
         other = [p for p in kernel.pairs(c) if p not in floats]
         if floats and other:
-            hulls = [_periodic_hull(fn, kernel.normalize(p), part, first, last, outward) for p in (floats, other)]
-            return kernel.hull(kernel.union(*hulls))
+            found = _periodic_hull(fn, kernel.normalize(other), part, first, last, outward)
+            if found == part:
+                return found
+            if found:  # an end not walked from is infinite, and cut to the piece's
+                first, last = None if found[0] == part[0] else first, None if found[-1] == part[-1] else last
+            by_floats = _periodic_hull(fn, kernel.normalize(floats), part, first, last, outward)
+            return kernel.hull(kernel.union(found, kernel.intersection(by_floats, part)))
     more = 2 if not outward and ops.mixed(c) else 0  # branches to take after the first one met
     preimages = {}
 

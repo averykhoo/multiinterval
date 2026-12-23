@@ -60,11 +60,16 @@ IN_NO_BRANCH = ('sin', _piece(-0.9220663649182301, F(1173307078531867, 450359962
                 M(-8.698624909289387e+58, -8.698624909289382e+58))
 
 
+# not far out: the solutions of the last branch in x lie wholly in the slack of the rounding, a period short of 7000
+NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
+
+
 @pytest.mark.parametrize('case, wanted', [
+    (NEAR, '(0.5315678019406647, 7000]'),
     (ONE_PIECE, '(-1.789153555724227e+17, -1.7891535316976224e+17]'),
     (SEVERAL, '(-90000000000000008/3, -2.9999999999993004e+16]'),
     (IN_NO_BRANCH, '[-8.698624909289387e+58, -8.698624909289382e+58]'),
-], ids=['one piece', 'several', 'in no branch'])
+], ids=['near', 'one piece', 'several', 'in no branch'])
 def test_examples(case, wanted):
     assert str(_rev(*case)) == wanted
 

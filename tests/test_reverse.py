@@ -1899,6 +1899,57 @@ def test_a_comparison_past_the_budget_warns(monkeypatch, name, holds):
             assert len(given) == 1 and given[0].startswith(f'{name}: the value at an end of x') and not found
 
 
+@pytest.mark.parametrize('holds', [True, False])
+def test_an_image_past_the_budget_warns_where_it_decides(monkeypatch, holds):
+    """
+    `_trig_solves`: an end of sin's image given up on is one double too far out, and holds 0.3 whether x holds its
+    solution or not. the result is kept either way, with one warning; at 2000 bits it is right, and silent. a c that the
+    rest of the image meets gives none
+    """
+    gmpy2 = pytest.importorskip('gmpy2')
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
+    for bits in (2000, 16000):
+        with gmpy2.context(precision=bits + 400):
+            solution = gmpy2.mpq(gmpy2.asin(gmpy2.mpfr(0.3)))
+        x = _beside(solution, bits, holds)
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = sin_rev(0.3, x)
+        assert result == (M(float(solution)) if holds or bits == 16000 else EMPTY)
+        given = [str(w.message) for w in caught]
+        assert len(given) == (bits == 16000) and all(m.startswith('sin_rev: the value at an end of x') for m in given)
+        assert all(w.category is PrecisionLimitWarning for w in caught)
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        assert reverse._trig_solves('sin', M(0.2, 0.4).cuts, x.cuts)
+
+
+def test_one_warning_past_the_budget_for_two_pieces_of_x(monkeypatch):
+    gmpy2 = pytest.importorskip('gmpy2')
+    monkeypatch.setattr(elementary.backend, 'fast', None)
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
+    with gmpy2.context(precision=16400):
+        x = _beside(gmpy2.mpq(gmpy2.acosh(gmpy2.mpfr(2))), 16000, True)
+    with pytest.warns(PrecisionLimitWarning) as caught:
+        cosh_rev(2.0, x | -x)
+    assert len(caught) == 1
+
+
+@pytest.mark.parametrize('x, wanted', [
+    (one(-1e300, 1e300, False, False), '(-1e+300, 1e+300)'),
+    (one(-1e300, 1e300, False, True), '(-1e+300, 1e+300]'),
+])
+def test_floats_beside_exact_pieces_are_not_walked_to_an_end_that_is_reached(monkeypatch, x, wanted):
+    """IV-88: the walk of floats alone from an open end of x takes thousands of branches at 1e300"""
+    calls, compute = [], reverse.branch_preimage
+    monkeypatch.setattr(reverse, 'branch_preimage', lambda *args: calls.append(1) or compute(*args))
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', HullWarning)
+        assert str(sin_rev(M(0.5) | M(Fraction(3, 5), Fraction(4, 5)), M.from_cuts(x))) == wanted
+    assert len(calls) < 60
+
+
 def test_a_comparison_past_the_budget_that_does_not_matter_is_silent():
     """what is not known counts only where nothing else answers"""
     unknown, no = (lambda v: math.nan, True), (lambda v: 1, True)  # an end that is above every v
