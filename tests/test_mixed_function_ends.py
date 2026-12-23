@@ -9,8 +9,7 @@ double can lie past the exact end's value, and the piece was cut off there
 * the ends, exactly, on one monotone piece, against MPFR (gmpy2) at 6000 bits: the outermost of the ends' images, closed
   where one attains it (D-153 item 1)
 
-two cases are left as they are: a sin or cos piece with an extremum inside (IV-81), and an asin or acos piece cut at the
-domain's end, which is the exact ±1 (D-32)
+one case is left as it is: an asin or acos piece cut at the domain's end, which is the exact ±1 (D-32)
 """
 import math
 import warnings
@@ -151,15 +150,6 @@ def _mixed_sets(draw, name, base):
 
 # THE PROPERTY OVER EVERY FUNCTION
 
-def _extremum_inside(name, a):
-    """a sin or cos piece that IV-81 leaves as it is"""
-    if name not in ('sin', 'cos'):
-        return False
-    fn = functions._Function(name, False, None)
-    return any(lo != hi and fn.critical_inside(lo, hi)[0] == fn.critical_inside(lo, hi)[1]
-               for lo, _, hi, _ in kernel.pieces(a.cuts))
-
-
 def _doubles_out(v, to, steps=2):
     if v in (INF, -INF):
         return v
@@ -216,7 +206,6 @@ def _check_closed_ends(name, base, a):
 @given(data=st.data())
 def test_f_at_the_closed_ends_lies_in_f_of_the_pieces(name, base, data):
     a = data.draw(_mixed_sets(name, base))
-    assume(not _extremum_inside(name, a))
     _check_closed_ends(name, base, a)
 
 
@@ -225,8 +214,7 @@ def test_f_at_the_closed_ends_of_the_examples(name, base):
     for a in (_piece(F(49, 5), 9.8), _piece(2.3, F(23, 10)), _piece(-1.5e-323, 0),
               _piece(0, 0.18367346938775508, False) | _piece(F(9, 49), 0.18367346938775622, False),
               _piece(0.3, F(3, 10)) | _piece(F(-3, 10), -0.3)):
-        if not _extremum_inside(name, a):
-            _check_closed_ends(name, base, a)
+        _check_closed_ends(name, base, a)
 
 
 # THE ENDS, AGAINST MPFR
@@ -371,3 +359,33 @@ def test_a_piece_with_ends_far_apart_costs_two_values(monkeypatch, a, calls):
     monkeypatch.setattr(functions._Function, 'end', lambda self, *args: seen.append(args) or end(self, *args))
     a.atan()
     assert len(seen) == calls
+
+
+@pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+@settings(max_examples=100, deadline=None)
+@given(data=st.data())
+def test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(name, near, data):
+    """IV-81: the end that is not the extremum's ±1 is the outer of the two ends' images; of two equal ones the closed one,
+    then the exact one. the ends lie on both sides of `near` pi, at about the same distance"""
+    reach = data.draw(st.one_of(st.floats(0.01, 1.5), st.integers(1, 150).map(lambda n: n / 100)))
+    centre = F(near * math.pi)
+    v = float(centre - F(reach))
+    w = 2 * centre - F(v) + data.draw(st.sampled_from([0, F(1, 10 ** 30), F(-1, 10 ** 30), F(1, 10 ** 17), F(-1, 10 ** 17)]))
+    w = w.limit_denominator(10 ** data.draw(st.sampled_from([2, 17, 60])))
+    ends = [(v, data.draw(st.booleans())), (w, data.draw(st.booleans()))]
+    assume(F(v) < centre < w)
+    if data.draw(st.booleans()):
+        ends = [(-w, ends[1][1]), (-v, ends[0][1])]
+        centre = -centre
+    a = M(ends[0][0], ends[1][0], start_closed=ends[0][1], end_closed=ends[1][1])
+    images = [_image(name, None, *end) for end in ends]
+    result = _apply(name, None, a)
+    if _mpfr_value(name, None, centre) > 0:
+        wanted = min((image[0] for image in images), key=lambda e: (e[0], not e[1], isinstance(e[0], float)))
+        got, one = (result.inf, result.inf_closed), (result.sup, result.sup_closed)
+        assert one == (1, True)
+    else:
+        wanted = max((image[1] for image in images), key=lambda e: (e[0], e[1], not isinstance(e[0], float)))
+        got, one = (result.sup, result.sup_closed), (result.inf, result.inf_closed)
+        assert one == (-1, True)
+    assert repr(got) == repr(wanted), f'{name} of {a!r}'

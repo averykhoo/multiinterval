@@ -9,14 +9,18 @@ flags, no exact end among them)
 
 * the new ends equal the old ones (a test-local copy of the old rule over `elementary.compare`) on drawn
   exact and float ends, both outward and to nearest
-* `compare` is not called, except in the tie corner (a spy)
+* `compare` is not called, except in the tie corner of two float ends (a spy)
+* a float end beside an exact one: the outer of the two ends' own results, without `compare` (IV-81)
 * the tie rule: sin over [0, a rational just below pi] keeps the exact end 0, closed
 * where two ends give one value, which end comes first decides nothing: cos over [-x, x] with x a float at one end
   and exact at the other, and an exact end beside a rounded one of the same number, both open (IV-79)
 * cos over [-1/3, 1/3 + 2^-64000] returns within 20 s, in a subprocess (a hang is red, not a stall)
 """
+import math
 import subprocess
 import sys
+import time
+import warnings
 from fractions import Fraction
 from pathlib import Path
 
@@ -69,8 +73,8 @@ def test_lower_end_equals_the_old_rule(name, outward, a, b):
     if a[0] == b[0]:
         return
     f = functions._Function(name, outward, None)
-    if name == 'cos' and a[0] == -b[0] and f._rounds_directed(a[0]) != f._rounds_directed(b[0]):
-        return  # the old rule took the first end: `test_cos_over_a_symmetric_piece_is_the_union_of_its_halves`
+    if f._rounds_directed(a[0]) != f._rounds_directed(b[0]):
+        return  # the old rule took one end, now it is the outer of the two (IV-81): the tests of that at the end
     ends = [a, b]
     assert f.lower_end(ends, DOWN) == f.end(*old_lower_end(f, ends), DOWN)
     assert f.lower_end(ends, UP) == f.end(*old_lower_end(f, ends, -1), UP)
@@ -118,15 +122,17 @@ def test_compare_is_not_called_on_exact_ends(spy, name):
 
 
 def test_compare_is_called_in_the_tie_corner_only(spy):
-    """a float end to nearest and an exact end a hair above it round to the same double with different flags"""
+    """two float ends, to nearest, whose values round to the same double with different flags"""
     f = functions._Function('sin', False, None)
     x = 1e-30
-    a, b = (x, True), (Fraction(x) + Fraction(1, 2 ** 200), False)
+    a, b = (1.5, True), (1.5000000000000002, False)
+    assert f.end(*a, DOWN)[0] == f.end(*b, DOWN)[0]
     assert f.lower_end([a, b], DOWN) == f.end(*old_lower_end(f, [a, b]), DOWN)
     assert len(spy) >= 2  # the old call above, and the new one
     spy.clear()
     f.lower_end([(x, True), (x * 2, True)], DOWN)  # the doubles differ: no compare
     f.lower_end([(Fraction(x), True), (Fraction(x) + Fraction(1, 2 ** 200), False)], DOWN)  # equal doubles, both open
+    f.lower_end([(x, True), (Fraction(x) + Fraction(1, 2 ** 200), False)], DOWN)  # a float end and an exact one (IV-81)
     assert spy == []
     f.lower_end([a, b], DOWN)
     assert len(spy) == 1
@@ -244,3 +250,54 @@ def test_an_open_exact_end_beside_a_rounded_one_of_its_value_stays_exact(cls):
     assert repr(x.cos()) == repr((-x).cos()) == repr(cls(-1, 1, end_closed=False))
     y = cls(0, pi - Fraction(1, 2 ** 1100), start_closed=False)
     assert repr(y.sin()) == repr(-(-y).sin()) == repr(cls(0, 1, start_closed=False))
+
+
+# IV-81: A FLOAT END BESIDE AN EXACT ONE
+
+@pytest.mark.parametrize('piece, wanted', [
+    (M(-0.3, Fraction(3, 10)), '[0.955336489125606, 1]'),
+    (M(-1.0, 1 - Fraction(1, 10 ** 30)), '(0.5403023058681397, 1]'),
+    (M(0, 2 * math.pi, start_closed=False), '[-1, 1.0]'),
+])
+def test_cos_holds_the_value_at_a_float_end_and_at_an_exact_one(piece, wanted):
+    """each left out one end's value by one double, or by its flag"""
+    result = piece.cos()
+    assert repr(result) == repr(M.parse(wanted))
+    for end, closed in ((piece.inf, piece.inf_closed), (piece.sup, piece.sup_closed)):
+        assert not closed or M(end).cos().issubset(result)
+    assert repr((-piece).cos()) == repr(result)
+
+
+def test_an_all_float_piece_keeps_its_open_end():
+    """`(0.0, 2 pi]`: both ends round by one rule, so the lesser value decides, as before"""
+    assert repr(M(0.0, 2 * math.pi, start_closed=False).cos()) == repr(M.parse('[-1, 1.0)'))
+
+
+@pytest.mark.parametrize('name, piece, wanted', [
+    ('cos', M(-1.0, 1 + Fraction(1, 2 ** 200000)), '(0.5403023058681397, 1]'),
+    ('sin', M(1.0, 3 - Fraction(1, 2 ** 200000)), None),
+])
+def test_a_long_exact_end_beside_a_float_one_is_fast_and_silent(name, piece, wanted):
+    """no comparison of the two values: it took 200000 bits, or the meter's budget and a warning"""
+    with warnings.catch_warnings():
+        warnings.simplefilter('error')
+        start = time.perf_counter()
+        result = getattr(piece, name)()
+        assert time.perf_counter() - start < 5
+    assert wanted is None or repr(result) == repr(M.parse(wanted))
+
+
+@pytest.mark.parametrize('name', ['sin', 'cos'])
+@given(a=END, b=END)
+@settings(max_examples=300, deadline=None)
+def test_a_mixed_piece_takes_the_outer_of_the_two_ends(name, a, b):
+    f = functions._Function(name, False, None)
+    if f._rounds_directed(a[0]) == f._rounds_directed(b[0]):
+        return
+    for want in (DOWN, UP):
+        got = f.lower_end([a, b], want)
+        ends = [f.end(*a, want), f.end(*b, want)]
+        assert got in ends
+        assert repr(got) == repr(f.lower_end([b, a], want))
+        assert all((v - got[0]) * want <= 0 for v, _ in ends)
+        assert got[1] == any(closed for v, closed in ends if v == got[0])

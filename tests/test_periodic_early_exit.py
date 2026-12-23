@@ -333,18 +333,16 @@ def test_an_uncovered_warning_is_kept(monkeypatch):
 
 
 def test_a_real_compare_warning_is_dropped_when_covered_and_kept_when_not():
-    gmpy2 = pytest.importorskip('gmpy2')
-    x = Fraction(*gmpy2.context(precision=16064).const_pi().as_integer_ratio())
-    x = Fraction(math.floor(x * 2 ** 16000), 2 ** 16000) - 1  # pi - 1 - delta: sin there is a hair above sin 1.0
+    x = 1 + Fraction(1, 2 ** 16000)  # cot there is a hair below cot 1.0 (sin and cos compare no such ends, IV-81)
     with pytest.MonkeyPatch.context() as mp:
         mp.setattr(elementary.backend, 'fast', None)
         mp.setattr(elementary, '_WORK_BUDGET', 1 << 30)
         piece = M(1.0, x)
-        covered = piece | M(Fraction(13, 2), Fraction(15, 2))  # [0.215, 0.938] holds sin 1.0 = 0.841 and its neighbours
+        covered = piece | M(4, 5)  # [-0.296, 0.864] holds cot 1.0 = 0.642 and its neighbours
         alone = piece | M(Fraction(1, 10), Fraction(1, 5))
         for y, count in ((covered, 0), (alone, 1)):
-            new, new_warnings = run(y, 'sin', True)
-            ref, ref_warnings = run(y, 'sin', False)
+            new, new_warnings = run(y, 'cot', True)
+            ref, ref_warnings = run(y, 'cot', False)
             assert repr(new._cuts) == repr(ref._cuts)
             assert len(split(ref_warnings)[1]) == 1 and len(split(new_warnings)[1]) == count
 

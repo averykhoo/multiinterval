@@ -111,7 +111,7 @@ Interval(float('-inf'), float('inf'))
   `PrecisionLimitWarning`, which is not ignored by default: a directed bound is the neighbouring double, at most one ulp wider than the tight one and still a valid bound; to
   nearest it is the even one of the two doubles around the value, within one ulp, and may not be the nearest (the
   gmpy2 backend, which rounds short exact dyadic arguments (up to 2**20 bits; atan, acot and atan2: any rational of that size) of the functions it answers in MPFR, may give
-  the tight one, without the warning); two ends of a piece too close to order give the outer double, closed, with the same warning;
+  the tight one, without the warning); two ends of a piece of `cot`, `sec` or `csc` too close to order give the outer double, closed, with the same warning;
   float endpoints go through a rounding hook (identity by default). each end keeps its own type: a value
   computed from a float is a float, but what is known exactly stays exact, from float operands too: the
   constants a function reaches (`abs(MI(-1.0, 1.0))` is `[0, 1.0]`, `MI(-1.0, 1.0).cos()`

@@ -57,7 +57,7 @@ class PrecisionLimitWarning(IntervalWarning):
     powers of exact operands (an exact power whose root is irrational, or too close to a double to
     settle), and the named functions (`exp`, `log`, `sin`, `atan`, `sinh`, ... in every rounding direction,
     `atan2`, the reverse trigonometric operations) of an exact argument that is close to such a boundary. one more
-    emitter, `elementary.compare` (called from `functions.py`'s `lower_end` and `segment`): where two ends of a piece
+    emitter, `elementary.compare` (called from `functions.py`'s `segment`: cot, sec and csc): where two ends of a piece
     have equal or neighbouring doubles and it cannot order their values within the budget, the outer of the two doubles is given,
     closed (the lower for DOWN, the higher for UP): at most one ulp past the right end, and closed where the tight
     end may be open
