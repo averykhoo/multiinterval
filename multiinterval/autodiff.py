@@ -30,7 +30,9 @@ where it came from: `x.value` in the inner function gives the right inner deriva
 (`x * derivative(lambda y: x.value * y, 1)` is x * x, and its derivative at 1 comes out as `[1]`, not 2), so `newton`
 or `solve` over such a function can lose zeros; and a `Dual` made by hand (`Dual.variable(x)`, or
 `Dual(value, x.derivative)`, as an own chain rule has it), used as the outer one, belongs to no derivative, so its own
-still counts as the inner's. made of the inner variable it is right by itself, and an error where it meets the outer `Dual`
+still counts as the inner's; so does one that was pickled, or that such a rule of your own returns inside the inner
+function after the two have met. made of the inner variable alone it is right by itself, and an error where it meets
+the outer `Dual` (unless its own derivative is zero there)
 
 a derivative that underflows to 0.0 counts as zero: in a `MultiInterval`, times a factor that has overflowed it stays 0,
 with no warning. `(1000 + x * 1e-200 * 1e-200).exp()` at 1.0 has the derivative `[0.0]`, though it is 1e-400 times a
