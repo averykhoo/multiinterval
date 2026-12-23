@@ -3,12 +3,14 @@ type: Task
 id: IV-95
 title: 'Nested derivatives: give the true value, not an error; second derivatives'
 pri: NOW
-state: open
+state: closed
 deps: []
 source: session 2026-12-23c
 created: 2026-12-23
 moved: 2026-12-23c
 updated: 2026-12-23c
+status: deprecated
+closed: 2026-12-23c
 ---
 
 Make nested derivatives right instead of an error: a derivative, gradient, jacobian, newton or solve whose function uses the Dual of an outer running one gives the true value, and second derivatives work. The owner approved it for before 2.2.0 (D-164): the error of IV-90 only stops wrong answers.
@@ -22,3 +24,6 @@ Start with a small working version and report if it hits a wall. The chain rules
 D-154, D-160; IV-90; multiinterval/autodiff.py; `.scratch/2026-12-23c/iv90-verify.md`
 
 ## Log
+
+- 2026-12-23c (claude-code/claude-opus-5-6): closed: derivatives nest to any depth (D-166); verified in two rounds by a second agent; CI and fuzz run on the push
+  residual risk: none
