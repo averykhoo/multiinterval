@@ -19,3 +19,7 @@ The calls made in building IV-82 (derivatives in `autodiff.py`):
 5. Cost at a point: `rootn(n)` from n = 4 on about 1.5 to 1.9 times, `coth`, `atanh`, `acoth`, `acosh`, `asin`, `acos`, `tanh` up to about 1.6; `x ** M(2)` and `2 ** x` faster; `newton` unchanged within noise.
 
 Checked twice by a second agent with an MPFR oracle: on the final code about 70,000 outward sets with 571,000 points and 35,000 decorations, 13,000 boxes of powers and 600 newton and solve problems, no violation, no lost zero. The agent's call.
+
+## Amendments
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** item 3 stays as built and documented; telling the two zeros apart is IV-92 (D-159). Item 4 is overtaken: mixing with an outer running derivative raises `NestedDerivativeError` (IV-90, D-159, D-160).
