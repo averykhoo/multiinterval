@@ -30,36 +30,29 @@ write that heading by hand.
 - Rules for gate, commit, push and CORE-MATH are `CLAUDE.md`'s. Before a commit, `tools/gate.py status
   --require commit`; before a push, `tools/prepush.sh` and a CI watcher after it.
 
-## Pushed state (read 2026-11-03; `git log origin/master..master` regenerates it)
+## Pushed state (2026-12-23; `git log origin/master..origin/claude/ecstatic-euler-uypenz` regenerates it)
 
-- `origin/master` is `8f1cbab` (pushed 2026-11-03T16:10:49+08:00, `478654a..8f1cbab`): CI run 41601384313 and
-  fuzz run 41601384275 were both green, seen to the end. The engine is adopted and merged: on the owner's go
-  (context-engine DEC-147), `master` was fast-forwarded from `fa4cf12` to `ce-cutover` (`8f1cbab`), so the push
-  carried the four docs-only commits and the whole adoption. The push was made by context-engine session
-  2026-11-03a (its CE-11 finish), outside any session here; this repo's session 2026-11-03a recorded it.
-- Before the push, on `8f1cbab`: gate:itf 27798 passed, gate:rest 7188 passed, lint clean; `tools/prepush.sh`
-  fuzz x10 passed (27798 + 7188).
-- Still on disk, for the owner to delete or keep (context-engine ASK-26): the worktree `intervals-ce-cutover`
-  (branch `ce-cutover`), `C:/Users/user/ce11-rehearsal` and the backup `C:/Users/user/intervals-backup-2026-11-02`.
-  This checkout has its own engine env, `.context-engine/env` (pin `309641b`), and the `SessionStart` hook in
-  `.claude/settings.local.json`.
+- `origin/master` is `de52378` (2026-12-14). All work of session 2026-12-22a is on the branch
+  `claude/ecstatic-euler-uypenz`, about 100 commits ahead, not merged: `master` needs the owner's go.
+- The branch's code is that of `616a6d6`; CI's runs on it say whether ci and fuzz x10 are green
+  (`tools/ci_watch.sh 616a6d6`). Later commits hold records only.
+- A macOS job on 3.14 or 3.12 that ends with 0 steps got no runner; it says nothing about the code (D-148).
+- On the owner's machine, to delete or keep (context-engine ASK-26): the worktree `intervals-ce-cutover` (branch
+  `ce-cutover`), `C:/Users/user/ce11-rehearsal` and the backup `C:/Users/user/intervals-backup-2026-11-02`.
 
 ## Verified figures (dated; re-measure rather than difference)
 
 - Gate on `8f1cbab` (2026-11-03): 27798 + 7188 passed (`tools/gate.py status` says what is green now). The fuzz
   and gate:gmpy2 phases run on 8 pytest-xdist workers (D34); prepush takes about 30 min.
-- CORE-MATH full check clean at `7dd2c0d` (2026-10-08): 17959805 inputs, 3 directions, 0 mismatches, 2930 s at
-  4 jobs; the rows are in `references/coremath-runs.tsv`. Run it again only if the scalar evaluator changes.
+- CORE-MATH full check clean at `7baff96` (2026-12-12): 17959805 inputs, 3 directions, 0 mismatches, 4458 s; the
+  scalar evaluator has changed since (`tools/coremath.py status`).
 
-## Release 2.0.0 (board item H1, which waits on x2-cosh-zero, from-cuts-reason and release-meta)
+## Release
 
-- `pyproject.toml` is `2.0.0.dev0`; no tag yet. Owner, 2026-09-26: release "when everything is fully done".
-- release-meta builds D36: `LICENSE` (MIT), the `pyproject.toml` metadata, a tag-push publish workflow by PyPI
-  trusted publishing, and `CHANGELOG.md` from 2.0.0 (its first entry the release notes, from the v1 -> v2
-  surface map).
-- The owner registers the pending publisher on pypi.org before the first tag. The first upload, by the publish
-  workflow, is what claims `multiinterval` on PyPI.
-- The CORE-MATH full check again if the scalar evaluator changed since `7dd2c0d`.
+- 2.1.1 is the newest on PyPI (2026-12-13). The next one carries everything under `## Unreleased` in
+  `CHANGELOG.md`, the Python 3.12.5 minimum (IV-70) among it, and needs the owner's go; `docs/runbooks/release.md`.
+- The scalar evaluator changed since the last full CORE-MATH check (2026-12-12, `7baff96`, clean): the owner
+  decides whether `tools/coremath.py check` runs first.
 
 ## Where things live
 
