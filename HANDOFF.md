@@ -15,9 +15,9 @@ write that heading by hand.
   and is not released: that waits for the owner's go. Every publish gets the D-93 installed trial.
 - Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91) is on `claude/ecstatic-euler-uypenz` only; its merge
   to `master` and the release of 2.2.0 each wait for the owner's go (D-158, D-159).
-- PROVISIONAL, for the owner's review: D-153 (recommended: accept) and D-160 to D-163. The other sixteen were accepted
-  on 2026-12-23 (D-159).
-- Left on the board: IV-93 (NOW: all-float results that miss a closed end's answer by one double; needs the owner's
+- IV-95 (NOW, approved in D-164): proper nested derivatives, before 2.2.0; it will overtake D-160.
+- PROVISIONAL, for the owner's review: D-160 to D-163. The others were accepted on 2026-12-23 (D-159, D-164).
+- Left on the board: IV-93 (all-float results that miss a closed end's answer by one double; needs the owner's
   go, D-134), IV-75 (item 1 is D-26's), IV-15 (n = 3 coverage; its output form is settled, D-158), IV-21 (deferred,
   D-128).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's

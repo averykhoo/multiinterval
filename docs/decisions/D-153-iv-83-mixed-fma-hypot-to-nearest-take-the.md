@@ -3,11 +3,13 @@ type: Decision
 id: D-153
 title: 'IV-83: mixed fma, hypot, %, // to nearest take the outermost of the corners, each rounded by its own type'
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-83]
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:c86bce481a6c64b7fb965cb4a108dc910c72508a35cd911e94ef53959b18e80e
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-164
 ---
 
 With floats and exact numbers mixed, to nearest, each end of `fma`, `hypot`, `%`, `//` and `divmod` is the outermost of the corners, each rounded by its own type (IV-83). The calls made in building it:
