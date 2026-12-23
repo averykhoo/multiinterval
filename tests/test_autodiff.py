@@ -19,6 +19,7 @@ the checks:
 a ball that straddles an end of our set is undecided at that precision; it is retried at a higher
 one, and past the last the example is rejected with `assume`
 """
+import copy
 import math
 import threading
 import warnings
@@ -49,6 +50,7 @@ from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import NestedDerivativeError
 from multiinterval.errors import PowerLimitWarning
+from multiinterval.solver import newton
 
 O = OutwardMultiInterval
 INF = math.inf
@@ -743,7 +745,7 @@ def test_a_derivative_inside_another_that_does_not_use_its_dual():
 
 
 def test_an_outer_dual_that_does_not_vary_is_a_constant_inside():
-    """IV-90: with a derivative of exactly zero it may meet the inner's Dual, and one the inner function returns by
+    """IV-90: times the constant 0 it may meet the inner's Dual, and one the inner function returns by
     itself has the derivative `[0]` by the inner variable (it was the outer's own)"""
     assert derivative(lambda x: x * derivative(lambda y: y * y + x * 0, 3), 1) == MultiInterval(6)
     assert derivative(lambda x: x * derivative(lambda y: x ** 0 * y, 3), 1) == MultiInterval(1)
@@ -756,6 +758,82 @@ def test_an_outer_dual_that_does_not_vary_is_a_constant_inside():
     derivative(lambda x: inner.append(derivative(lambda y: y + x.sqrt() * 0, DecoratedInterval(O(1)))) or x,
                DecoratedInterval(O(0, 1)))
     assert inner[1].interval == O(1) and inner[1].decoration is Decoration.TRV
+
+
+def test_an_outer_dual_whose_derivative_is_zero_at_a_point_still_varies():
+    """IV-90's first build took it for a constant: the function is x + 4/3 x at x >= 0, and it gave `[1]`"""
+    for x in (MultiInterval(0), DecoratedInterval(O(0))):
+        with pytest.raises(NestedDerivativeError):
+            derivative(lambda x: x + derivative(lambda y: abs(y + x ** 3) ** Fraction(4, 3), x.value), x)
+
+
+def _by_hand(y):
+    """`y ** 2` by a chain rule of its own: a Dual with no tag"""
+    return Dual(y.value ** 2, 2 * y.value * y.derivative) if isinstance(y, Dual) else y ** 2
+
+
+@pytest.mark.parametrize('make', [MultiInterval, O, lambda v: DecoratedInterval(O(v))])
+def test_an_inner_dual_made_by_hand_is_not_a_constant(make):
+    """IV-90's first build: where it met an outer Dual the result was the outer's, so its derivative by y was `[0]`"""
+    three = make(3)
+    for f in (lambda x, y: _by_hand(y) + x * 0, lambda x, y: x * 0 + _by_hand(y), lambda x, y: _by_hand(y) + x * 0 + y - y):
+        assert derivative(lambda x: x * derivative(lambda y: f(x, y), three), make(2)) == make(6)
+        assert gradient(lambda x, z: x * z * derivative(lambda y: f(x, y), three), [make(2), make(5)]) == (make(30), make(12))
+        assert derivative(lambda x: x * gradient(lambda y, z: z * f(x, y), [three, make(1)])[0], make(2)) == make(6)
+    for f in (lambda x, y: _by_hand(y) * x, lambda x, y: x * _by_hand(y), lambda x, y: _by_hand(y) + x,
+              lambda x, y: x - _by_hand(y), lambda x, y: x / _by_hand(y), lambda x, y: _by_hand(y) / x,
+              lambda x, y: x ** _by_hand(y), lambda x, y: _by_hand(y) ** x, lambda x, y: -(_by_hand(y) * x).exp().rootn(-3),
+              lambda x, y: (1 + x * _by_hand(y)).reciprocal() * 2, lambda x, y: x ** 2 + (_by_hand(y) + x) / 3,
+              lambda x, y: _by_hand(y) - _by_hand(y) * 7 * x ** 0 + x):
+        for at in (0.0, 2):
+            with pytest.raises(NestedDerivativeError):
+                derivative(lambda x: x * derivative(lambda y: f(x + 1, y), three), make(at))
+            with pytest.raises(NestedDerivativeError):
+                gradient(lambda x, z: x * z * gradient(lambda y, w: f(x + 1, y) * 2, [three, three])[0], [make(at), make(5)])
+
+
+def test_a_dual_made_by_hand_before_the_inner_derivative_is_a_constant_to_it():
+    def f(x):
+        u = _by_hand(x) + x
+        return u + derivative(lambda y: u, 1)
+    assert derivative(f, 3) == MultiInterval(7)
+
+
+def test_duals_made_by_hand_in_one_derivative():
+    """as before the tags, also in threads, in a generator and after an exception"""
+    def f(x):
+        return _by_hand(x) + x
+
+    def steps(x):
+        yield _by_hand(x)
+        yield x
+
+    def fails(x):
+        f(x)
+        raise ZeroDivisionError
+
+    assert derivative(f, 3) == derivative(lambda x: x + _by_hand(x), 3) == MultiInterval(7)
+    assert derivative(lambda x: sum(steps(x), start=x * 0), 3) == MultiInterval(7)
+    with pytest.raises(ZeroDivisionError):
+        derivative(fails, 3)
+    assert derivative(f, 3) == MultiInterval(7)
+    with ThreadPoolExecutor(4) as pool:
+        assert list(pool.map(lambda k: derivative(f, k), range(8))) == [MultiInterval(2 * k + 1) for k in range(8)]
+        assert derivative(lambda x: sum(pool.map(lambda _: f(x), range(4)), start=x * 0), 3) == MultiInterval(28)
+
+
+def test_a_copied_dual_keeps_its_derivative_s_tag():
+    """it is immutable, so its copy is itself. a copy had no tag, and `[2]` for the true 1"""
+    for again in (copy.copy, copy.deepcopy):
+        with pytest.raises(NestedDerivativeError):
+            derivative(lambda x: x * derivative(lambda y: again(x) + y, 1), 1)
+
+
+def test_a_newton_inside_a_derivative_on_its_dual():
+    """a bare outer Dual beside newton's decorated one was a TypeError about the two kinds"""
+    for x in (MultiInterval(4), DecoratedInterval(O(4))):
+        with pytest.raises(NestedDerivativeError):
+            derivative(lambda x: x * len(newton(lambda y: y * y - x, MultiInterval(1, 3))), x)
 
 
 def test_the_nested_uses_that_are_wrong_and_not_seen():

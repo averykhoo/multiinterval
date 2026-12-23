@@ -473,6 +473,18 @@ def test_a_derivative_inside_on_newton_s_own_dual_is_an_error():
         assert inner(OutwardMultiInterval(3)) == OutwardMultiInterval(1)  # at a point there is no outer Dual
 
 
+def _by_hand(y):
+    return Dual(y.value ** 2, 2 * y.value * y.derivative) if isinstance(y, Dual) else y ** 2
+
+
+def test_a_dual_made_by_hand_in_a_derivative_inside():
+    """each has its zero at 2. IV-90's first build lost both: the inner derivative was `[0]`"""
+    root, = newton(lambda x: x * derivative(lambda y: _by_hand(y) + x * 0, _one(x) * 3) - 12, MultiInterval(0, 10))
+    assert root.unique and 2 in root.interval
+    with pytest.raises(NestedDerivativeError):
+        newton(lambda x: x * derivative(lambda y: _by_hand(y) * x, _one(x) * 3) - 24, MultiInterval(0, 10))
+
+
 def test_a_derivative_inside_apart_from_newton_s_dual():
     root, = newton(lambda x: x * derivative(lambda y: y ** 3, _one(x)) - 9, MultiInterval(0, 10))
     assert root == Root(OutwardMultiInterval(3), True)

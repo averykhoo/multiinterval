@@ -277,12 +277,12 @@ def _finish(f: Callable[..., Any], piece: MultiInterval, unique: bool, roots: li
 
 def _evaluate(f: Callable[..., Any], piece: MultiInterval) -> Tuple[MultiInterval, MultiInterval, bool]:
     """f's set and f''s set over the piece, and whether f is C¹ there (both decorated dac or com)"""
-    y = _plain_pass(f, (DecoratedInterval(piece),), 0)
+    y, run = _plain_pass(f, (DecoratedInterval(piece),), 0)
     if isinstance(y, Real) and not isinstance(y, bool):
         return type(piece)(y), type(piece)(0), True
     if not isinstance(y, Dual):
         raise TypeError(f'f returned {type(y).__name__} for a Dual, not a Dual or a number')
-    value, slope = y.value, _result(y)
+    value, slope = y.value, _result(y, run)
     smooth = value.decoration >= Decoration.DAC and slope.decoration >= Decoration.DAC
     return value.interval, slope.interval, smooth
 
