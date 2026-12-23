@@ -3,11 +3,13 @@ type: Decision
 id: D-150
 title: mixed + - * / to nearest fill the gaps the exact result does not have
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-72]
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:7d87ff03ff0b38978ca77c7d5d2316de091deb72d72d7dd2849b4ecb82fce24a
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 `+ - * /` of a `MultiInterval` with floats and exact numbers mixed leave a gap to nearest only where the exact result has one, as D-144 has it for `%`. The calls made in building it (IV-72):

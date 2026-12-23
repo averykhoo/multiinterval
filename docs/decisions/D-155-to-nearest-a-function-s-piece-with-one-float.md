@@ -3,11 +3,13 @@ type: Decision
 id: D-155
 title: To nearest, a function's piece with one float and one exact end holds the value at both
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-85]
 decided: 2026-12-23
 session: 2026-12-22a
 body_sha: sha256:bd3985c0b981b68361fcd5f4db9f13d5555e24ac1ee288613a5edf69e7c75fa7
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 To nearest, a `MultiInterval` piece with one float and one exact end holds f at each closed end, for every one-argument function, `rootn` and `log` to a base (IV-85). The calls made in building it:

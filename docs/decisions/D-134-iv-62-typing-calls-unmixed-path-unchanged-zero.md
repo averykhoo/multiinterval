@@ -4,10 +4,12 @@ id: D-134
 title: 'IV-62 typing calls: unmixed path unchanged; % zero follows python; // interior integers need both ends exact'
 actor: claude-code/claude-opus-5-5
 decided: 2026-12-12
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-62]
 session: 2026-12-12b
 body_sha: sha256:b36da122057c90a0c8345d9eb331130204330f1a5d56f9eb08d4e53ea08f4029
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 Agent calls made building IV-62 (builder claude-code/claude-opus-5-5, coordinator session 2026-12-12b); PROVISIONAL until the owner reviews them. Evidence: docs/evidence/IV-62-64-67-verify-2026-12-12.md.

@@ -3,11 +3,13 @@ type: Decision
 id: D-148
 title: macOS CI is its own workflow and is not required for master
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-26]
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:39bfcf20b5d45b4422bfff19acf790dd7e39eabc94aee37e85e5a8f1bb64eb66
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 macOS leaves `ci.yml` for its own workflow, `macos.yml` (pushes of `master` and `claude/**`, never a PR or a `dependabot/` branch), and is not required before `master`.

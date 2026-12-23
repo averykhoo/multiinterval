@@ -5,10 +5,12 @@ title: "IV-69 crossing rule: keep D-29's crossed shape everywhere (option A), re
 actor: owner asked
 ruled_by: fable
 decided: 2026-12-13
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-69]
 session: 2026-12-12b
 body_sha: sha256:7a1ad7f82c288eefd0393190e3e2dea3f247426bc13a6333523f2ab08aacc7be
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 Owner, 2026-12-13 (D-137), asked for the IV-69 crossing rule to go to fable: "Get fables opinion"

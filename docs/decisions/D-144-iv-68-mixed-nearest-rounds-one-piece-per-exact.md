@@ -4,10 +4,12 @@ id: D-144
 title: "IV-68: mixed nearest % rounds one piece per exact piece, keeping python's float ends; all-float % unchanged"
 actor: claude-code/claude-opus-5-6
 tasks: [IV-68]
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:5d787334eb582bfba40c46e04d3467fe0c35e4f8089a39d85fab29ee7428a26e
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 Agent calls made building IV-68 (session 2026-12-22a), PROVISIONAL until the owner reviews them:

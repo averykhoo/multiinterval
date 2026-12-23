@@ -3,11 +3,13 @@ type: Decision
 id: D-157
 title: To nearest, a reverse op's piece with one float and one exact end holds the solution at both
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-87]
 decided: 2026-12-23
 session: 2026-12-22a
 body_sha: sha256:3d6c3318478e8a2fe7325d0781b995f39b0ed43e218b744bd2b475d796962072
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 To nearest, `sqr_rev`, `pown_rev`, `cosh_rev`, `sin_rev`, `cos_rev` and `tan_rev` of a `MultiInterval` piece with one float and one exact end hold the solution at each closed end, by the rule of D-155 item 1 (IV-87). The calls made in building it:

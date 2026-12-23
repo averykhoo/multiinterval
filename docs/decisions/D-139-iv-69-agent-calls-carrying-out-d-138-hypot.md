@@ -3,10 +3,12 @@ type: Decision
 id: D-139
 title: 'IV-69: agent calls carrying out D-138 (hypot point rule, closure exemption form, % flag tightening)'
 actor: claude-code/claude-opus-5-5
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 decided: 2026-12-13
 session: 2026-12-12b
 body_sha: sha256:059f50f56cd4279aad88ab43809052723e1fa025552c12d5a43e8f27b0e6fdc7
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 Agent calls made while carrying out D-138 (IV-69, 2.1.1), PROVISIONAL until the owner reviews them:

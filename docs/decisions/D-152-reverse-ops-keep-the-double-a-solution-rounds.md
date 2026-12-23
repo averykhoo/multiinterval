@@ -3,11 +3,13 @@ type: Decision
 id: D-152
 title: Reverse ops keep the double a solution rounds to; false gaps are closed where the absolute value decides
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-75]
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:c011fee1e94a81a5e1be49f3425e90030ddde459a095d2e5092ddc758ffa22c5
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 to nearest, with floats and exact numbers mixed, the reverse ops keep the double a solution rounds to, and the

@@ -13,9 +13,13 @@ write that heading by hand.
   the session ledger go through it; the old board rows are IV-1 to IV-22, found by their old names too.
 - 2.1.1 is on PyPI (2026-12-13). Session 2026-12-22a's work is on `master` since 2026-12-23 (`b8524f2`)
   and is not released: that waits for the owner's go. Every publish gets the D-93 installed trial.
-- Decisions D-148 to D-157 are PROVISIONAL and wait for the owner's review.
-- What is left on the board mostly waits for an owner's decision: IV-72 (all-float results), IV-75 item 1 (D-26),
-  IV-81 (D-116), IV-15's output form, IV-21 (deferred, D-128). IV-88 (NOW) can be built without the owner.
+- Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91) is on `claude/ecstatic-euler-uypenz` only; its merge
+  to `master` and the release of 2.2.0 each wait for the owner's go (D-158, D-159).
+- PROVISIONAL, for the owner's review: D-153 (recommended: accept) and D-160 to D-163. The other sixteen were accepted
+  on 2026-12-23 (D-159).
+- Left on the board: IV-93 (NOW: all-float results that miss a closed end's answer by one double; needs the owner's
+  go, D-134), IV-75 (item 1 is D-26's), IV-15 (n = 3 coverage; its output form is settled, D-158), IV-21 (deferred,
+  D-128).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
   lint (D-146).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the
@@ -30,7 +34,9 @@ write that heading by hand.
 
 ## Pushed state (2026-12-23; `git log origin/master..origin/claude/ecstatic-euler-uypenz` regenerates it)
 
-- `master` holds all work up to session 2026-12-23b: session 2026-12-22a's (`b8524f2`) and IV-89's test fix
+- The branch is ahead of `master` by session 2026-12-23c's work.
+- `master` (`9e4d0cc`, all its runs green) holds all work up to session 2026-12-23b: session 2026-12-22a's
+  (`b8524f2`) and IV-89's test fix
   (`c097878`), both merged on the owner's go. ci, macos and fuzz x10 were green on the branch for that code (`5cad008`).
   `b8524f2` itself is red in `fuzz` (IV-89, a wrong test oracle). See `master`'s own runs with `tools/ci_watch.sh`.
 - A macOS job on 3.14 or 3.12 that ends with 0 steps got no runner; it says nothing about the code (D-148).
@@ -41,15 +47,15 @@ write that heading by hand.
 
 - Gate on `8f1cbab` (2026-11-03): 27798 + 7188 passed (`tools/gate.py status` says what is green now). The fuzz
   and gate:gmpy2 phases run on 8 pytest-xdist workers (D34); prepush takes about 30 min.
-- CORE-MATH full check clean at `7baff96` (2026-12-12): 17959805 inputs, 3 directions, 0 mismatches, 4458 s; the
-  scalar evaluator has changed since (`tools/coremath.py status`).
+- CORE-MATH full check clean at `7baff96` (2026-12-12): 17959805 inputs, 3 directions, 0 mismatches, 4458 s; since
+  then only helpers it imports changed, not `elementary.py`, `rounding.py` or the backends (checked 2026-12-23).
 
 ## Release
 
 - 2.1.1 is the newest on PyPI (2026-12-13). The next one carries everything under `## Unreleased` in
   `CHANGELOG.md`, the Python 3.12.5 minimum (IV-70) among it, and needs the owner's go; `docs/runbooks/release.md`.
-- The scalar evaluator changed since the last full CORE-MATH check (2026-12-12, `7baff96`, clean): the owner
-  decides whether `tools/coremath.py check` runs first.
+- The scalar evaluator itself is unchanged since the last full CORE-MATH check (2026-12-12, `7baff96`, clean): one
+  more `tools/coremath.py check` on the release commit is a safeguard; the owner decides.
 
 ## Where things live
 

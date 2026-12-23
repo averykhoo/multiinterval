@@ -3,11 +3,13 @@ type: Decision
 id: D-156
 title: To nearest, each end of a mixed sum or difference is the outermost corner of its own piece
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-84]
 decided: 2026-12-23
 session: 2026-12-22a
 body_sha: sha256:5709238c76ed8c7f5c7721be5ab65717244923cd0bf5693e67cc5ddaf9751ecd
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 With floats and exact numbers mixed, to nearest, each end of `+`, `-` and `expand` is the outermost of the corners, each rounded by its own type, as D-153 has it for `fma` and `hypot` (IV-84). The calls made in building it:

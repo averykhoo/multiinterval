@@ -3,11 +3,13 @@ type: Decision
 id: D-149
 title: solve splits by the jacobian and narrows by F's own rows
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-15]
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:0c15649b03c133790e16d22dcdce6120a7bfd7391497f635c457f135ec26ad3f
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 `solve` bisects the coordinate that moves F most by the jacobian (a coordinate under 1/8 of the widest goes last), and where the preconditioned step does not halve the box it also narrows the box by F's own rows, reusing the jacobian and F(m) already computed. Two parts of earlier records no longer hold: D-20 (f), "wide components bisected first, round robin, then the widest", and the sentence of D-68 that measured kearfott's smear and did not take it (148 against 146 calls, 345 against 340).

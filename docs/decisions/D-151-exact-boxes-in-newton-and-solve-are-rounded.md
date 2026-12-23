@@ -3,11 +3,13 @@ type: Decision
 id: D-151
 title: Exact boxes in newton and solve are rounded outward; quotient derivatives are taken by sides
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-76]
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:e3db52aaf09eb342db79291df8647e009a30dd22a3428e9e5b4cecb9dec3439b
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 `newton` and `solve` on boxes whose ends are exact numbers no longer run without end, and the derivative of a

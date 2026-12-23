@@ -3,11 +3,13 @@ type: Decision
 id: D-154
 title: "IV-82: derivatives keep their digits at any magnitude, none outside an op's domain, a zero one stays zero"
 actor: claude-code/claude-opus-5-6
-decision_status: PROVISIONAL
+decision_status: ACCEPTED
 tasks: [IV-82]
 decided: 2026-12-22
 session: 2026-12-22a
 body_sha: sha256:39248287984aca78f2147bad28075693c538ac55b3d99d2e04431e9903a948bb
+accepted_by: claude-code/claude-opus-5-6
+covered_by: D-159
 ---
 
 The calls made in building IV-82 (derivatives in `autodiff.py`):

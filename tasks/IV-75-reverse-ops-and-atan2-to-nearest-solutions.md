@@ -9,7 +9,7 @@ deps: []
 source: session 2026-12-22a
 created: 2026-12-22
 moved: 2026-12-22a
-updated: 2026-12-22a
+updated: 2026-12-23c
 ---
 
 All to nearest, all there before IV-74, found while building and checking it (2026-12-22a).
@@ -23,3 +23,4 @@ All to nearest, all there before IV-74, found while building and checking it (20
 
 - 2026-12-22a (claude-code/claude-opus-5-6): 2026-12-22: also cosh (and by the same argument sech) leaves the false gap IV-72 filled for even powers, mixed operands: comparing |x| would fix it the same way. Periodic functions, atan2 and pow_rev1/2 not looked at for it.
 - 2026-12-22a (claude-code/claude-opus-5-6): items 2 to 4 are built, verified by another agent (PASS-WITH-NOTES) and merged, with cosh, sech, cos, sec and pow_rev1 besides (D-152). left: item 1, the owner's (D-26), and the gaps that turn on pi or an irrational power, which D-152 leaves on purpose
+- 2026-12-23c (claude-code/claude-opus-5-6): 2026-12-23: the narrow form was not built with IV-88 (D-158 step 2): it did not follow easily. pown_rev(c, 2, x) with c = (1, 1.0000000000000002] and x = [1 + 1e-40, inf] shows it is not only periodic, and mul_rev and pow_rev keep no results per piece of c. A partial rule for periodic ops with a very far x would be cheap and would fix the 10**400 example (D-163 item 5).
