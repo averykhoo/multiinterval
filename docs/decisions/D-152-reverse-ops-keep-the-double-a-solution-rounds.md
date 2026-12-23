@@ -22,3 +22,7 @@ following D-150). the calls made on the way, for the owner's review:
    two irrational ends touch, for a gap one double wide.
 3. **item 1 (D-26: a second solution in a part of x that already has one in the result) is not done**: it would change
    an owner decision. it now applies to these ops as well.
+
+## Amendments
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** item 1: such a call now gives a `PrecisionLimitWarning` naming the op, unless something else proves a solution; its result is unchanged (IV-91, D-159).
