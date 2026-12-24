@@ -9,7 +9,7 @@ deps: []
 source: session 2026-11-02a
 created: 2026-11-02
 moved: 2026-11-02a
-updated: 2026-12-12b
+updated: 2026-12-23c
 ---
 
 Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, section "still owed", bullet 13 of 14. Source tag: M16e. The bullet below is verbatim.
@@ -27,3 +27,4 @@ Imported 2026-11-02 (CE-11 adoption of intervals) from `HANDOFF.md` at fa4cf12, 
 ## Log
 
 - 2026-12-12b (claude-code/claude-opus-5-5): Owner 2026-12-12 (D-128): '21 is cpu bound, defer for now'.
+- 2026-12-23c (claude-code/claude-opus-5-6): Narrowed (owner's go, 2026-12-24): what is left is one check, the differential against gmpy2 3 when it ships, before backend.CEILING and the [test] pin move. CI's gate-gmpy2 job covers the current gmpy2 on x86 and aarch64; the README quotes no speed number.

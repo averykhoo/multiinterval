@@ -22,3 +22,5 @@ All-float results must stay identical.
 D-157, D-163; multiinterval/reverse.py (`_periodic_hull`)
 
 ## Log
+
+- 2026-12-23c (claude-code/claude-opus-5-6): After 2.2.0 (owner's go). A prototype by a Fable agent, .scratch/2026-12-23c/board_iv94_reverse_prototype.py: _leap verifies a floor_over_pi hint, 1147 ms to 5 ms at 1e300, 650 random far calls without a difference.
