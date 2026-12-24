@@ -83,13 +83,14 @@ doubles, about 2e34. a first derivative can come out infinite where the true one
 1e200 gives `[inf]`, the true value about 923. in nested derivatives (the second, third and so on) with factors above
 about 1e154, one can come out empty, infinite or of the wrong sign where the true value is a double.
 
-`derivative`, `gradient` and `jacobian` warn `IndeterminateResultWarning`, once per outermost call, in two cases: a float
-0.0 derivative was kept beside an overflowed factor (also where the 0.0 was exact all along, as that of `x * 1.0 - x`), and
-a nested derivative came out infinite after an overflow (also where the true value is past the doubles). they miss some
-overflows rather than take a pole for one, a first derivative that is infinite has no warning, an empty one often has
-the warning of the op that emptied it but not always (the second derivative of `(1 / t).atan()` at 1e-200 is `{}` with
-none), and ops on a `Dual` by hand warn of neither. results too small for the doubles lose digits or are 0.0 with no
-warning
+`derivative`, `gradient` and `jacobian` may warn `IndeterminateResultWarning`, once per outermost call, in two cases: a
+float 0.0 derivative was kept beside an overflowed factor (also where the 0.0 was exact all along, as that of
+`x * 1.0 - x`), and a nested derivative came out infinite after an overflow (also where the true value is past the
+doubles). the known misses: an overflow in an op with a pole, on an operand that holds 0; a power with a set or a `Dual`
+as its exponent that itself overflows (`1e200 ** (2 + x * 1e-200 * 1e-200)` at 1.0 is `[0.0]`, truly about 460); some
+zeros kept inside nested derivatives; an infinite first derivative; an empty one, which often has the warning of the op
+that emptied it but not always (the second derivative of `(1 / t).atan()` at 1e-200 is `{}` with none); ops on a `Dual`
+by hand; and results too small for the doubles, which lose digits or are 0.0
 
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
 numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this)
@@ -373,13 +374,13 @@ class _Tangent:
         return self._made([b - a for a, b in self._beside(other)])
 
     def __mul__(self, other: Any) -> '_Tangent':
-        return self._made([a * b for a, b in self._beside(other)])
+        return self._made([a * b for a, b in self._beside(other)], other)
 
     def __rmul__(self, other: Any) -> '_Tangent':
         return self._made([b * a for a, b in self._beside(other)])
 
     def __truediv__(self, other: Any) -> '_Tangent':
-        return self._made([a / b for a, b in self._beside(other)])
+        return self._made([a / b for a, b in self._beside(other)], other)
 
     def __rtruediv__(self, other: Any) -> '_Tangent':
         return self._made([b / a for a, b in self._beside(other)])
@@ -1433,7 +1434,7 @@ def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
     """
     if isinstance(du, _Tangent) or isinstance(dv, _Tangent):
         like = du if isinstance(du, _Tangent) else dv
-        return like._made([_quotient_rule(u, v, q, a, b) for a, b in _both(du, dv)])
+        return like._made([_quotient_rule(u, v, q, a, b) for a, b in _both(du, dv)], dv if like is du else du)
 
     if _is_zero(dv):
         return (du - u * dv) / v  # `u dv` is 0, but empty or trv where u is infinite, as in `u * v`
@@ -1630,7 +1631,7 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
     if not isinstance(du, _Tangent) and not isinstance(dv, _Tangent):
         return _new(value, rule(du, dv))
     like = du if isinstance(du, _Tangent) else dv
-    return _new(value, like._made([rule(a, b) for a, b in _both(du, dv)]))
+    return _new(value, like._made([rule(a, b) for a, b in _both(du, dv)], dv if like is du else du))
 
 
 def _seeds(box: Tuple[Any, ...], run: _Pass, seeds: Any) -> List[Dual]:

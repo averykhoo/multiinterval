@@ -2,6 +2,7 @@
 the two warnings of a derivative to nearest that may be wrong because a step left the doubles (IV-92, IV-98; D-154): a
 0.0 kept beside an overflowed factor, and a nested derivative that came out infinite. they change no result
 """
+import contextvars
 import math
 import warnings
 
@@ -96,6 +97,24 @@ def test_an_underflowed_partial_beside_a_term_that_lacks_the_variable_warns():
     assert [str(w.message).startswith(ZERO) for w in seen] == [True]
 
 
+BINARY = [lambda x, e: x + e, lambda x, e: e + x, lambda x, e: x - e, lambda x, e: e - x, lambda x, e: x * e,
+          lambda x, e: e * x, lambda x, e: x / e, lambda x, e: e / x, lambda x, e: x ** e, lambda x, e: e ** x]
+
+
+@pytest.mark.parametrize('op', BINARY)
+def test_an_underflow_in_either_operand_is_kept_track_of(op):
+    result, seen = ours(lambda: gradient(lambda x, y: (1000 + op(x, 2 + y * 1e-200 * 1e-200)).exp(), [2.0, 1.0]))
+    assert str(result[1]) == '[0.0]'
+    assert [str(w.message).startswith(ZERO) for w in seen] == [True]
+
+
+def test_a_context_kept_from_a_call_that_is_over_still_warns():
+    kept = []
+    derivative(lambda t: (kept.append(contextvars.copy_context()), t)[1], 1.0)
+    _, seen = ours(lambda: kept[0].run(derivative, underflowed, 1.0))
+    assert [str(w.message).startswith(ZERO) for w in seen] == [True]
+
+
 def test_once_for_several_derivatives_of_one_call():
     for go in (lambda: gradient(lambda x, y: underflowed(x) + underflowed(y), [1.0, 1.0]),
                lambda: jacobian(lambda x, y: (underflowed(x), underflowed(y)), [1.0, 1.0])):
@@ -114,6 +133,7 @@ def test_is_a_tripwire():
     lambda: nth(steep, 3)(O(1e-60)),
     lambda: nth(lambda t: t.exp(), 2)(O(1000.0)),
     lambda: derivative(underflowed, DecoratedInterval(O(1.0))),
+    lambda: derivative(lambda t: (1000 + t * t).exp(), O(0.0)),
 ])
 def test_the_outward_class_does_not_warn(go):
     assert ours(go)[1] == []
