@@ -10,7 +10,8 @@ IV-85 (`test_mixed_function_ends.py`)
   next to a solution, the same set cut by x, and besides it only the doubles of D-26, where a part of x would be left
   empty
 * `mul_rev` with both operands mixed: every quotient of two closed ends, exactly
-* what does not change: all-float and all-exact c, `OutwardMultiInterval`, the decorated op
+* what does not change: all-float and all-exact c (but that a hull, D12, holds the solving ends of x: IV-93,
+  `test_far_hull_ends.py`), `OutwardMultiInterval`, the decorated op
 
 `pow_rev1` and `pow_rev2` round every end when an operand has a float (D-62), so they are not here
 """

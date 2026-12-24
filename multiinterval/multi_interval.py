@@ -366,6 +366,13 @@ class MultiInterval:
         MultiInterval.parse('(-5, 0]')
         >>> -7 % MultiInterval(2, 5)  # just below y = 7/2, -7 mod y = 2y - 7 nears 7/2
         MultiInterval.parse('[0, 7/2)')
+
+        to nearest, the exact result's ends are rounded and an open one stays open, so python's rounded answer at a
+        point of an operand, a closed end too, can be that double and lie outside (IV-93). -1e-20 % 0.1 is just below
+        0.1, which the set never attains:
+
+        >>> MultiInterval(-0.3, -1e-20, start_closed=False) % 0.1, -1e-20 % 0.1
+        (MultiInterval.parse('[0.0, 0.1)'), 0.1)
         """
         return self._binary(other, modulo.mod)
 
@@ -379,6 +386,15 @@ class MultiInterval:
 
         >>> MultiInterval(1, 2, end_closed=False) // 1
         MultiInterval.parse('[1]')
+
+        to nearest, a quotient past the doubles rounds onto an infinity that the result's open end does not hold, as
+        for `%` (IV-93); here -1e300 // 1e-10 is -inf:
+
+        >>> y = MultiInterval(0.0, 1e-10, start_closed=False)
+        >>> import warnings
+        >>> with warnings.catch_warnings(action='ignore'):  # HullWarning: too many integers to list
+        ...     MultiInterval(-1e300, -1.0) // y, -1e300 // 1e-10
+        (MultiInterval.parse('(-inf, -10000000000.0]'), -inf)
         """
         return self._binary(other, modulo.floordiv)
 

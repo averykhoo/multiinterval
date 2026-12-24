@@ -360,6 +360,21 @@ Interval(float('-inf'), float('inf'))
 
   ```
 
+  to nearest, the ends are the exact result's, rounded, and an open one stays open: python's float answer at a point
+  of an operand can be that very double and lie outside the result, at a closed end too: in `%`, in `//` where a
+  quotient passes the largest double, and in a reverse op beside an end of `x`:
+
+  ```python
+  >>> MI(-0.3, -1e-20, start_closed=False) % 0.1, -1e-20 % 0.1     # -1e-20 mod 0.1 is just below 0.1
+  (MultiInterval.parse('[0.0, 0.1)'), 0.1)
+  >>> import warnings
+  >>> y = MI(0.0, 1e-10, start_closed=False)
+  >>> with warnings.catch_warnings(action='ignore'):           # a HullWarning: too many integers
+  ...     MI(-1e300, -1.0) // y, -1e300 // 1e-10
+  (MultiInterval.parse('(-inf, -10000000000.0]'), -inf)
+
+  ```
+
   to nearest, as python's float, a value past the largest double is `inf` (`MultiInterval(1e308) * 10`
   is `[inf]`, the point, so `& (0, inf)` leaves nothing); the outward class keeps it as `(MAX, inf)`.
   the reverse ops meet `x` before rounding, as 1788 does: a part of the answer inside `x`

@@ -8,8 +8,10 @@ order of the values, and `compare` is left to the one corner where it is still n
 flags, no exact end among them)
 
 * the new ends equal the old ones (a test-local copy of the old rule over `elementary.compare`) on drawn
-  exact and float ends, both outward and to nearest
-* `compare` is not called, except in the tie corner of two float ends (a spy)
+  exact and float ends, both outward and to nearest, but that two float ends to nearest whose values tie give the
+  closed one (IV-93)
+* `compare` is not called (a spy)
+* to nearest, all of floats: the image holds the value at each closed end (IV-93)
 * a float end beside an exact one: the outer of the two ends' own results, without `compare` (IV-81)
 * the tie rule: sin over [0, a rational just below pi] keeps the exact end 0, closed
 * where two ends give one value, which end comes first decides nothing: cos over [-x, x] with x a float at one end
@@ -77,10 +79,14 @@ def test_lower_end_equals_the_old_rule(name, outward, a, b):
     if f._rounds_directed(a[0]) != f._rounds_directed(b[0]):
         return  # the old rule took one end, now it is the outer of the two (IV-81): the tests of that at the end
     ends = [a, b]
-    assert f.lower_end(ends, UP) == f.end(*old_lower_end(f, ends, -1), UP)
-    if name == 'cos' and (0.0, True) in ends and f.end(*a, DOWN)[0] == f.end(*b, DOWN)[0] == 1:
-        return  # the exact 1 of a closed 0.0 (IV-97) and a cos that rounds to 1: DOWN is never asked with an end at 0
-    assert f.lower_end(ends, DOWN) == f.end(*old_lower_end(f, ends), DOWN)
+    for want in (UP, DOWN):
+        if want == DOWN and name == 'cos' and (0.0, True) in ends and f.end(*a, DOWN)[0] == f.end(*b, DOWN)[0] == 1:
+            return  # the exact 1 of a closed 0.0 (IV-97) and a cos that rounds to 1: DOWN is never asked with an end at 0
+        old = f.end(*old_lower_end(f, ends, -want), want)
+        one, other = f.end(*a, want), f.end(*b, want)
+        if not f._rounds_directed(a[0]) and one[0] == other[0] and one[1] != other[1]:
+            old = old[0], True  # two ends to nearest, tied: the closed one's value is in the result (IV-93)
+        assert f.lower_end(ends, want) == old
 
 
 @pytest.mark.parametrize('name', ['cos', 'sec'])
@@ -141,21 +147,23 @@ def test_compare_is_not_called_on_exact_ends(spy, name):
     assert spy == []
 
 
-def test_compare_is_called_in_the_tie_corner_only(spy):
-    """two float ends, to nearest, whose values round to the same double with different flags"""
+@pytest.mark.parametrize('flip', [False, True])
+def test_two_float_ends_to_nearest_whose_values_tie_give_the_closed_one(spy, flip):
     f = functions._Function('sin', False, None)
-    x = 1e-30
-    a, b = (1.5, True), (1.5000000000000002, False)
-    assert f.end(*a, DOWN)[0] == f.end(*b, DOWN)[0]
-    assert f.lower_end([a, b], DOWN) == f.end(*old_lower_end(f, [a, b]), DOWN)
-    assert len(spy) >= 2  # the old call above, and the new one
-    spy.clear()
-    f.lower_end([(x, True), (x * 2, True)], DOWN)  # the doubles differ: no compare
-    f.lower_end([(Fraction(x), True), (Fraction(x) + Fraction(1, 2 ** 200), False)], DOWN)  # equal doubles, both open
-    f.lower_end([(x, True), (Fraction(x) + Fraction(1, 2 ** 200), False)], DOWN)  # a float end and an exact one (IV-81)
+    ends = [(1.5, True), (1.5000000000000002, False)]
+    assert f.end(*ends[0], DOWN)[0] == f.end(*ends[1], DOWN)[0]
+    assert f.lower_end(ends[::-1] if flip else ends, DOWN) == (0.9974949866040544, True)
     assert spy == []
-    f.lower_end([a, b], DOWN)
-    assert len(spy) == 1
+
+
+def test_the_tie_of_a_float_zero_and_an_exact_end_is_decided_without_compare(spy):
+    """outward, sin of 0.0 and of a rational 1100 bits below pi both round DOWN to 0.0: the closed one is the end"""
+    pi = Fraction(elementary._pi(1200)[0], 2 ** 1200)
+    b = Fraction(round((pi - Fraction(1, 2 ** 1100)) * 2 ** 1200), 2 ** 1200)
+    f = functions._Function('sin', True, None)
+    assert f.lower_end([(0.0, True), (b, False)], DOWN) == (0.0, True)
+    assert f.lower_end([(b, False), (0.0, True)], DOWN) == (0.0, True)
+    assert spy == []
 
 
 def test_an_exact_end_beside_a_rounded_one_is_decided_without_compare(spy):
@@ -288,9 +296,36 @@ def test_cos_holds_the_value_at_a_float_end_and_at_an_exact_one(piece, wanted):
     assert repr((-piece).cos()) == repr(result)
 
 
-def test_an_all_float_piece_keeps_its_open_end():
-    """`(0.0, 2 pi]`: both ends round by one rule, so the lesser value decides, as before"""
-    assert repr(M(0.0, 2 * math.pi, start_closed=False).cos()) == repr(M.parse('[-1, 1.0)'))
+@pytest.mark.parametrize('name, piece, wanted', [
+    ('cos', M(0.0, 2 * math.pi, start_closed=False), '[-1, 1.0]'),
+    ('sin', M(-math.pi / 2, 3 * math.pi / 2, start_closed=False), '[-1.0, 1]'),
+    ('cos', M(-1.0, math.nextafter(1.0, 0.0), start_closed=False), '[0.5403023058681398, 1]'),
+])
+def test_an_all_float_piece_holds_the_value_at_its_closed_end(name, piece, wanted):
+    """the open end's double is the closed end's too, and reaches further (IV-93)"""
+    for x, shown in ((piece, M.parse(wanted)), (-piece, M.parse(wanted) if name == 'cos' else -M.parse(wanted))):
+        assert repr(getattr(x, name)()) == repr(shown)
+
+
+NEAR_EXTREMA = st.builds(lambda k, n: k * math.pi / 2 + n * math.ulp(k * math.pi / 2),
+                         st.integers(-6, 6), st.integers(-3, 3)) | st.floats(-1e-8, 1e-8) | FLOAT
+
+
+@pytest.mark.parametrize('name', ['sin', 'cos', 'tan', 'sec', 'csc', 'cot'])
+@given(a=NEAR_EXTREMA, b=NEAR_EXTREMA, a_closed=st.booleans(), b_closed=st.booleans())
+@example(a=0.0, b=2 * math.pi, a_closed=False, b_closed=True)
+@example(a=-math.pi / 2, b=3 * math.pi / 2, a_closed=False, b_closed=True)
+@settings(max_examples=300, deadline=None)
+def test_an_all_float_image_holds_the_value_at_each_closed_end(name, a, b, a_closed, b_closed):
+    if a > b:
+        a, b, a_closed, b_closed = b, a, b_closed, a_closed
+    if a == b:
+        return
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        result = getattr(M(a, b, start_closed=a_closed, end_closed=b_closed), name)()
+        for end, closed in ((a, a_closed), (b, b_closed)):
+            assert not closed or getattr(M(end), name)().issubset(result), end
 
 
 @pytest.mark.parametrize('name, piece, wanted', [
@@ -321,12 +356,3 @@ def test_a_mixed_piece_takes_the_outer_of_the_two_ends(name, a, b):
         assert repr(got) == repr(f.lower_end([b, a], want))
         assert all((v - got[0]) * want <= 0 for v, _ in ends)
         assert got[1] == any(closed for v, closed in ends if v == got[0])
-
-
-def test_two_floats_the_meter_cannot_order_give_the_end_closed(monkeypatch):
-    """closed and warned (D-116). no two doubles run the default budget out, so the give-up is put in by hand"""
-    f = functions._Function('cos', False, None)
-    ends = [(-1.0, False), (math.nextafter(1.0, 0.0), True)]
-    assert f.lower_end(ends, DOWN) == (0.5403023058681398, False)
-    monkeypatch.setattr(elementary, 'compare', lambda *args: 0)
-    assert f.lower_end(ends, DOWN) == (0.5403023058681398, True)

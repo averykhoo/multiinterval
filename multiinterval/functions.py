@@ -387,48 +387,38 @@ class _Function:
 
         why that is exact for two ends that round by one rule: rounding is monotone, so `round(f(a)) < round(f(b))` in one
         direction implies `f(a) < f(b)`, and the rounding of the lesser of two values is the lesser of their roundings.
-        so the order of the two values is read from the two doubles `end` already returns, and no value is compared at
-        more than 64-odd bits (the old `elementary.compare` ran two enclosures until they separated, which for two values
-        a few 2^-K apart is K bits; cos over [-1/3, 1/3 + 2^-64000] timed out). when the doubles are equal:
+        so the order of the two values is read from the two doubles `end` already returns, and no value is compared
+        (`elementary.compare` ran two enclosures until they separated, which for two values a few 2^-K apart is K
+        bits; cos over [-1/3, 1/3 + 2^-64000] timed out). where one end is rounded to nearest (a float end of a
+        non-outward class) and the other in the `want` direction, the doubles do not order the values, and they need
+        no order: the outer of the two results is the end, so that the piece holds the value at each closed end, as
+        the other functions do (`reaching`, D-155, D-158, IV-81). so `[-1.0, 1 - 10**-30]` starts below cos -1.0's
+        double, at the enclosure of the exact end's cos
 
-        * one end's value is exact (an int or Fraction, `exact` gave it, e.g. sin 0) and the other's was rounded in
-          the `want` direction from an exact irrational one: the rounded value r (DOWN: the largest double below the
-          irrational) equal to the exact one means the irrational is strictly above it (UP: strictly below), so the
-          exact end is the lower for DOWN and the higher for UP: no compare. so too where both are open, or the type
-          would turn on which end comes first (IV-79)
-          (a closed float 0.0 of cos is the exact 1 as well, beside a float end rounded to nearest: only UP is asked
-          there, and 1 is the maximum, so it is the end)
-        * else, the flags equal too, the two ends give the same result and either is returned
-        * else (both rounded to nearest, two float ends) `elementary.compare` decides: floats are short, so it settles
-          in a few thousand bits, far inside its meter's budget
+        when the doubles are equal:
 
-        where one end is rounded to nearest (a float end of a non-outward class) and the other in the `want` direction,
-        the doubles do not order the values, and they need no order: the outer of the two results is the end, so that
-        the piece holds the value at each closed end, as the other functions do (`reaching`, D-155, D-158, IV-81). equal,
-        it is the closed one, then the exact one. so `[-1.0, 1 - 10**-30]` starts below cos -1.0's double, at the
-        enclosure of the exact end's cos
+        * the flags differ: the closed end's. rounded to nearest, its value is r, so r is in the result; rounded in the
+          `want` direction and still closed, its value is r exactly, the other's r or beyond it (IV-93, D-162)
+        * else one end's value is exact (an int or Fraction, `exact` gave it, e.g. sin 0): the exact end, or the type
+          would turn on which end comes first (IV-79). (a closed float 0.0 of cos is the exact 1 as well, beside a
+          float end rounded to nearest: only UP is asked there, and 1 is the maximum, so it is the end)
+        * else the two ends give the same result and either is returned
 
         cos is even, so over [-x, x] the two ends share one value, the only way two points do: it is closed if either end
         is there (the union of the two halves' images, as cosh, sech and an even power give it, IV-79)
         """
         (a, a_closed), (b, b_closed) = ends
-        one_rule = self._rounds_directed(a) == self._rounds_directed(b)
-        if one_rule and self.name == 'cos' and a == -b:
+        if self.name == 'cos' and a == -b and self._rounds_directed(a) == self._rounds_directed(b):
             return self.end(a, a_closed or b_closed, want)
         end_a, end_b = self.end(a, a_closed, want), self.end(b, b_closed, want)
         (va, ca), (vb, cb) = end_a, end_b
         if va != vb:
             return end_a if (va < vb) == (want == DOWN) else end_b
-        if not one_rule and ca != cb:
+        if ca != cb:
             return end_a if ca else end_b
         if is_float(va) != is_float(vb):  # one end exact, the other rounded onto it
             return end_b if is_float(va) else end_a
-        if ca == cb:
-            return end_b
-        order = elementary.compare(self.name, a, b, self.name)
-        if order == 0:  # the meter ran out (D-116), which no two doubles make it do at its default budget
-            return va, True
-        return end_a if order * -want < 0 else end_b
+        return end_b
 
     def _rounds_directed(self, x: Any) -> bool:
         """whether `end` rounds x's value in the `want` direction (an exact x, or a float x of an outward class), not to nearest"""
