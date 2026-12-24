@@ -22,10 +22,15 @@ write that heading by hand.
   the full CORE-MATH check passed (2026-12-24, 0 mismatches). IV-98 came out of it.
 - Release 2.2.0: the owner pushes the tag from their own machine, the cloud cannot.
 - No decision awaits review: D-166 was accepted with that change (D-168).
-- IV-93 (D-171): built and verified, on the branch, not on `master`: that merge needs the owner's go. ci and fuzz are
-  green at `f33f4dd`.
-- D-172: two derivative warnings (IV-92, IV-98) are being built, before 2.2.0.
-- Left on the board: IV-98 (NOW), IV-94 (after 2.2.0), IV-75 (item 1 only, D-26's), IV-21 (the gmpy2 3 check only).
+- IV-93 (D-171) and the two derivative warnings (D-172; IV-98 closed, IV-92 keeps the real fix): built and verified,
+  on the branch, not on `master`: that merge needs the owner's go. ci, macos and fuzz x10 are green at `4f60cea`.
+- Left on the board: IV-75 (NOW only because NOW holds one; item 1, D-26's), IV-94 (after 2.2.0), IV-21 (the gmpy2 3
+  check only), IV-66, IV-92.
+- Asked in chat, unanswered (the Fable behaviour review, nothing blocks 2.2.0). Before the release: (1) sum up and
+  group the CHANGELOG's Unreleased; (2) `Dual.constant(2.0)` raises TypeError; (3) stop documenting the 3-tuple
+  `from_pieces` form. Later, on the board: (4) `newton` on a continuum returns thousands of roots with no signal;
+  (5) operands in a warning's text defeat Python's dedupe; (6) warnings name internal ops (`div`, `floor`);
+  (7) for 3.0, `MI(1) == 1` is False (D-40).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
   lint (D-146).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the

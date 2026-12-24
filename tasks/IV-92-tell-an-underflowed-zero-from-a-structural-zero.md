@@ -22,3 +22,5 @@ The cheap fix (only an exact zero stays zero) breaks (1000 + x*0).exp(), which i
 .scratch/2026-12-23c/fable2.md section 4; D-154
 
 ## Log
+
+- 2026-12-23c (claude-code/claude-opus-5-6): D-172: the wrong 0 now warns (939be3c, 9522eef, 4f60cea; ci and fuzz x10 green at 4f60cea). The 0 itself is still wrong: a real fix stays here.

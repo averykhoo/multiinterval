@@ -3,12 +3,12 @@ type: Task
 id: IV-75
 title: 'Reverse ops and atan2 to nearest: solutions beside an end of x, a one-double gap, a slow far x'
 brief: small corners left by IV-74; item 1 would change D-26
-pri: LATER
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
-moved: 2026-12-22a
+moved: 2026-12-23c
 updated: 2026-12-23c
 ---
 
