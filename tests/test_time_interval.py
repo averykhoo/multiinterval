@@ -1168,3 +1168,12 @@ def test_a_slice_and_a_constructor_never_mix_kinds():
         for make in (D, lambda x, y: D()[x:y], lambda x, y: (~D())[x:y]):
             with pytest.raises(TypeError, match='cannot mix naive and aware'):
                 make(a, b)
+
+
+def test_only_an_aware_read_out_names_the_display_zone():
+    """IV-97: a duration's and a naive datetime's OverflowError named one too"""
+    far = M(0, 10 ** 30)
+    for x, clause in ((T.from_seconds(far), ''), (D.from_seconds(far), ''),
+                      (D.from_seconds(far, tz=datetime.timezone.utc), r' \(in the display zone\)')):
+        with pytest.raises(OverflowError, match=f'is outside the range of (timedelta|datetime){clause}; `sup_seconds`'):
+            x.sup

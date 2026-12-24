@@ -4,7 +4,7 @@ and its derivative, each a set
 
 `Dual.variable(x)` seeds the derivative with `[1]`; then every op on a `Dual` computes the op's set on
 the value and the chain rule's set on the derivative, with the library's own arithmetic. so for `f`
-written with `+ - * / **`, `abs` and the elementary functions, `f(Dual.variable(X)).derivative`
+written with `+ - * / **`, `abs` and the elementary functions of one argument (no `atan2` or `hypot`), `f(Dual.variable(X)).derivative`
 encloses `{f'(x) : x ∈ X, every op of f differentiable at its argument there}`: every piece of every
 sub-expression is evaluated as a set, and the sets enclose, exactly for int and Fraction and outward in
 an `OutwardMultiInterval` (to nearest in a `MultiInterval` with float ends, which is not an enclosure).
@@ -607,8 +607,9 @@ def _worst(d: Any) -> Decoration:
 class Dual:
     """
     a value and its derivative, each a `MultiInterval` (either class) or a `DecoratedInterval`, the
-    two of one kind. immutable; the ops are the arithmetic dunders, `abs`, `**` and the elementary
-    functions of `MultiInterval`, each with its chain rule (see the module docstring)
+    two of one kind. immutable; the ops are `+ - * / **`, `abs`, `reciprocal` and the elementary functions of
+    one argument (`log(base)` and `rootn(n)` too), each with its chain rule (see the module docstring). it has no
+    `atan2`, `hypot`, `fma`, `minimum`, `maximum`, `%`, `//`, `sign` or rounding (`floor`, `round`, ...)
     """
     __slots__ = ('_value', '_derivative')
     _value: Any

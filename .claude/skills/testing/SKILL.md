@@ -80,8 +80,8 @@ processes inflate (one failed under `-n 4` in the 2026-10-06 study)
     $PY tools/gate.py plan                     # nothing / dirty, or docs|fuzz and gmpy2 joined by +: what prepush reads
 
 statuses: PASSED (rc 0 and a passing pytest summary), FAILED, INCONSISTENT (rc 0 without one),
-MOVED (the code changed while it ran: it counts for nothing; do not edit sources during a run),
-INTERRUPTED. a log with no row is a run killed or still running. every phase but `gate:gmpy2` removes
+MOVED (the code changed while it ran; do not edit sources during a run), INTERRUPTED. these two count for
+nothing: an earlier verdict on the same ids stands. a log with no row is a run killed or still running. every phase but `gate:gmpy2` removes
 `MULTIINTERVAL_BACKEND` (CI's gate and fuzz run the pure path); all set the fuzz variables from the phase name.
 
 `gate:gmpy2` (owner, Q16(e), 2026-10-03) is the whole suite, one call, with `MULTIINTERVAL_BACKEND=gmpy2`

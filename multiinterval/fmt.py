@@ -192,7 +192,7 @@ def _tokenize(text: str) -> List[Tuple[str, str]]:
                 at = unended.end()
                 raise ValueError(f'cannot parse {_shown(text)!r} at position {at}: a number must end at white '
                                  f'space, punctuation or the end of the text, not {text[at:at + 10]!r}')
-            raise ValueError(f'cannot parse {text!r} at position {pos}: {text[pos:pos + 10]!r}')
+            raise ValueError(f'cannot parse {_shown(text)!r} at position {pos}: {text[pos:pos + 10]!r}')
         tokens.append(('num', match['num']) if match['num'] is not None else ('punct', match['punct']))
         pos = match.end()
     return tokens
@@ -205,7 +205,7 @@ class _Parser:
         self.pos = 0
 
     def error(self, message: str) -> ValueError:
-        return ValueError(f'cannot parse {self.text!r}: {message}')
+        return ValueError(f'cannot parse {_shown(self.text)!r}: {message}')
 
     def peek(self) -> Tuple[Any, Any]:
         return self.tokens[self.pos] if self.pos < len(self.tokens) else (None, None)
@@ -238,8 +238,10 @@ class _Parser:
                 separator = self.take()[1]
                 continue
             else:
+                if value in ('}', ']', ')'):  # no separator would help
+                    raise self.error(f'unexpected {value!r}')
                 if items and separator is None:
-                    raise self.error(f'two items need ",", ";", "|" or "∪" between them, before {value!r}')
+                    raise self.error(f'two items need ",", ";", "|" or "∪" between them, before {_shown(value)!r}')
                 found.extend(self.item())
                 items += 1
                 separator = None
@@ -268,7 +270,7 @@ class _Parser:
                 if self.peek()[0] != 'num':  # `[1,]`
                     raise self.error(f'{separator!r} after the last number')
             elif self.peek()[0] == 'num':  # Q23: white space alone is no separator
-                raise self.error(f'two numbers need "," or ";" between them, before {self.peek()[1]!r}')
+                raise self.error(f'two numbers need "," or ";" between them, before {_shown(self.peek()[1])!r}')
         kind, close = self.take()
         if close not in (']', ')'):
             raise self.error(f'expected "]" or ")", got {close!r}')

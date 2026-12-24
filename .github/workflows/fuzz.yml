@@ -40,8 +40,8 @@ jobs:
   fuzz:
     runs-on: ubuntu-latest
     # measured 2026-09-27 at dbec908 on the laptop: the suite at x10 took 84 min (5037 s), and
-    # x100 extrapolates to 13-16 h, past the hosted runner's 360-min ceiling. x10 keeps the weekly
-    # run cheap; a dispatch above about x20 needs timeout-minutes raised first (360 at most)
+    # x100 extrapolates to 13-16 h, past the hosted runner's 360-min ceiling. x10 keeps a push's
+    # run to about an hour; a dispatch above about x20 needs timeout-minutes raised first (360 at most)
     timeout-minutes: 180
     env:
       HYPOTHESIS_PROFILE: fuzz

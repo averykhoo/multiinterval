@@ -47,7 +47,8 @@ since the base.
 what a row does not see: gitignored files (`.hypothesis/`, so the fuzz database a run replayed),
 the installed packages and python (recorded in the row's facts, never matched), and anything that
 changes while a run is in progress, which is why the ids are taken again at the end and a run
-whose code moved is recorded MOVED and counts for nothing either way.
+whose code moved is recorded MOVED. it and an INTERRUPTED run count for nothing either way: a verdict
+earned before one, on the same ids, stands.
 
 a verdict is keyed by (phase, id), never by phase alone (zanzibar 2026-08-17): re-running a phase
 on other code must not erase the green earned on this code, and a phase re-run red on the same code
@@ -95,6 +96,7 @@ BACKEND_FILES = ('multiinterval/_gmpy2.py', 'multiinterval/backend.py', 'multiin
 # recorded in the row's facts, never matched. the gate's own phases stay serial: CLAUDE.md's gate is plain pytest
 WORKERS_VAR = 'GATE_WORKERS'
 DEFAULT_WORKERS = 8
+NO_VERDICT = ('MOVED', 'INTERRUPTED')  # statuses of a run that says nothing about the code
 FLOOR_RATIO = 0.95  # a run passing fewer than this share of the phase's last PASSED count is INCONSISTENT
 FLOOR_VAR = 'GATE_ALLOW_FEWER'  # set (non-empty) to record a run below the floor, for a deliberate test removal
 COUNT_RE = re.compile(r'(\d+) (passed|failed|errors?|skipped|xfailed|xpassed|deselected)\b')
@@ -375,12 +377,13 @@ def _key(phase):
 
 
 def green(rows, key, here, accept):
-    """the phases accepted by `accept` whose last run with rows[key] == here PASSED"""
+    """the phases accepted by `accept` whose last run with rows[key] == here PASSED, the runs without a verdict
+    (MOVED, INTERRUPTED) passed over: they neither make a phase green nor take back what it earned"""
     if here == UNKNOWN:
         return set()
     last = {}
     for r in rows:  # appended in order: the last run per (phase, id) wins
-        if r[key] == here and accept(r['phase']):
+        if r[key] == here and r['status'] not in NO_VERDICT and accept(r['phase']):
             last[r['phase']] = r
     return {p for p, r in last.items() if r['status'] == 'PASSED'}
 
@@ -522,6 +525,9 @@ def report(repo=REPO, base='origin/master', require=None):
             r = mine[-1]
             print(f'  {phase:{width}}  {r["status"]:12} {r["started"][:16].replace("T", " ")} '
                   f'({_age(r["started"])}, {r["dur_s"]} s) on this {key}  {r["facts"].split(" head=")[0]}')
+            stands = next((q for q in reversed(mine) if q['status'] not in NO_VERDICT), None)
+            if stands not in (None, r):
+                print(f'  {"":{width}}  the verdict stands: {stands["status"]} {_age(stands["started"])}')
             continue
         others = [r for r in rows if r['phase'] == phase]
         if others:

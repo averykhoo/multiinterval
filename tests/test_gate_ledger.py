@@ -288,6 +288,36 @@ def test_a_verdict_is_keyed_by_phase_and_code():
     assert gate.gate_covered(gmpy2_only, here) == {'itf': [], 'rest': []}, 'the gate is the pure path'
 
 
+@pytest.mark.parametrize('void', ['MOVED', 'INTERRUPTED'])
+def test_a_run_without_a_verdict_neither_earns_nor_erases_one(void):
+    """IV-97: such a row took back the PASSED of an earlier run on the same ids. it never makes one"""
+    here, there = {'code': 'c:1', 'src': 's:1'}, {'code': 'c:2', 'src': 's:2'}
+    covered = lambda *rows: gate.gate_covered(rows, here)['rest'] == ['gate:rest']
+    row = lambda status, ids=here: _row('gate:rest', status, ids)
+    assert covered(row('PASSED'), row(void)) and covered(row('PASSED'), row(void), row(void))
+    assert not covered(row(void)), 'never run to a verdict'
+    assert not covered(row('PASSED', there), row(void)), 'earned on other code'
+    assert not covered(row('PASSED'), row(void, there), row('FAILED')), 'red since'
+    assert not covered(row('PASSED'), row('FAILED'), row(void)), 'red is not taken back either'
+    assert not covered(row('PASSED'), row('INCONSISTENT'), row(void)), 'any other status is a verdict'
+    fuzz = lambda *rows: gate.fuzz_covered(rows, here)['rest'] != []
+    phase = f'fuzz-x{gate.PUSH_MULTIPLIER}:rest'
+    assert fuzz(_row(phase, 'PASSED', here), _row(phase, void, here)) and not fuzz(_row(phase, void, here))
+    assert gate.gmpy2_covered([_row(gate.GMPY2, 'PASSED', here), _row(gate.GMPY2, void, here)], here)
+
+
+def test_status_shows_the_verdict_that_stands(repo, capsys):
+    ids = gate.tree_ids(repo)
+    out = gate.runs_dir(repo)
+    out.mkdir()
+    for part in gate.PARTS:
+        gate.append_row(out / gate.LEDGER, {'dur_s': 1, **_row(f'gate:{part}', 'PASSED', ids)})
+    gate.append_row(out / gate.LEDGER, {'dur_s': 1, **_row('gate:rest', 'MOVED', ids)})
+    assert gate.report(repo, base='base', require='commit') == 0
+    printed = capsys.readouterr().out
+    assert 'MOVED' in printed and 'the verdict stands: PASSED' in printed
+
+
 def test_the_push_plan():
     ids = {'code': 'c:1', 'src': 's:1'}
     fuzzed = [_row(f'fuzz-x{gate.PUSH_MULTIPLIER}:{part}', 'PASSED', ids) for part in gate.PARTS]

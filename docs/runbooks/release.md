@@ -15,6 +15,13 @@ and this file adds only what a release needs on top. The repo's values (its vers
 and publish steps, package index, distribution name and declared floor) are in its `CLAUDE.md`.
 A repo that publishes nothing keeps this file unused.
 
+## Before tagging: the types and the artifacts
+
+| Do | Why |
+|---|---|
+| `pyright --verifytypes multiinterval --ignoreexternal` on the installed package: `pip install .` (not `-e`) in a scratch env, plus the pyright pinned in `pyproject.toml`'s `lint` extra, that env's python and scripts first on PATH (pyright finds the package through the python there) | the type completeness users see; `tools/lint.sh` does not run it. 98.8%, 5 findings (2026-12-12): a drop is a regression to look at, it blocks nothing |
+| Build the sdist and the wheel from a clean copy of the tracked files and list what is in them | a published version can never be replaced |
+
 ## Tag, publish, confirm
 
 | Do | Why |
