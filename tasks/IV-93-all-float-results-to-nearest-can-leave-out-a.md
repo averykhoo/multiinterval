@@ -2,7 +2,7 @@
 type: Task
 id: IV-93
 title: All-float results to nearest can leave out a closed end's own answer by one double (%, cos, far sin_rev)
-pri: NOW
+pri: LATER
 state: open
 deps: []
 source: session 2026-12-23c
