@@ -138,7 +138,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
         raise TypeError(f'expected a MultiInterval or a number, got {type(x).__name__}')
     x = OutwardMultiInterval.from_cuts(x.cuts)
     # the stack: (piece, unique, newton steps taken on it past tol)
-    work = [(piece, False, 0) for piece in reversed(x.pieces)]
+    work: list[Tuple[MultiInterval, bool, int]] = [(piece, False, 0) for piece in reversed(x.pieces)]
     roots = []
     steps = 0
     with silenced(IntervalWarning):

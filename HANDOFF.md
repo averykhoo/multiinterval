@@ -16,7 +16,9 @@ write that heading by hand.
 - Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91, IV-95) is on `master` (D-167); the release of
   2.2.0 waits for the owner's go (D-158, D-159).
 - IV-95 (approved in D-164): derivatives nest; built and verified.
-- IV-96 (NOW, approved in D-168): a Dual kept from a finished derivative raises in a later one; before 2.2.0.
+- IV-96 (D-168): built and verified, on the branch, not on `master`: that merge needs the owner's go.
+- IV-97 (NOW, D-169): the Fable review of the library; 33 of 44 confirmed findings fixed on the branch, 6 that change
+  what users see wait for the owner's answer, 5 left on purpose. The owner pushes the release tag, not the cloud.
 - No decision awaits review: D-166 was accepted with that change (D-168).
 - Left on the board: IV-93 (all-float results that miss a closed end's answer by one double; needs the owner's
   go, D-134), IV-75 (item 1 is D-26's), IV-15 (n = 3 coverage; its output form is settled, D-158), IV-21 (deferred,
