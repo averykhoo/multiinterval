@@ -20,3 +20,7 @@ In the nearest class, `sin` and `cos` of a piece with one float and one exact en
 4. Left: an all-float piece can still lose a closed end whose double equals that of an open end that reaches further (D-134 item 1): `cos` over `(0.0, 2 * math.pi]` is `[-1, 1.0)`.
 
 Exact, all-float and outward results are unchanged; mixed pieces are 30 to 50% faster. Checked by a second agent with its own arb oracle on 89,311 mixed pieces, no wrong result. The agent's calls.
+
+## Amendments
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** IV-93 (D-171, 2026-12-24): item 4 is done. Where the two ends of a piece round to one double the closed one wins; sin and cos no longer compare values there, and all-float sin/cos results to nearest change by a flag.
