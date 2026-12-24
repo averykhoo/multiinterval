@@ -166,3 +166,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** the full repair changes D-26
 - **control:** reduce: IV-75 on the board; the outward class holds every solution
 - **from:** IV-74, session 2026-12-22a
+
+## RISK-24: some derivatives that overflow or underflow still come out wrong or empty with no warning (a constant to a power holding the variable, an infinite first derivative, some empty nested results)
+
+- **affects:** users of nearest derivatives at huge or tiny values
+- **why not eliminated:** a simple repair gives a silent wrong infinity instead; the real one follows every chain rule
+- **control:** reduce: the derivative warnings of D-172 and the limits written in autodiff's docstring; OutwardMultiInterval holds the true value
+- **from:** IV-98, session 2026-12-23c
