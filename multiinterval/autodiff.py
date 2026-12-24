@@ -76,9 +76,15 @@ by hand there, so as one of its variable
 a `Dual` made by hand outside (`Dual.variable(x)`) is a constant to a later derivative, and `Dual`s made by hand where no
 derivative runs count as of one variable
 
-a derivative that underflows to 0.0 counts as zero: in a `MultiInterval`, times a factor that has overflowed it stays 0,
-with no warning. `(1000 + x * 1e-200 * 1e-200).exp()` at 1.0 has the derivative `[0.0]`, though it is 1e-400 times a
-number past the doubles, about 2e34. an `OutwardMultiInterval` still encloses it
+to nearest, a step that leaves the doubles can make a derivative wrong (D-154); an `OutwardMultiInterval` encloses it.
+a derivative that underflows to 0.0 counts as zero, also times a factor that has overflowed:
+`(1000 + x * 1e-200 * 1e-200).exp()` at 1.0 has the derivative `[0.0]`, though it is 1e-400 times a number past the
+doubles, about 2e34. in nested derivatives (the second, third and so on) with factors above about 1e154, one can come
+out empty or infinite, or with the wrong sign, where the true value is a double. `derivative`, `gradient` and `jacobian`
+warn `IndeterminateResultWarning`, once per outermost call, where such a 0.0 met an overflow (also where the 0.0 was
+exact all along, as that of `x * 1.0 - x`) and where a nested derivative came out infinite after an overflow
+(also where the true value is past the doubles); an empty one has the warnings of the op that emptied it. results too
+small for the doubles lose digits or are 0.0 with no warning
 
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
 numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this)
@@ -108,11 +114,14 @@ from typing import Optional
 from typing import Tuple
 
 from multiinterval import numpy_compat
+from multiinterval.applicator import WATCH
 from multiinterval.applicator import silenced
+from multiinterval.applicator import warn
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
 from multiinterval.errors import DomainClippedWarning
 from multiinterval.errors import EmptySetPropagationWarning
+from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import IntervalWarning
 from multiinterval.errors import NestedDerivativeError
 from multiinterval.errors import PowerLimitWarning
@@ -323,18 +332,32 @@ class _Tangent:
     variable each, so exactly their sets and decorations, with the value computed once. one part beside n (a Dual made
     by hand in the pass) is the same for each. never handed out: only this module's chain rules meet one (as
     `Dual._derivative`). the public `Dual.derivative` refuses n parts while the pass runs. a tangent of another pass
-    never meets this one (`_pair`)
+    never meets this one (`_pair`). `live`: which parts involve their variable (None: take all to), so a 0 seed stays
+    known as no underflow (IV-92)
     """
-    __slots__ = ('parts', 'owner')
+    __slots__ = ('parts', 'owner', 'live')
     __array_ufunc__ = None  # a numpy scalar on the left defers to the reflected op, which gives each part its turn
 
-    def __init__(self, parts: Any, owner: _Pass) -> None:
+    def __init__(self, parts: Any, owner: _Pass, live: Optional[Tuple[bool, ...]] = None) -> None:
         self.parts: Tuple[Any, ...] = tuple(parts)
         self.owner = owner
+        self.live = live
 
-    def _made(self, parts: Any) -> '_Tangent':
-        """the tangent an op makes of this one"""
-        return _Tangent(parts, self.owner)
+    def _made(self, parts: Any, other: Any = None) -> '_Tangent':
+        """the tangent an op makes of this one, and of `other` where that is a tangent too"""
+        live = self.live
+        if isinstance(other, _Tangent) and live is not None:
+            a, b = live, other.live
+            if b is None:
+                live = None
+            else:
+                if len(a) != len(b):
+                    a, b = a * len(b) if len(a) == 1 else a, b * len(a) if len(b) == 1 else b
+                live = tuple([p or q for p, q in zip(a, b)])
+        return _Tangent(parts, self.owner, live)
+
+    def _is_live(self, i: int) -> bool:
+        return self.live is None or self.live[i]
 
     def _beside(self, other: Any) -> Any:
         """the pairs of a part and `other`'s operand for it"""
@@ -346,28 +369,28 @@ class _Tangent:
         return zip(a, b)
 
     def __add__(self, other: Any) -> '_Tangent':
-        return self._made([a + b for a, b in self._beside(other)])
+        return self._made([a + b for a, b in self._beside(other)], other)
 
     def __radd__(self, other: Any) -> '_Tangent':
-        return self._made([b + a for a, b in self._beside(other)])
+        return self._made([b + a for a, b in self._beside(other)], other)
 
     def __sub__(self, other: Any) -> '_Tangent':
-        return self._made([a - b for a, b in self._beside(other)])
+        return self._made([a - b for a, b in self._beside(other)], other)
 
     def __rsub__(self, other: Any) -> '_Tangent':
-        return self._made([b - a for a, b in self._beside(other)])
+        return self._made([b - a for a, b in self._beside(other)], other)
 
     def __mul__(self, other: Any) -> '_Tangent':
-        return self._made([a * b for a, b in self._beside(other)])
+        return self._made([a * b for a, b in self._beside(other)], other)
 
     def __rmul__(self, other: Any) -> '_Tangent':
-        return self._made([b * a for a, b in self._beside(other)])
+        return self._made([b * a for a, b in self._beside(other)], other)
 
     def __truediv__(self, other: Any) -> '_Tangent':
-        return self._made([a / b for a, b in self._beside(other)])
+        return self._made([a / b for a, b in self._beside(other)], other)
 
     def __rtruediv__(self, other: Any) -> '_Tangent':
-        return self._made([b / a for a, b in self._beside(other)])
+        return self._made([b / a for a, b in self._beside(other)], other)
 
     def __neg__(self) -> '_Tangent':
         return self._made([-a for a in self.parts])
@@ -1020,6 +1043,11 @@ def _set(part: Any) -> Any:
     return part
 
 
+def _is_finite(part: Any) -> bool:
+    """whether no end of a set is infinite"""
+    return not any(is_infinite(cut.value) for cut in _set(part).cuts)
+
+
 def _is_zero(d: Any) -> bool:
     """whether a derivative, or a value, is `[0]` whatever an outer variable does: a Dual whose value is 0 is not"""
     return isinstance(d, _PART) and _set(d).cuts == _ZERO
@@ -1120,12 +1148,14 @@ def _root_slope(u: Any, r: Any, n: int) -> Any:
         away = _leaves(v, Fraction(1 - 2 * n, n), Fraction(n - 1, n * n)) if _is_lost(factor) else (False, False)
         third = isinstance(v, Dual)
 
+        varies = isinstance(u._derivative, _Tangent)
+
         def rule(du: Any) -> Any:
             if _brings_back(du, v, *away) and not (third and any(p.inf <= 0 <= p.sup for p in _set(v).pieces)):
                 # in a third derivative the quotient rule's square may overflow, and `1 / v` of a subnormal does
                 apart = third and all(_magnitude(cut.value) >= _SMALL for cut in _set(v).cuts)
-                return _times(scaled, du * (1 / v) if apart else du / v, v)
-            return _times(factor, du, v)
+                return _times(scaled, du * (1 / v) if apart else du / v, v, varies=varies)
+            return _times(factor, du, v, varies=varies)
         return _new(slope, _by_parts(u._derivative, rule))
     e = Fraction(n - 1, n)
     power = u ** _constant(u, e)
@@ -1187,28 +1217,31 @@ def _times_far(factor: Callable[[Any], Any], apart: Callable[[Any, Any], Any], d
     """
     f = factor(u)
 
-    def checked(product: Any, du: Any) -> Any:
+    def checked(product: Any, du: Any, varies: bool) -> Any:
         if not (isinstance(u, Dual) and isinstance(u._value, Dual)) or not _overflows(product):
             return product
         # in a third derivative du meets the factors' own second derivatives, too large, before it meets the small factor
-        return _third_or(product, _times(f, du, u))
+        return _third_or(product, _times(f, du, u, varies=varies))
 
-    def part(du: Any) -> Any:
+    def part(du: Any, varies: bool) -> Any:
         s = _set(u)
         far = [_magnitude(cut.value) for cut in s.cuts if not is_infinite(cut.value)]
         if max(far, default=0.0) < _FAR_SLOPE or any(piece.inf == piece.sup and is_infinite(piece.inf) for piece in s.pieces) \
                 or not any(_magnitude(cut.value) > 1 for cut in _set(du).cuts):
-            return _times(f, du, u)
+            return _times(f, du, u, varies=varies)
         with silenced(IntervalWarning):  # the value over all of u has warned
             if any(is_float(cut.value) and _FAR < abs(cut.value) < math.inf for cut in s.cuts) \
                     and _is_lost(_set(f), large=False):
-                return checked(_by_magnitude(u, _FAR, lambda u: _times_far(factor, apart, du, u), lambda u: apart(du, u)), du)
+                return checked(_by_magnitude(u, _FAR, lambda u: _times_far(factor, apart, du, u), lambda u: apart(du, u)),
+                               du, varies)
             # in a derivative inside another one, the factor's own derivative falls as `1 / u ** 3`
             if isinstance(f, Dual) and _is_lost(f, large=False) and all(_magnitude(cut.value) >= _FAR_SLOPE for cut in s.cuts) \
                     and not any(piece.inf < 0 < piece.sup for piece in s.pieces):
-                return checked(_by_sides(u, lambda u: apart(du, u)), du)
-        return _times(f, du, u)
-    return _by_parts(du, part)
+                return checked(_by_sides(u, lambda u: apart(du, u)), du, varies)
+        return _times(f, du, u, varies=varies)
+    if isinstance(du, _Tangent):
+        return du._made([part(d, du._is_live(i)) for i, d in enumerate(du.parts)])
+    return part(du, False)
 
 
 def _overflows(d: Any) -> bool:
@@ -1299,24 +1332,79 @@ def _by_magnitude(u: Any, bound: float, near: Callable[[Any], Any], far: Callabl
     return _join([f(_part(u, part)) for f, part in parts if part])
 
 
-def _times(factor: Any, du: Any, *of: Any) -> Any:
+def _times(factor: Any, du: Any, *of: Any, varies: bool = False) -> Any:
     """
     `factor * du`, for the factor of an op at `of`. a zero du stays zero where the factor has overflowed: to nearest
-    that is `[inf]`, and `inf * 0` has no value. where an operand is itself infinite it has none here either
+    that is `[inf]`, and `inf * 0` has no value. where an operand is itself infinite it has none here either.
+    `varies`: du is a live part of a tangent, not a constant's derivative, so its float 0.0 may have underflowed (IV-92)
     """
     if isinstance(du, _Tangent):
-        return du._made([_times(factor, d, *of) for d in du.parts])
+        return du._made([_times(factor, d, *of, varies=du._is_live(i)) for i, d in enumerate(du.parts)])
     if isinstance(factor, Dual) or isinstance(du, Dual):
         # the product rule, a zero du' of du staying zero too
         f, df, d, dd = _pair(*(p if isinstance(p, Dual) else Dual.constant(p) for p in (factor, du)))
-        by_factor = df._made([_times(p, d, *of) for p in df.parts]) if isinstance(df, _Tangent) else _times(df, d, *of)
-        return _new(_times(f, d, *of), by_factor + _times(f, dd, *of))
+        by_factor = df._made([_times(p, d, *of, varies=varies) for p in df.parts]) \
+            if isinstance(df, _Tangent) else _times(df, d, *of, varies=varies)
+        return _new(_times(f, d, *of, varies=varies), by_factor + _times(f, dd, *of))  # a set dd is a constant's
     if _set(du).cuts == _ZERO and any(is_infinite(cut.value) for cut in _set(factor).cuts) \
             and not any(is_infinite(cut.value) for u in of for cut in _set(u).cuts):
+        # an exact 0 cannot have underflowed
+        if varies and not isinstance(_set(du), OutwardMultiInterval) and any(is_float(cut.value) for cut in _set(du).cuts):
+            _zeroed()
         if isinstance(du, DecoratedInterval):
             return DecoratedInterval(du.interval, min(du.decoration, factor.decoration))
         return du
     return factor * du
+
+
+# WARNINGS (IV-92, IV-98; D-154): a result to nearest may be wrong where a step leaves the doubles. no value, type or flag
+# depends on them; each is issued once per outermost call, and never for an `OutwardMultiInterval`
+
+_ZEROED = ('a derivative that is 0.0 met a factor that has overflowed and was kept as 0; if it had underflowed, the true '
+           'derivative is not 0. an OutwardMultiInterval gives an enclosure')
+_BLOWN = ('a nested derivative came out infinite after a step overflowed the doubles; the true derivative may be finite. '
+          'an OutwardMultiInterval gives an enclosure')
+
+
+class _Notes:
+    """what one outermost `derivative`, `gradient` or `jacobian` call has met: `nested`, a derivative inside it;
+    `overflowed`, see `applicator.note_overflow`; `zeroed`, see `_zeroed`, told only
+    beside `overflowed` (an infinite factor at a singularity is no overflow). `done` once the call is over"""
+    __slots__ = ('nested', 'overflowed', 'zeroed', 'done')
+
+    def __init__(self) -> None:
+        self.nested = self.overflowed = self.zeroed = self.done = False
+
+
+def _zeroed() -> None:
+    """notes a float zero kept beside an overflowed factor (never in a solver's pass, which is outward)"""
+    notes = WATCH.get()
+    if notes is None or notes.done:  # an op on a Dual by itself
+        warn(IndeterminateResultWarning, _ZEROED)
+    else:
+        notes.zeroed = True
+
+
+def _told(go: Callable[[], Any], sets: Callable[[Any], Any]) -> Any:
+    """`go()`, and if this is the outermost call its warnings; `sets` reads the derivatives of what it gave"""
+    notes = WATCH.get()
+    if notes is not None and not notes.done:
+        notes.nested = True
+        return go()
+    notes = _Notes()
+    token = WATCH.set(notes)
+    try:
+        out = go()
+    finally:
+        notes.done = True
+        WATCH.reset(token)
+    if notes.overflowed and (notes.zeroed or notes.nested):
+        nearest = [s for s in map(_set, sets(out)) if not isinstance(s, OutwardMultiInterval)]
+        if notes.zeroed and nearest:
+            warn(IndeterminateResultWarning, _ZEROED)
+        if notes.nested and any(is_infinite(c.value) for s in nearest for c in s.cuts):
+            warn(IndeterminateResultWarning, _BLOWN)
+    return out
 
 
 def _by_sides(v: Any, slope: Callable[[Any], Any]) -> Any:
@@ -1373,7 +1461,7 @@ def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
     """
     if isinstance(du, _Tangent) or isinstance(dv, _Tangent):
         like = du if isinstance(du, _Tangent) else dv
-        return like._made([_quotient_rule(u, v, q, a, b) for a, b in _both(du, dv)])
+        return like._made([_quotient_rule(u, v, q, a, b) for a, b in _both(du, dv)], dv if like is du else du)
 
     if _is_zero(dv):
         return (du - u * dv) / v  # `u dv` is 0, but empty or trv where u is infinite, as in `u * v`
@@ -1543,7 +1631,6 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
     """
     u, du, v, dv = _pair(base, exponent)
     value = u ** v
-
     @lru_cache(None)  # each once, for all the parts of a tangent
     def by_base() -> Any:
         with silenced(DomainClippedWarning):  # u = 0, in the domain of the value, not of its derivative
@@ -1557,26 +1644,35 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
     def log() -> Any:
         return u.log()
 
-    def rule(du: Any, dv: Any) -> Any:
+    def rule(du: Any, dv: Any, of_base: bool, of_exponent: bool) -> Any:
         if _is_zero(dv):
-            return _times(by_base(), du, u, v)
+            # a constant base: the 0 kept is the exponent's, beside an overflowed power (IV-92); only the note is made
+            if of_exponent and not of_base and not isinstance(value, Dual) \
+                    and all(_is_finite(x) for x in (u, v)) and not _is_finite(value):
+                _times(value, dv, u, v, varies=True)
+            return _times(by_base(), du, u, v, varies=of_base)
         if _is_zero(du):
-            return _times(by_exponent(), dv, u, v)
+            return _times(by_exponent(), dv, u, v, varies=of_exponent)
         if not _in_range((v, du), over=u):
             return by_exponent() * dv + by_base() * du
         return _scaled_power(u, v, value, lambda v: v,
                              lambda x, v: dv * (log() if x is u else x.log()) + v * du / x)
 
     if not isinstance(du, _Tangent) and not isinstance(dv, _Tangent):
-        return _new(value, rule(du, dv))
+        return _new(value, rule(du, dv, False, False))
     like = du if isinstance(du, _Tangent) else dv
-    return _new(value, like._made([rule(a, b) for a, b in _both(du, dv)]))
+
+    def live(d: Any, i: int) -> bool:
+        return isinstance(d, _Tangent) and d._is_live(0 if len(d.parts) == 1 else i)
+    parts = [rule(a, b, live(du, i), live(dv, i)) for i, (a, b) in enumerate(_both(du, dv))]
+    return _new(value, like._made(parts, dv if like is du else None))
 
 
 def _seeds(box: Tuple[Any, ...], run: _Pass, seeds: Any) -> List[Dual]:
     """the arguments of a pass: `x_k` with the derivatives `seeds[k]`. (the pass's own also where they are 0, so that a
     derivative inside that uses one is a `Dual`, as in the one pass, and the `value` of one at an outer `Dual` is that)"""
-    return [_new(c, _Tangent([_constant(c, s) for s in seed], run)) for c, seed in zip(box, seeds)]
+    return [_new(c, _Tangent([_constant(c, s) for s in seed], run, tuple([s != 0 for s in seed])))
+            for c, seed in zip(box, seeds)]
 
 
 def _at_a_kind(go: Callable[[Tuple[Any, ...], Optional[_OfNumbers]], Any], box: Tuple[Any, ...], numbers: bool) -> Any:
@@ -1699,7 +1795,7 @@ def derivative(f: Callable[..., Any], x: Any) -> Any:
         if not isinstance(y, Dual):
             raise TypeError(f'f returned {type(y).__name__}, not a Dual or a number')
         return _given(_parts(y, run)[1], box, y, run)[0]
-    return _at_a_kind(go, (x,), number)
+    return _told(lambda: _at_a_kind(go, (x,), number), lambda d: (d,))
 
 
 # SEVERAL VARIABLES (M16): a gradient or a jacobian is one pass, its Duals carrying the n derivatives side by side
@@ -1785,7 +1881,8 @@ def _partial_rows(F: Callable[..., Any], xs: Any, outputs: Callable[[Any], Any])
     """the jacobian's rows over the box xs, a number's partials `[0]`"""
     def go(box: Tuple[Any, ...], numbers: Optional[_OfNumbers]) -> Any:
         return tuple(_rows(F, box, lambda ys: _checked(outputs(ys)), numbers=numbers)[0])
-    return _at_a_kind(go, _box(xs), not any(isinstance(x, (Dual, *_PART)) for x in xs))
+    return _told(lambda: _at_a_kind(go, _box(xs), not any(isinstance(x, (Dual, *_PART)) for x in xs)),
+                 lambda rows: [d for row in rows for d in row])
 
 
 def _sequence(ys: Any) -> Any:

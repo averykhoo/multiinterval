@@ -26,7 +26,10 @@ class DomainClippedWarning(IntervalWarning):
 
 
 class IndeterminateResultWarning(IntervalWarning):
-    """the operand box is an indeterminate point, e.g. `1/[0]` or `[0] * [inf]`; the result is empty"""
+    """
+    the operand box is an indeterminate point, e.g. `1/[0]` or `[0] * [inf]`; the result is empty. `derivative`,
+    `gradient` and `jacobian` also give it for a result to nearest that may be wrong (`multiinterval.autodiff`)
+    """
 
 
 class HullWarning(IntervalWarning):

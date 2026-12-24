@@ -217,7 +217,12 @@ Interval(float('-inf'), float('inf'))
   derivative that is over (by a cache keyed by `x.value`, say) and used in a later one. a function cached with
   `functools.lru_cache` must not serve both `MultiInterval` and `OutwardMultiInterval` unless `typed=True`, since the two
   compare equal. an outer `x.value` in the inner function is not seen: it gives the right inner derivative, but drops
-  its dependence on x, so the outer derivative is wrong and `newton` or `solve` over such a function can lose zeros
+  its dependence on x, so the outer derivative is wrong and `newton` or `solve` over such a function can lose zeros.
+  to nearest, a step that leaves the doubles can make a derivative wrong: one that underflows to 0.0 stays 0 times a factor
+  that has overflowed (`derivative(lambda x: (1000 + x * 1e-200 * 1e-200).exp(), MI(1.0))` is `[0.0]`, the true value
+  about 2e34), and a second or third (nested) derivative with factors above about 1e154 can come out empty or infinite.
+  both warn `IndeterminateResultWarning` (the first also for some zeros that are exact, as that of `x * 1.0 - x`), and `OutwardMultiInterval` gives
+  an enclosure
 * **interval newton** (M15): `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as `interval, unique = root`) holding every zero of
   `f` in `X` (any multi-interval, unbounded included), `unique` when exactly one zero is proved. its
   step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one step cuts the piece in
