@@ -3,7 +3,7 @@ type: Task
 id: IV-98
 title: a third derivative of atan, acot, acoth, asinh or acosh of a huge multiple at a tiny point is empty to nearest
 brief: nearest only (outward answers all the reals); older than IV-97
-pri: LATER
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-23c

@@ -22,9 +22,10 @@ write that heading by hand.
   the full CORE-MATH check passed (2026-12-24, 0 mismatches). IV-98 came out of it.
 - Release 2.2.0: the owner pushes the tag from their own machine, the cloud cannot.
 - No decision awaits review: D-166 was accepted with that change (D-168).
-- Left on the board: IV-93 (NOW: all-float results that miss a closed end's answer by one double; needs the owner's
-  go, D-134), IV-75 (item 1 is D-26's), IV-15 (n = 3 coverage; its output form is settled, D-158), IV-21 (deferred,
-  D-128).
+- IV-93 (D-171): built and verified, on the branch, not on `master`: that merge needs the owner's go. ci and fuzz are
+  green at `f33f4dd`.
+- D-172: two derivative warnings (IV-92, IV-98) are being built, before 2.2.0.
+- Left on the board: IV-98 (NOW), IV-94 (after 2.2.0), IV-75 (item 1 only, D-26's), IV-21 (the gmpy2 3 check only).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
   lint (D-146).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the
