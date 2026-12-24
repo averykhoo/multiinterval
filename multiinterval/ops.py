@@ -893,10 +893,11 @@ def _corners(pieces: Iterable[Piece]) -> List[Corner]:
 
 
 def _product_corners(a: Cuts, b: Cuts) -> List[Corner]:
-    """the finite products of an end of a and one of b, an infinite end times 0 (the limit, typed by the 0) too"""
+    """the finite products of an end of a and one of b, an infinite end times 0 (the limit, typed by the 0) too.
+    a piece that is an infinity alone has none: its products are infinite however near 0 the other factor is"""
     out: List[Corner] = []
-    ys = [_exact_ends(q) for q in kernel.pieces(b)]
-    for x_ends in [_exact_ends(p) for p in kernel.pieces(a)]:
+    xs, ys = [[_exact_ends(p) for p in kernel.pieces(s) if not (p[0] == p[2] and is_infinite(p[0]))] for s in (a, b)]
+    for x_ends in xs:
         for y_ends in ys:
             box = []
             for x, xc, xf in x_ends:

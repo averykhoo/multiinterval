@@ -66,6 +66,7 @@ def distinct(a, b):
 @pytest.mark.parametrize('name', ['sin', 'cos'])
 @pytest.mark.parametrize('outward', [False, True])
 @given(a=END, b=END)
+@example(a=(0.0, True), b=(1e-30, False))
 @settings(max_examples=300, deadline=None)
 def test_lower_end_equals_the_old_rule(name, outward, a, b):
     if not distinct(a, b) and name != 'cos':
@@ -76,8 +77,27 @@ def test_lower_end_equals_the_old_rule(name, outward, a, b):
     if f._rounds_directed(a[0]) != f._rounds_directed(b[0]):
         return  # the old rule took one end, now it is the outer of the two (IV-81): the tests of that at the end
     ends = [a, b]
-    assert f.lower_end(ends, DOWN) == f.end(*old_lower_end(f, ends), DOWN)
     assert f.lower_end(ends, UP) == f.end(*old_lower_end(f, ends, -1), UP)
+    if name == 'cos' and (0.0, True) in ends and f.end(*a, DOWN)[0] == f.end(*b, DOWN)[0] == 1:
+        return  # the exact 1 of a closed 0.0 (IV-97) and a cos that rounds to 1: DOWN is never asked with an end at 0
+    assert f.lower_end(ends, DOWN) == f.end(*old_lower_end(f, ends), DOWN)
+
+
+@pytest.mark.parametrize('name', ['cos', 'sec'])
+@pytest.mark.parametrize('cls', [M, OutwardMultiInterval])
+@given(b=FLOAT | st.integers(1, 5).map(lambda k: k * 1e-30), closed=st.booleans())
+@example(b=1e-30, closed=False)
+@settings(max_examples=100, deadline=None)
+def test_a_closed_float_zero_gives_what_the_exact_zero_gives(name, cls, b, closed):
+    """the value and its type at every end: the exact 1 at the closed end 0, and nothing else moves (IV-97)"""
+    if b == 0:
+        return
+
+    def image(zero):
+        ends = ((zero, b, True, closed),) if b > 0 else ((b, zero, closed, True),)
+        return [(type(cut.value), cut) for cut in getattr(cls.from_pieces(ends), name)().cuts]
+
+    assert image(0.0) == image(0)
 
 
 @pytest.mark.parametrize('name', ['sec', 'csc', 'cot'])

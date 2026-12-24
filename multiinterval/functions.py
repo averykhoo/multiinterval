@@ -396,6 +396,8 @@ class _Function:
           irrational) equal to the exact one means the irrational is strictly above it (UP: strictly below), so the
           exact end is the lower for DOWN and the higher for UP: no compare. so too where both are open, or the type
           would turn on which end comes first (IV-79)
+          (a closed float 0.0 of cos is the exact 1 as well, beside a float end rounded to nearest: only UP is asked
+          there, and 1 is the maximum, so it is the end)
         * else, the flags equal too, the two ends give the same result and either is returned
         * else (both rounded to nearest, two float ends) `elementary.compare` decides: floats are short, so it settles
           in a few thousand bits, far inside its meter's budget

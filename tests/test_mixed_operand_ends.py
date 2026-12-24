@@ -939,9 +939,12 @@ def _fma_corners(a, b, c):
         zero = _finite_ends(ops.mul(a, b))  # {0} times a set: the type `*` gives
     for box, corners in _boxes_with_corners(a, b, c):
         image = _exact_image(ops.fma, box)
+        point_at_infinity = [_inf(p[0].value) and p[0].value == p[1].value for p in box]
         for (x, y, z), (xc, yc, zc), (xf, yf, zf) in corners:
             if _inf(z) or (_inf(x) and y != 0) or (_inf(y) and x != 0):
                 continue
+            if (_inf(x) and point_at_infinity[0]) or (_inf(y) and point_at_infinity[1]):
+                continue  # {inf} alone times values near 0 is inf all the way: no limit 0
             product = 0 if x == 0 or y == 0 else x * y  # 0 times an infinite end is the limit 0
             out.append((product + z, zc and ((xc and yc) or (x == 0 and xc) or (y == 0 and yc)), xf or yf or zf, image))
             out += [(p + z, pc and zc, pf or zf, image) for p, pc, pf in zero]
@@ -1106,6 +1109,24 @@ def test_each_end_to_nearest_is_the_outermost_corner(name, data):
     result = _quiet(CLOSED_END_OPS[name][1], *operands)
     assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
     assert len(list(pieces(result))) <= len(list(pieces(exact)))
+
+
+def test_a_point_at_infinity_times_a_piece_open_at_zero_has_no_finite_end():
+    """what the x10 fuzz drew against the corners above, whose limit 0 it is not (IV-97)"""
+    operands = [_set(x).cuts for x in ((0, 0.1, False, False), (-math.inf, -math.inf, True, True), (-0.1, 0.1, False, False))]
+    exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
+    wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
+    assert _typed(_quiet(ops.fma, *operands)) == _typed(wanted) == _typed(_set((-math.inf, -math.inf, True, True)).cuts)
+
+
+def test_an_infinity_beside_a_factor_gives_fma_no_exact_corner():
+    """`{inf}` times a 0 is no exact 0 to type an end by: the float product beside it rounds, as `x * y + z` does (IV-97)"""
+    p = M.parse
+    for x, y, z, wanted in [('[1.0] | [inf]', '[0]', '[1/10]', '[0.1]'), ('[0]', '[1.0] | [-inf]', '[1/10]', '[0.1]'),
+                            ('[0, 2]', '[-inf] | [0.0]', '[-1, 1/3]', '[-inf] | [-1.0, 0.3333333333333333]')]:
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            assert _typed(p(x).fma(p(y), p(z)).cuts) == _typed(p(wanted).cuts), (x, y, z)
 
 
 def _is_its_own_remainder(x, y, divisor):
