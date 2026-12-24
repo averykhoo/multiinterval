@@ -17,11 +17,12 @@ write that heading by hand.
   2.2.0 waits for the owner's go (D-158, D-159).
 - IV-95 (approved in D-164): derivatives nest; built and verified.
 - IV-96 (D-168): built and verified, on the branch, not on `master`: that merge needs the owner's go.
-- IV-97 (NOW, D-169, D-170): the Fable review of the library; 38 of 44 confirmed findings fixed on the branch and
-  verified, 6 left on purpose; the full CORE-MATH check passed (2026-12-24, 0 mismatches). IV-98 came out of it.
-  The owner pushes the release tag, not the cloud.
+- IV-97 (D-169, D-170): the Fable review of the library: built and verified, on the branch, not on `master`: that
+  merge needs the owner's go. 38 of 44 confirmed findings fixed, 6 left on purpose; ci and fuzz green at `198c6c1`,
+  the full CORE-MATH check passed (2026-12-24, 0 mismatches). IV-98 came out of it.
+- Release 2.2.0: the owner pushes the tag from their own machine, the cloud cannot.
 - No decision awaits review: D-166 was accepted with that change (D-168).
-- Left on the board: IV-93 (all-float results that miss a closed end's answer by one double; needs the owner's
+- Left on the board: IV-93 (NOW: all-float results that miss a closed end's answer by one double; needs the owner's
   go, D-134), IV-75 (item 1 is D-26's), IV-15 (n = 3 coverage; its output form is settled, D-158), IV-21 (deferred,
   D-128).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
@@ -36,10 +37,10 @@ write that heading by hand.
 - Rules for gate, commit, push and CORE-MATH are `CLAUDE.md`'s. Before a commit, `tools/gate.py status
   --require commit`; before a push, `tools/prepush.sh` and a CI watcher after it.
 
-## Pushed state (2026-12-23; `git log origin/master..origin/claude/ecstatic-euler-uypenz` regenerates it)
+## Pushed state (2026-12-24; `git log origin/master..origin/claude/ecstatic-euler-uypenz` regenerates it)
 
-- The branch is ahead of `master` by session 2026-12-23c's work.
-- `master` (`9e4d0cc`, all its runs green) holds all work up to session 2026-12-23b: session 2026-12-22a's
+- The branch is ahead of `master` (`b617cc7`) by IV-96 and IV-97; ci and fuzz x10 are green on its code (`198c6c1`).
+- `master` up to `9e4d0cc` (all its runs green) holds all work up to session 2026-12-23b: session 2026-12-22a's
   (`b8524f2`) and IV-89's test fix
   (`c097878`), both merged on the owner's go. ci, macos and fuzz x10 were green on the branch for that code (`5cad008`).
   `b8524f2` itself is red in `fuzz` (IV-89, a wrong test oracle). See `master`'s own runs with `tools/ci_watch.sh`.
@@ -51,8 +52,8 @@ write that heading by hand.
 
 - Gate on `8f1cbab` (2026-11-03): 27798 + 7188 passed (`tools/gate.py status` says what is green now). The fuzz
   and gate:gmpy2 phases run on 8 pytest-xdist workers (D34); prepush takes about 30 min.
-- CORE-MATH full check clean at `7baff96` (2026-12-12): 17959805 inputs, 3 directions, 0 mismatches, 4458 s; since
-  then only helpers it imports changed, not `elementary.py`, `rounding.py` or the backends (checked 2026-12-23).
+- CORE-MATH full check clean at `4751a05` (2026-12-24): 17959805 inputs, 3 directions, 0 mismatches, 5273 s; the
+  evaluator has not changed since (`tools/coremath.py status`). Upstream is 283 commits past the pin.
 
 ## Release
 
