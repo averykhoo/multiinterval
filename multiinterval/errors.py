@@ -106,7 +106,9 @@ class NestedDerivativeError(TypeError):
     """
     a derivative inside the function of another one that is still running, where the result cannot be had or be told:
     a `newton` or `solve` whose function uses the outer `Dual`, a `Dual` made by hand that may be of either derivative, or
-    a `Dual` of a derivative running in another thread that is returned. other derivatives nest (`multiinterval.autodiff`)
+    a `Dual` of a derivative running in another thread that is returned. also a `Dual` kept from a derivative that is over
+    and used in one that is running, or in `newton` or `solve` (from a cache keyed by `x.value`, say). other
+    derivatives nest (`multiinterval.autodiff`)
     """
 
 

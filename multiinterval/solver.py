@@ -76,6 +76,7 @@ from multiinterval.autodiff import Dual
 from multiinterval.autodiff import _at_points
 from multiinterval.autodiff import _closed
 from multiinterval.autodiff import _is_defined
+from multiinterval.autodiff import _left_over
 from multiinterval.autodiff import _parts
 from multiinterval.autodiff import _plain_pass
 from multiinterval.autodiff import _rows
@@ -309,7 +310,7 @@ def _point_value(f: Callable[..., Any], at: OutwardMultiInterval) -> Tuple[Any, 
     if isinstance(y, Real) and not isinstance(y, bool):
         return OutwardMultiInterval(y), derived
     if isinstance(y, Dual):
-        raise _closed()
+        raise _left_over() if y._is_left_over() else _closed()
     if not isinstance(y, MultiInterval):
         raise TypeError(f'f returned {type(y).__name__} for a MultiInterval, not a MultiInterval or a number')
     return y, derived
@@ -571,7 +572,7 @@ def _box_values(F: Callable[..., Any], box: Any) -> Tuple[tuple, bool]:
         if isinstance(y, Real) and not isinstance(y, bool):
             y = OutwardMultiInterval(y)
         if isinstance(y, Dual):
-            raise _closed()
+            raise _left_over() if y._is_left_over() else _closed()
         if not isinstance(y, MultiInterval):
             raise TypeError(f'F returned {type(y).__name__} for a MultiInterval, not a MultiInterval or a number')
         values.append(y)
