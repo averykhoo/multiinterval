@@ -16,9 +16,9 @@ write that heading by hand.
 - Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91, IV-95) is on `master` (D-167); the release of
   2.2.0 waits for the owner's go (D-158, D-159).
 - IV-95 (approved in D-164): derivatives nest; built and verified.
-- IV-96 (D-168): built and verified, on the branch, not on `master`: that merge needs the owner's go.
-- IV-97 (D-169, D-170): the Fable review of the library: built and verified, on the branch, not on `master`: that
-  merge needs the owner's go. 38 of 44 confirmed findings fixed, 6 left on purpose; ci and fuzz green at `198c6c1`,
+- IV-96 (D-168): built and verified, on `master` (ASK-12).
+- IV-97 (D-169, D-170): the Fable review of the library: built and verified, on `master`
+  (ASK-12). 38 of 44 confirmed findings fixed, 6 left on purpose; ci and fuzz green at `198c6c1`,
   the full CORE-MATH check passed (2026-12-24, 0 mismatches). IV-98 came out of it.
 - Release 2.2.0: the owner pushes the tag from their own machine, the cloud cannot.
 - No decision awaits review: D-166 was accepted with that change (D-168).
@@ -39,7 +39,8 @@ write that heading by hand.
 
 ## Pushed state (2026-12-24; `git log origin/master..origin/claude/ecstatic-euler-uypenz` regenerates it)
 
-- The branch is ahead of `master` (`b617cc7`) by IV-96 and IV-97; ci and fuzz x10 are green on its code (`198c6c1`).
+- `master` was fast-forwarded from `b617cc7` to the branch on 2026-12-24 on the owner's go (ASK-12): IV-96 and IV-97.
+  ci and fuzz x10 were green on the branch for that code (`198c6c1`).
 - `master` up to `9e4d0cc` (all its runs green) holds all work up to session 2026-12-23b: session 2026-12-22a's
   (`b8524f2`) and IV-89's test fix
   (`c097878`), both merged on the owner's go. ci, macos and fuzz x10 were green on the branch for that code (`5cad008`).
