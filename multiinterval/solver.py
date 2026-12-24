@@ -62,8 +62,8 @@ False (0.09999999999999999, 10]
 import itertools
 import math
 from dataclasses import dataclass
+from decimal import Decimal
 from fractions import Fraction
-from numbers import Integral
 from numbers import Real
 from typing import Any
 from typing import Callable
@@ -111,15 +111,14 @@ class Root:
 
 
 def _check_limits(tol: Any, max_steps: Any) -> None:
-    """`tol` a real number, not nan and not below 0, `max_steps` an int not below 0; bool is neither, as elsewhere"""
-    if isinstance(tol, bool) or not isinstance(tol, Real) or is_numpy_time(tol):
-        raise TypeError(f'tol must be a real number, got {type(tol).__name__}')
-    if tol < 0 or not tol <= math.inf:  # a nan compares false
-        raise ValueError(f'tol must be a width >= 0, got {shown(tol)}')
-    if isinstance(max_steps, bool) or not isinstance(max_steps, Integral) or is_numpy_time(max_steps):
-        raise TypeError(f'max_steps must be an int, got {type(max_steps).__name__}')
-    if max_steps < 0:
-        raise ValueError(f'max_steps must be >= 0, got {shown(max_steps)}')
+    """each a real number or a `Decimal`, not nan and not below 0; bool is no number, as elsewhere"""
+    for name, limit in ('tol', tol), ('max_steps', max_steps):
+        if isinstance(limit, bool) or not isinstance(limit, (Real, Decimal)) or is_numpy_time(limit):
+            raise TypeError(f'{name} must be a real number, got {type(limit).__name__}')
+        if limit.is_nan() if isinstance(limit, Decimal) else not limit <= math.inf:  # a nan compares false
+            raise ValueError(f'{name} must be a number >= 0, got nan')
+        if limit < 0:
+            raise ValueError(f'{name} must be a number >= 0, got {shown(limit)}')
 
 
 def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int = 10_000) -> Tuple[Root, ...]:
@@ -138,8 +137,8 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
     `max_steps` counts **pieces** taken off the stack, not calls of `f`: a piece costs at most two
     calls (on a decorated `Dual` over it, and at a point), and one output unproved up to two more
     (at its closed ends). a zero at a point can be one call more, to confirm that `f` is defined there.
-    a `tol` that is nan or negative and a negative `max_steps` are a ValueError, a `tol` that is no real number and a
-    `max_steps` that is no int a TypeError, before `f` is called. `tol=0` and `tol=math.inf` are allowed
+    a `tol` or `max_steps` that is nan or negative is a ValueError and one that is no real number (a bool, a str) a
+    TypeError, before `f` is called. `tol=0`, `tol=math.inf` and `max_steps=math.inf` (no limit) are allowed
 
     >>> from multiinterval import MultiInterval as M
     >>> [str(r.interval) for r in newton(lambda x: x.sin(), M(-4, 4))]  # -pi, 0, pi

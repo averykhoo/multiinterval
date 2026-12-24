@@ -11,6 +11,7 @@ values would lose a zero there, `abs(x) + x / 2 - 1/4`); close zeros are not cla
 unbounded input and multi-piece input
 """
 import math
+from decimal import Decimal
 from fractions import Fraction
 
 import numpy as np
@@ -507,17 +508,17 @@ def test_tol_and_max_steps_are_checked_before_f_is_called(run):
     """IV-97: a nan or negative tol bisected down to the floats, and a negative max_steps gave the box back, unproved"""
     def never(x):
         raise AssertionError('called')
-    for tol in (math.nan, -1, -5e-324, Fraction(-1, 3), -math.inf, np.float32('nan')):
-        with pytest.raises(ValueError, match='tol must be a width >= 0, got '):
+    for tol in (math.nan, -1, -5e-324, Fraction(-1, 3), -math.inf, np.float32('nan'), Decimal('nan'), Decimal('sNaN'), Decimal(-1)):
+        with pytest.raises(ValueError, match='tol must be a number >= 0, got '):
             run(never, tol=tol)
     for tol in ('1e-3', None, 1j, True, M(1), np.timedelta64(1, 's')):
         with pytest.raises(TypeError, match='tol must be a real number, got '):
             run(never, tol=tol)
-    for steps in (-1, np.int64(-1), -10 ** 5000):
-        with pytest.raises(ValueError, match='max_steps must be >= 0, got '):
+    for steps in (-1, np.int64(-1), -10 ** 5000, -0.5, math.nan, -math.inf, Decimal('nan')):
+        with pytest.raises(ValueError, match='max_steps must be a number >= 0, got '):
             run(never, max_steps=steps)
-    for steps in (10.0, math.inf, '5', None, True, Fraction(3)):
-        with pytest.raises(TypeError, match='max_steps must be an int, got '):
+    for steps in ('5', None, True, 1j, M(5), np.timedelta64(5, 's')):
+        with pytest.raises(TypeError, match='max_steps must be a real number, got '):
             run(never, max_steps=steps)
 
     def f(x):
@@ -526,6 +527,11 @@ def test_tol_and_max_steps_are_checked_before_f_is_called(run):
         assert any(1.4142135623730951 in _hull(r) for r in run(f, tol=tol)), tol
     for steps in (0, 1, np.int32(50)):
         assert any(1.4142135623730951 in _hull(r) for r in run(f, max_steps=steps)), steps
+    # any real number will do, as an equal one of another type does
+    assert run(f, tol=Decimal('1e-9')) == run(f, tol=Fraction(1, 10 ** 9))
+    assert run(f, tol=Decimal('inf')) == run(f, tol=math.inf)
+    for steps, same in ((1e6, 10 ** 6), (math.inf, 10 ** 6), (3.5, 3), (Fraction(3), 3), (Decimal(3), 3), (np.float64(3), 3)):
+        assert run(f, max_steps=steps) == run(f, max_steps=same), steps
 
 
 def _hull(root):

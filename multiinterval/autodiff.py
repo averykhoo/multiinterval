@@ -117,6 +117,7 @@ from multiinterval.errors import IntervalWarning
 from multiinterval.errors import NestedDerivativeError
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.multi_interval import MultiInterval
+from multiinterval.multi_interval import OutwardMultiInterval
 from multiinterval.multi_interval import _is_integral
 from multiinterval.rounding import exact_cuts
 from multiinterval.rounding import is_float
@@ -1186,6 +1187,12 @@ def _times_far(factor: Callable[[Any], Any], apart: Callable[[Any, Any], Any], d
     """
     f = factor(u)
 
+    def checked(product: Any, du: Any) -> Any:
+        if not (isinstance(u, Dual) and isinstance(u._value, Dual)) or not _overflows(product):
+            return product
+        # in a third derivative du meets the factors' own second derivatives, too large, before it meets the small factor
+        return _third_or(product, _times(f, du, u))
+
     def part(du: Any) -> Any:
         s = _set(u)
         far = [_magnitude(cut.value) for cut in s.cuts if not is_infinite(cut.value)]
@@ -1195,13 +1202,38 @@ def _times_far(factor: Callable[[Any], Any], apart: Callable[[Any, Any], Any], d
         with silenced(IntervalWarning):  # the value over all of u has warned
             if any(is_float(cut.value) and _FAR < abs(cut.value) < math.inf for cut in s.cuts) \
                     and _is_lost(_set(f), large=False):
-                return _by_magnitude(u, _FAR, lambda u: _times_far(factor, apart, du, u), lambda u: apart(du, u))
+                return checked(_by_magnitude(u, _FAR, lambda u: _times_far(factor, apart, du, u), lambda u: apart(du, u)), du)
             # in a derivative inside another one, the factor's own derivative falls as `1 / u ** 3`
             if isinstance(f, Dual) and _is_lost(f, large=False) and all(_magnitude(cut.value) >= _FAR_SLOPE for cut in s.cuts) \
                     and not any(piece.inf < 0 < piece.sup for piece in s.pieces):
-                return _by_sides(u, lambda u: apart(du, u))
+                return checked(_by_sides(u, lambda u: apart(du, u)), du)
         return _times(f, du, u)
     return _by_parts(du, part)
+
+
+def _overflows(d: Any) -> bool:
+    """whether a set (or, of a Dual, one of its derivatives too) has an infinite end, or is empty"""
+    if isinstance(d, Dual):
+        t = d._derivative
+        return any(map(_overflows, (d._value, *(t.parts if isinstance(t, _Tangent) else (t,)))))
+    s = _set(d)
+    return not s or any(is_infinite(cut.value) for cut in s.cuts)
+
+
+def _third_or(a: Any, b: Any, order: int = 1) -> Any:
+    """
+    a, a product that holds a derivative of `order`, with its third derivatives and those past them that overflow replaced
+    by b's, the same product taken otherwise. outward, both hold the true values, so what the two share does
+    """
+    if isinstance(a, _Tangent) and isinstance(b, _Tangent):
+        return a._made([_third_or(p, q, order) for p, q in _both(a, b)])
+    if isinstance(a, Dual) and isinstance(b, Dual):
+        return _new(_third_or(a._value, b._value, order), _third_or(a._derivative, b._derivative, order + 1))
+    if order < 3 or any(isinstance(p, (Dual, _Tangent)) for p in (a, b)) or not _overflows(a) or not _set(b):
+        return a
+    if isinstance(_set(a), OutwardMultiInterval) and _set(a):
+        return _part(b, _set(a) & _set(b))
+    return _join([a, b]) if _overflows(b) else b
 
 
 _FAR, _FAR_SLOPE = 2.0 ** 510, 2.0 ** 340  # below them `1 / u ** 2`, and `1 / u ** 3`, are normal doubles
