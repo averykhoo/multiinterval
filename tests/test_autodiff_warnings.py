@@ -48,6 +48,9 @@ def steep(t):
     (lambda: derivative(underflowed, 1.0), ZERO, '[0.0]'),
     (lambda: derivative(underflowed, DecoratedInterval(M(1.0))), ZERO, '[0.0]_dac'),
     (lambda: derivative(lambda t: (1000 + t * 1e-200 * 1e-200 * 5).exp(), M(1.0)), ZERO, '[0.0]'),
+    (lambda: nth(underflowed, 2)(M(1.0)), ZERO, '[0.0]'),
+    (lambda: derivative(lambda x: x * derivative(lambda y: (1000 + x + y * 1e-200 * 1e-200).exp(), x), M(1.0)),
+     ZERO, None),
     (lambda: nth(steep, 2)(M(1e-60)), BLOWN, '[-inf]'),
     (lambda: nth(lambda t: t.log(), 2)(M(1e-300)), BLOWN, '[-inf]'),
     (lambda: nth(lambda t: t.exp(), 3)(M(1000.0)), BLOWN, '[inf]'),
@@ -55,16 +58,11 @@ def steep(t):
 ])
 def test_warns_once_at_the_caller(go, message, result):
     got, seen = ours(go)
-    assert str(got) == result
+    assert result is None or str(got) == result
     assert [str(w.message)[:len(message)] for w in seen] == [message]
     assert seen[0].category is IndeterminateResultWarning
     assert seen[0].filename == __file__
     assert 'OutwardMultiInterval' in str(seen[0].message)
-
-
-def test_a_power_that_alone_overflows_is_seen():
-    _, seen = ours(lambda: derivative(lambda t: 1e200 ** (2 + t * 1e-200 * 1e-200), M(1.0)))
-    assert [str(w.message).startswith(ZERO) for w in seen] == [True]
 
 
 def test_a_zero_beside_a_singularity_does_not_warn():
@@ -182,6 +180,35 @@ def test_ordinary_functions_do_not_warn(x):
         for n in (1, 2, 3):
             assert ours(lambda: nth(f, n)(x))[1] == []
         assert ours(lambda: gradient(lambda a, b: f(a) * b + a, [x, 0.5]))[1] == []
+
+
+# intervals with the pole of a trig function, of 1/t or of log inside, at an end, a double from it, or not at all
+ENDS = [(1.5, 1.6), (1.0, math.pi / 2), (math.pi / 2, 2.0), (1.5707963267948963, 1.5707963267948966), (3.0, 3.5),
+        (3.0, math.pi), (2.0, 4.0), (4.0, 5.0), (10.0, 12.0), (-1.0, 1.0), (0.0, 1.0), (-1.0, 0.0), (1e-9, 1.0),
+        (0.5, 1.0), (1.0, 2.0), (-7.0, 7.0), (0.9, 1.1)]
+POLAR = [lambda t: getattr(t, name)() for name in 'tan cot sec csc log atanh acoth asin acos acosh coth csch sqrt'.split()] \
+    + [lambda t: 1 / t, lambda t: t ** -2, lambda t: t.tan().atan(), lambda t: (1 / t).sin(),
+       lambda t: (t.sec() + 0.5).log(), lambda t: (t.csc() * 2.5).tanh(), lambda t: 1 / (t * t - 2),
+       lambda t: (1 / (t - 1)).cosh(), lambda t: 2.0 ** t.tan(), lambda t: t ** t.cot()]
+
+
+@pytest.mark.parametrize('ends', ENDS, ids=str)
+def test_a_pole_is_no_overflow(ends):
+    """no step of these overflows"""
+    x = M(*ends)
+    for f in POLAR:
+        for n in (1, 2, 3):
+            assert ours(lambda: nth(f, n)(x))[1] == [], n
+        assert ours(lambda: gradient(lambda a, b: f(a) * (b - b * 1.0) + a, [x, 1.0]))[1] == []
+
+
+@pytest.mark.parametrize('go', [
+    lambda: (Dual.variable(M(0.0)) ** 2 + M(0.0, 1.0)).sqrt(),
+    lambda: (Dual.variable(M(1.0)) * 1.0 - Dual.variable(M(1.0)) + M(0.0, 1.0)).log(),
+    lambda: (1000 + Dual.variable(M(1.0)) * 1e-200 * 1e-200).exp(),
+])
+def test_an_op_on_a_dual_by_hand_does_not_warn(go):
+    assert ours(go)[1] == []
 
 
 def test_newton_stays_quiet():

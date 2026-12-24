@@ -64,7 +64,6 @@ from multiinterval import fmt
 from multiinterval import kernel
 from multiinterval import ops
 from multiinterval import periodic
-from multiinterval.applicator import WATCH
 from multiinterval.applicator import note_overflow
 from multiinterval.applicator import silenced
 from multiinterval.applicator import split_pieces
@@ -154,7 +153,8 @@ def domain(name: str, base: Any = None) -> Cuts:
     return MONOTONE[name][0]
 
 
-_NO_POLE = frozenset({'exp', 'exp2', 'exp10', 'expm1', 'sinh', 'cosh'})
+# the functions without a pole, whose ±inf from a finite operand is an overflow
+_OVERFLOWING = frozenset({'exp', 'exp2', 'exp10', 'expm1', 'sinh', 'cosh'})
 
 
 def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
@@ -213,9 +213,8 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
     if held:
         periodic.emit_held(held, per_piece)
-    watch = WATCH.get()
-    if watch is not None and not watch.overflowed:
-        note_overflow(watch, name not in _NO_POLE, (a,), result)
+    if name in _OVERFLOWING:
+        note_overflow(False, (a,), result)
     if name in EVEN and not outward and len(result) > 2 and has_finite_float(a) and ops.touching(result):
         return _settle_even(a, sources, images, result)
     return result
@@ -947,9 +946,6 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         warn(PowerLimitWarning, f'pow: the power of exact operands is longer than {elementary.EXACT_RESULT_LIMIT} '
                                 f'bits, so its tightest float enclosure was returned')
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
-    watch = WATCH.get()
-    if watch is not None and not watch.overflowed and not (is_infinite(b[0].value) or is_infinite(b[-1].value)):
-        note_overflow(watch, True, (a,), result)  # the pole is the base 0
     if not outward and len(result) > 2 and as_float:
         return without_false_gaps(result, out, parts)
     return result

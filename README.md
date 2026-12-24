@@ -220,9 +220,11 @@ Interval(float('-inf'), float('inf'))
   its dependence on x, so the outer derivative is wrong and `newton` or `solve` over such a function can lose zeros.
   to nearest, a step that leaves the doubles can make a derivative wrong: one that underflows to 0.0 stays 0 times a factor
   that has overflowed (`derivative(lambda x: (1000 + x * 1e-200 * 1e-200).exp(), MI(1.0))` is `[0.0]`, the true value
-  about 2e34), and a second or third (nested) derivative with factors above about 1e154 can come out empty or infinite.
-  both warn `IndeterminateResultWarning` (the first also for some zeros that are exact, as that of `x * 1.0 - x`), and `OutwardMultiInterval` gives
-  an enclosure
+  about 2e34); a first derivative can come out infinite (`t * (t * 1e200).log()` at 1e200, truly about 923); and a second
+  or third (nested) one with factors above about 1e154 can come out empty or infinite. `IndeterminateResultWarning` is
+  given for the 0.0 case (also for some zeros that are exact, as that of `x * 1.0 - x`) and for a nested derivative
+  infinite after an overflow, not for every wrong result: an infinite first derivative has none, and an empty one often
+  has one but not always. `OutwardMultiInterval` gives an enclosure
 * **interval newton** (M15): `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as `interval, unique = root`) holding every zero of
   `f` in `X` (any multi-interval, unbounded included), `unique` when exactly one zero is proved. its
   step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one step cuts the piece in

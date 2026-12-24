@@ -127,20 +127,21 @@ def apply_binary(desc: OpDescriptor, a: Cuts, b: Cuts) -> Cuts:
     return _apply(desc, (a, b))
 
 
-# set while `derivative`, `gradient` or `jacobian` runs (IV-98): an object whose `overflowed` is set by the first op
-# that gives an infinite end from finite operands. it changes no result
+# set while `derivative`, `gradient` or `jacobian` runs (IV-92, IV-98): an object whose `overflowed` `note_overflow`
+# sets. it changes no result
 WATCH: ContextVar = ContextVar('multiinterval_overflow_watch', default=None)
 
 
-def note_overflow(watch: Any, poles: bool, operands: Tuple[Cuts, ...], result: Cuts) -> None:
-    """flags `watch` if `result` reaches ±inf from finite operands, not at a pole: an op with `poles` is passed over
-    where an operand holds 0 or ±1, where each of them at a double is"""
-    if not result or (result[0].value != -math.inf and result[-1].value != math.inf):
+def note_overflow(poles: bool, operands: Tuple[Cuts, ...], result: Cuts) -> None:
+    """flags `WATCH` if `result` reaches ±inf from finite operands, and, for an op with `poles`, from operands none of
+    which holds 0, where its pole is. it misses an overflow before it takes a pole for one"""
+    watch = WATCH.get()
+    if watch is None or not result or (result[0].value != -math.inf and result[-1].value != math.inf):
         return
     for cuts in operands:
         if is_infinite(cuts[0].value) or is_infinite(cuts[-1].value):
             return
-        if poles and any(lo <= p <= hi for lo, _, hi, _ in kernel.pieces(cuts) for p in (-1, 0, 1)):
+        if poles and any(lo <= 0 <= hi for lo, _, hi, _ in kernel.pieces(cuts)):
             return
     watch.overflowed = True
 
@@ -165,9 +166,7 @@ def _apply(desc: OpDescriptor, operands: Tuple[Cuts, ...]) -> Cuts:
              f'{desc.name}({shown}) has no value at any point (an indeterminate form, or a pole with '
              f'no side), so that part contributes nothing')
     union = kernel.normalize(out)
-    watch = WATCH.get()
-    if watch is not None and not watch.overflowed:
-        note_overflow(watch, desc.pole is not None, operands, union)
+    note_overflow(desc.pole is not None, operands, union)
     if desc.settle is not None and len(out) > 1:
         return desc.settle(desc, operands, split, empty_boxes, out, union)
     return union
