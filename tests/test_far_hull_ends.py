@@ -69,6 +69,9 @@ ALL_FLOAT_LOW = ('sin', _piece(-0.6040480919939414, -0.49765474743214544, False,
                  M(1119900303396504.0, 6213842508248906.0))
 ALL_FLOAT_CAPPED = ('tan', _piece(0.25933624960962326, 0.30933624960962325, False, False), M(0.3, 8000))
 
+# an exact x of a few doubles' width, no branch's rounded preimage in it: the doubles its ends round to (D-26)
+FEW_DOUBLES = ('sin', _piece(-0.5, 1.0, False, False), M(-9444732965739292262400, -9444732965739290689536))
+
 # not far out: the solutions of the last branch in x lie wholly in the slack of the rounding, a period short of 7000
 NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
 
@@ -128,17 +131,21 @@ def _check(name, c, x):
     (lo, lo_closed, hi, hi_closed), = kernel.pieces(x.cuts)
     result = _rev(name, c, x)
     where = f'{name}_rev({c!r}, {x!r}) = {result!r}'
-    solution_ends = []
+    solution_ends, own_ends = [], []
     rounded = []
     for end, closed, side in ((lo, lo_closed, 1), (hi, hi_closed, -1)):
         near, true = _near(name, c, x, end, side)
         rounded.append(near)
         if closed and _holds(true, end):
             solution_ends.append(kernel.normalize([kernel.piece(end, end)]))
-            assert end in result, f'{where} leaves out {end!r}'
+            own_ends.append(end)
     expected = kernel.union(*rounded)
-    if not expected:  # x between two far doubles: the points of D-26 alone (`_keep_squeezed`)
+    if not expected:  # x between two far doubles: the points of D-26 alone (`_keep_squeezed`), an end's own double
+        for end in own_ends:
+            assert float(end) in result, f'{where} leaves out the double of {end!r}'
         return
+    for end in own_ends:
+        assert end in result, f'{where} leaves out {end!r}'
     hull = kernel.hull(kernel.union(expected, *solution_ends))
     assert result.cuts == hull, f'{where}, not {M.from_cuts(hull)!r}'
     assert [type(cut.value) for cut in result.cuts] == [type(cut.value) for cut in hull], where
@@ -201,7 +208,7 @@ def test_the_hull_against_mpfr(name, data):
     _check(name, c, x)
 
 
-@pytest.mark.parametrize('case', [ONE_PIECE, SEVERAL, IN_NO_BRANCH], ids=['one piece', 'several', 'in no branch'])
+@pytest.mark.parametrize('case', [ONE_PIECE, SEVERAL, IN_NO_BRANCH, FEW_DOUBLES], ids=['one piece', 'several', 'in no branch', 'a few doubles'])
 def test_the_examples_against_mpfr(case):
     pytest.importorskip('gmpy2')
     _check(*case)

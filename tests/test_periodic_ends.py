@@ -4,8 +4,7 @@ their rounded values (`functions._Function.lower_end`, `segment`), not by `eleme
 
 `compare` runs two enclosures until the values separate, which for two values 2^-K apart is K bits: cos over
 [-1/3, 1/3 + 2^-64000] timed out at 60 s. rounding is monotone, so the order of the rounded doubles is the
-order of the values, and `compare` is left to the one corner where it is still needed (equal doubles, different
-flags, no exact end among them)
+order of the values; where the doubles are equal the closed end wins (IV-93), so `compare` is not needed at all
 
 * the new ends equal the old ones (a test-local copy of the old rule over `elementary.compare`) on drawn
   exact and float ends, both outward and to nearest, but that two float ends to nearest whose values tie give the

@@ -26,3 +26,5 @@ Mixed operands are done (IV-81, IV-83, IV-88); exact and outward results must st
 D-134, D-157, D-161, D-162; `.scratch/2026-12-23c/iv88.md` if it still exists
 
 ## Log
+
+- 2026-12-23c (claude-code/claude-opus-5-6): Built (0074791, picked as c24e8e4), checked by another agent: no wrong result in 482,000 old/new cases. Beyond the letter of D-171: a float c with an exact x changes too (206 of 3229). A wider x can drop an end a narrower x keeps (old rule for mixed c). The far-hull test asked too much of an exact x a few doubles wide; corrected. Waits for ci and fuzz.
