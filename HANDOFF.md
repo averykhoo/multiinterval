@@ -13,9 +13,9 @@ write that heading by hand.
   the session ledger go through it; the old board rows are IV-1 to IV-22, found by their old names too.
 - 2.1.1 is on PyPI (2026-12-13). Session 2026-12-22a's work is on `master` since 2026-12-23 (`b8524f2`)
   and is not released: that waits for the owner's go. Every publish gets the D-93 installed trial.
-- Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91) is on `claude/ecstatic-euler-uypenz` only; its merge
-  to `master` and the release of 2.2.0 each wait for the owner's go (D-158, D-159).
-- IV-95 (approved in D-164): derivatives nest; built and verified, on the branch.
+- Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91, IV-95) is on `master` (D-167); the release of
+  2.2.0 waits for the owner's go (D-158, D-159).
+- IV-95 (approved in D-164): derivatives nest; built and verified.
 - PROVISIONAL, for the owner's review: D-166 (nesting; it supersedes D-160).
   The others were accepted on 2026-12-23 (D-159, D-164, D-165).
 - Left on the board: IV-93 (NOW: all-float results that miss a closed end's answer by one double; needs the owner's
