@@ -209,6 +209,23 @@ def test_fma_empty_and_indeterminate():
         assert ops.fma(parse('[0]'), parse('[inf]'), parse('[1]')) == EMPTY
 
 
+@pytest.mark.parametrize('a, b, c, expected', [
+    ('{ [0] , [1] }', '{ [inf] , [1] }', '[-inf]', '[-inf]'),  # the product and the sum both have a part without a value
+    ('[0]', '[inf]', '[1]', ''),  # the product alone
+    ('[1]', '[inf]', '[-inf]', ''),  # the sum alone
+    ('{ [0.0] , [1] }', '{ [inf] , [1/3] }', '{ [-inf] , [0.1] }', None),  # mixed ends: the rounding warns of nothing more
+])
+def test_fma_gives_one_indeterminate_warning_of_its_own(a, b, c, expected):
+    """IV-97: there were two for one call, named mul and add"""
+    for outward in (False, True):
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            result = ops.fma(parse(a), parse(b), parse(c), outward)
+        assert [w.category for w in caught] == [IndeterminateResultWarning]
+        assert str(caught[0].message).startswith('fma: ')
+        assert expected is None or (show(result) if result else '') == expected
+
+
 @settings(max_examples=150, deadline=None)
 @given(a=exact_cut_tuples, b=exact_cut_tuples, c=exact_cut_tuples)
 def test_fma_is_mul_then_add_on_exact_sets(a, b, c):

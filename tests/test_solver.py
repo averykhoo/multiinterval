@@ -29,6 +29,7 @@ from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
 from multiinterval.solver import Root
 from multiinterval.solver import newton
+from multiinterval.solver import solve
 
 M = MultiInterval
 O = OutwardMultiInterval
@@ -443,6 +444,17 @@ def test_a_numpy_float32_tol_on_exact_ends():
         return v * v - 2 * 10 ** 40
     tol = np.float32(1e-3)
     assert newton(f, x, tol=tol) == newton(f, x, tol=float(tol))
+
+
+@pytest.mark.parametrize('tol', [10 ** 400, Fraction(10 ** 400), math.inf], ids=['int', 'Fraction', 'inf'])
+def test_an_int_tol_past_the_doubles(tol):
+    """IV-97: an OverflowError, once a step left an exact end of more than 256 bits"""
+    c = 1 + Fraction(1, 3 ** 200)
+    x = MultiInterval(c, 2)
+    (root,) = newton(lambda v: (v - c) * (v - 3), x, tol=tol)
+    assert c in root.interval and root.interval.issubset(x)
+    boxes = solve(lambda u, v: ((u - c) * (u - 3), v - u), [x, x], tol=tol)
+    assert any(c in b.box[0] and c in b.box[1] for b in boxes)
 
 
 @pytest.mark.parametrize('f', [lambda x: x.asinh() - 461, lambda x: x.acosh() - 461])

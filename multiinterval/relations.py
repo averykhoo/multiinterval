@@ -30,6 +30,7 @@ from typing import Iterator
 from typing import Tuple
 
 from multiinterval import kernel
+from multiinterval.cuts import shown
 from multiinterval.kernel import Cuts
 
 
@@ -49,9 +50,14 @@ class TruthSet:
     values: FrozenSet[bool]
 
     def __init__(self, values: Any = ()) -> None:
+        try:
+            values = iter(values)
+        except TypeError:
+            raise TypeError(f'a TruthSet takes its truth values in an iterable, as in TruthSet([True]), got '
+                            f'{type(values).__name__}') from None
         values = frozenset(values)
         if not values <= {True, False}:
-            raise ValueError(values)
+            raise ValueError(f'a TruthSet holds only True and False, got {", ".join(sorted(map(shown, values)))}')
         # real bools: 1, 0, 1.0 and numpy's bools pass the check too, and `__bool__` returns the element
         object.__setattr__(self, 'values', frozenset(map(bool, values)))
 

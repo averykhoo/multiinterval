@@ -80,9 +80,8 @@ def _operands(xs: Iterable[Any]) -> List[Exact]:
     return [_exact(x) for x in xs]
 
 
-def _rounded(terms: Iterable[Exact], rounding: str) -> float:
+def _rounded(terms: Iterable[Exact], direction: int) -> float:
     """the exact sum of the terms, rounded once"""
-    direction = _direction(rounding)
     terms = list(terms)
     infinities = {t for t in terms if is_infinite(t)}
     if len(infinities) == 2:
@@ -107,7 +106,8 @@ def sum_(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
     >>> sum_([1, Fraction(1, 3), 0.5])  # 11/6
     1.8333333333333333
     """
-    return _rounded(_operands(xs), rounding)
+    direction = _direction(rounding)  # before the operands are read: a wrong `rounding` is reported first
+    return _rounded(_operands(xs), direction)
 
 
 def sum_abs(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
@@ -117,7 +117,8 @@ def sum_abs(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
     >>> sum_abs([1, -2.5, Fraction(-1, 2)])
     4.0
     """
-    return _rounded((abs(x) for x in _operands(xs)), rounding)  # type: ignore[misc]  # abs() of a union joins to object in the stubs
+    direction = _direction(rounding)
+    return _rounded((abs(x) for x in _operands(xs)), direction)  # type: ignore[misc]  # abs() of a union joins to object in the stubs
 
 
 def sum_sqr(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
@@ -127,7 +128,8 @@ def sum_sqr(xs: Iterable[Any], *, rounding: str = 'nearest') -> float:
     >>> sum_sqr([1e200, 1e200]), sum_sqr([1e200, 1e200], rounding='down')  # past the largest double
     (inf, 1.7976931348623157e+308)
     """
-    return _rounded((x * x for x in _operands(xs)), rounding)
+    direction = _direction(rounding)
+    return _rounded((x * x for x in _operands(xs)), direction)
 
 
 def dot(xs: Iterable[Any], ys: Iterable[Any], *, rounding: str = 'nearest') -> float:
@@ -141,7 +143,8 @@ def dot(xs: Iterable[Any], ys: Iterable[Any], *, rounding: str = 'nearest') -> f
     Traceback (most recent call last):
     ValueError: dot of sequences of different lengths, 2 and 1
     """
+    direction = _direction(rounding)
     xs, ys = _operands(xs), _operands(ys)
     if len(xs) != len(ys):
         raise ValueError(f'dot of sequences of different lengths, {len(xs)} and {len(ys)}')
-    return _rounded(map(_product, xs, ys), rounding)
+    return _rounded(map(_product, xs, ys), direction)

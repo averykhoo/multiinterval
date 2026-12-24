@@ -14,9 +14,11 @@ from fractions import Fraction
 import pytest
 
 from multiinterval import MultiInterval
+from multiinterval import ops
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import IntervalWarning
+from multiinterval.fmt import parse
 
 P = MultiInterval.parse
 BINARY = {'+': operator.add, '-': operator.sub, '*': operator.mul, '/': operator.truediv}
@@ -619,3 +621,11 @@ def test_integral_fraction_exponent_is_an_int_exponent():
     """
     assert P('[1, 2]') ** Fraction(2) == P('[1, 4]')
     assert P('[1, 2]') ** Fraction(-1) == P('[1/2, 1]')
+
+
+def test_power_refuses_a_duration():
+    """IV-97: numpy's timedelta64 is an `Integral`, so `[1, 2] ** timedelta64(3)` was `[1, 8]` here"""
+    np = pytest.importorskip('numpy')
+    with pytest.raises(TypeError, match='the exponent must be an int, got timedelta64'):
+        ops.power(parse('[1, 2]'), np.timedelta64(3, 'ns'))
+    assert ops.power(parse('[1, 2]'), np.int8(3)) == parse('[1, 8]')

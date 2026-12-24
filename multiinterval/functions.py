@@ -141,7 +141,9 @@ def domain(name: str, base: Any = None) -> Cuts:
     ('{ [-inf, -1] , [1, inf] }', '[0, inf]')
     """
     if name == 'rootn':
-        return _ALL if base % 2 else _NON_NEGATIVE
+        return _ALL if _check_degree(base) % 2 else _NON_NEGATIVE
+    if name not in NAMES:
+        raise ValueError(f'unknown function {name!r}')
     if name in PERIODIC or name in RECIPROCAL_TRIG:
         return _FINITE
     if name in POLE_AT_ZERO:
@@ -585,10 +587,6 @@ class _Function:
 # an open piece wider than 2 pi holds two critical points, so one maximum and one minimum (sin, cos: the whole [-1, 1]),
 # and two poles (tan: a whole branch between them, the line; cot: the segment between two poles is the line)
 _WIDE = Fraction(710, 113)
-
-
-def _is_wide(lo: Any, hi: Any) -> bool:
-    return periodic.is_wide(lo, hi, _WIDE)
 
 
 def _periodic_early_exit(fn: '_Function', pieces: List[Piece]) -> Tuple[List[Piece], List[periodic.Held], List[List[Piece]]]:

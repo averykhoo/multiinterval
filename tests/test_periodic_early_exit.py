@@ -209,9 +209,12 @@ def test_the_wide_bound_is_above_two_pi():
     # 355/113 = 3.14159292035... is above 3.14159266, which is above pi = 3.14159265358... (math.pi is within 1e-15)
     assert Fraction(355, 113) > Fraction(314159266, 10 ** 8) > Fraction(math.pi) + Fraction(1, 10 ** 9)
     assert functions._WIDE == 2 * Fraction(355, 113)
-    assert not functions._is_wide(0, Fraction(710, 113))  # strictly above
-    assert functions._is_wide(0, Fraction(710, 113) + Fraction(1, 10 ** 30))
-    assert functions._is_wide(0, math.nextafter(float(Fraction(710, 113)), 10.0))
+
+    def is_wide(lo, hi):
+        return periodic.is_wide(lo, hi, functions._WIDE)
+    assert not is_wide(0, Fraction(710, 113))  # strictly above
+    assert is_wide(0, Fraction(710, 113) + Fraction(1, 10 ** 30))
+    assert is_wide(0, math.nextafter(float(Fraction(710, 113)), 10.0))
 
 
 @pytest.mark.parametrize('name', ['sin', 'cos', 'tan', 'cot'])
@@ -534,3 +537,63 @@ def test_the_capture_touches_no_process_wide_warnings_filter(monkeypatch):
         fake_warning(monkeypatch)
         assert list(warnings.filters) == before
     assert out is not None
+
+
+class Counted(Fraction):
+    """an end that counts the comparisons made with it"""
+    compared = 0
+
+    def _count(name):
+        def compare(self, other):
+            Counted.compared += 1
+            return getattr(Fraction, name)(self, other)
+        return compare
+    __lt__, __gt__, __le__, __ge__, __eq__ = map(_count, ('__lt__', '__gt__', '__le__', '__ge__', '__eq__'))
+    __hash__ = Fraction.__hash__
+
+
+def test_the_cover_check_is_linear_in_the_pieces():
+    """IV-97: pieces that reach both ends of the range and never meet: each new one was compared with every pair of
+    those before it, so `% 1` of 1000 pieces took 28 s and the reference 0.1 s"""
+    def compared(n):
+        source = [(2 * k, True, 2 * k + 1, True) for k in range(n)]
+
+        def image(p):  # by turns [9/10, 1), a hair longer each time, and [0, 1/20]
+            k = p[0] // 2
+            if k % 2:
+                return [(Counted(0), True, Counted(1, 20) + Fraction(k, 10 ** 6), True)]
+            return [(Counted(9, 10) - Fraction(k, 10 ** 6), True, Counted(1), False)]
+        Counted.compared = 0
+        out, _, _ = periodic.sorted_early_exit(source, lambda p: [tuple(map(as_counted, q)) for q in image(p)],
+                                               (0, True, 1, False), 1)
+        assert len(out) == n
+        return Counted.compared
+
+    def as_counted(v):
+        return v if isinstance(v, bool) else Counted(v)
+    assert compared(400) <= 1.2 * 4 * compared(100)  # it was about 60 times as many
+
+
+@settings(max_examples=300, deadline=None)
+@given(mapped=st.lists(st.tuples(st.booleans(), st.integers(0, 6), st.booleans()), max_size=8))
+def test_the_loop_stops_at_the_first_pair_that_meets(mapped):
+    """the two outermost ends decide what every pair of a top and a bottom did"""
+    images = [(v, closed, 6, True) if top else (0, True, v, closed) for top, v, closed in mapped]
+    images = [(lo, lc or lo == hi, hi, hc or lo == hi) for lo, lc, hi, hc in images]
+    source = [(10 * k, True, 10 * k, True) for k in range(len(images))]
+    order = sorted(source, key=periodic.cost_key)
+    out, _, per_piece = periodic.sorted_early_exit(source, lambda p: [images[order.index(p)]], (0, True, 6, True), 7)
+
+    def meets(seen):
+        tops, bottoms = [q for q in seen if q[2:] == (6, True)], [q for q in seen if q[:2] == (0, True)]
+        return any(t[0] < b[2] or t[0] == b[2] and (t[1] or b[3]) for t in tops for b in bottoms)
+    stop = next((n for n in range(1, len(images) + 1) if meets(images[:n])), len(images))
+    assert out == images[:stop] and len(per_piece) == stop
+
+
+@pytest.mark.parametrize('cls', [M, OM])
+def test_many_pieces_that_never_meet_give_the_reference(cls):
+    x = cls.from_pieces([(2 * k + Fraction(9, 10), 2 * k + Fraction(21, 20)) for k in range(150)])  # each goes round 1
+    assert x % 1 == cls.parse('{ [0, 1/20] , [9/10, 1) }')
+    y = cls.from_pieces([(1.52 + 3.14159265 * k, 1.62 + 3.14159265 * k) for k in range(150)])
+    same(y, 'sin')

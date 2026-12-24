@@ -366,7 +366,7 @@ def _exp_fix(x: Fix, p: int, work: Optional[_Work] = None) -> Tuple[Fraction, Fr
     """
     s = 12
     mid = float(Fraction(x[0] + x[1], 2 << p))  # an estimate: any k that leaves |r| small is correct
-    k = round(mid / math.log(2))
+    k = round(mid / 0.6931471805599453)  # ln 2, a literal: the terms charged are the same on every machine
     q = p + s + 24
     xq = _shift(x, q - p)
     r = _shift(_sub(xq, _scale(_ln2(q), k)) if k else xq, -s)
@@ -639,7 +639,10 @@ def _enclose(name: str, x: Fraction, p: int, base: Any = None) -> Tuple[Fraction
 
 
 def _tiny_bits(x: Fraction) -> int:
-    """how far below 1 |x| is, in bits (0 for |x| >= 1/2): the extra precision a value near x needs"""
+    """
+    the extra precision a value near x needs: about how far below 1 |x| is, in bits, and 8 guard bits (so 8 or 9
+    for |x| >= 1/2)
+    """
     return max(0, x.denominator.bit_length() - abs(x.numerator).bit_length()) + 8
 
 
@@ -1583,10 +1586,7 @@ def rounded_inverse_trig(name: str, v: Any, sign: int, k: int, direction: int, o
     if k == 0 and not is_infinite(v):
         # the value is sign * f(v), and rounding a negation swaps DOWN and UP: `rounded` has the tiny and near-1 cases and gmpy2
         return sign * rounded(name, v, direction * sign, op=op or name) + 0.0
-    fast = backend.fast
-    if fast is not None and (answer := fast.rounded_inverse_trig(name, v, sign, k, direction)) is not None:
-        return answer
-    extra = abs(k).bit_length() + 4
+    extra = abs(k).bit_length() + 4  # gmpy2 is not asked: `k pi + ...` is a sum, two roundings, and it declines atan(±inf)
 
     def enclose(p: int) -> Tuple[Fraction, Fraction]:
         q = p + extra

@@ -20,6 +20,7 @@ from hypothesis import strategies as st
 
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
+from multiinterval import functions
 from multiinterval.elementary import POLE_AT_ZERO as POLES
 from multiinterval.elementary import exact
 from multiinterval.elementary import exact_pow
@@ -1246,3 +1247,11 @@ def test_log_base_past_the_int_str_limit_is_refused_with_its_reason():
         MultiInterval(2).log(-10 ** 5000)
     with pytest.raises(ValueError, match=r'finite base > 0 other than 1, got -2\.5$'):
         MultiInterval(2).log(-2.5)
+
+
+def test_domain_refuses_what_apply_does():
+    """IV-97: a KeyError, and a TypeError about `%`"""
+    with pytest.raises(ValueError, match="unknown function 'bogus'"):
+        functions.domain('bogus')
+    with pytest.raises(TypeError, match='the degree of a root must be an int, got NoneType'):
+        functions.domain('rootn')

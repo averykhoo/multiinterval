@@ -266,3 +266,12 @@ def test_errors(call, error, message):
 def test_rounding_is_keyword_only():
     with pytest.raises(TypeError):
         sum_([1], 'up')
+
+
+@pytest.mark.parametrize('call', [
+    lambda: sum_([NAN], rounding='x'), lambda: sum_abs(['a'], rounding='x'), lambda: sum_sqr([INF, NAN], rounding='x'),
+    lambda: dot([1], [1, 2], rounding='x'), lambda: sum_(iter(()), rounding=None),
+])
+def test_a_wrong_rounding_is_reported_first(call):
+    with pytest.raises(ValueError, match="rounding must be 'nearest', 'down' or 'up'"):
+        call()
