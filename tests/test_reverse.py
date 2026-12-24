@@ -1998,47 +1998,20 @@ def test_meets_closed_is_the_intersection(cuts, other):
         assert reverse._meets_closed(cuts, lo, hi) == bool(intersection(cuts, normalize([piece(lo, hi)])))
 
 
-def test_a_piece_of_x_past_the_cap_is_not_listed(monkeypatch):
-    """[0, 6000] holds 955 pieces of sin_rev(1/2, 1), listed, and twice as many of sin_rev(0.5), whose hull is asked for
-    at once: it took a preimage for each of 1911 branches, 0.3 s, and again for each further piece of x"""
-    calls = _counting(monkeypatch, reverse, 'branch_preimage')
-    for op, x in ((sin_rev, MultiInterval(0, 6000)), (cos_rev, MultiInterval(-6000, 0)),
-                  (sin_rev, MultiInterval.parse('[0, 6000] | [6001, 12000] | [12001, 18000]'))):
-        calls.clear()
-        with pytest.warns(HullWarning):
-            assert len(op(MultiInterval(0.5), x).pieces) == len(x.pieces)
-        assert len(calls) < 60 * len(x.pieces)
-    assert len(sin_rev(MultiInterval(Fraction(1, 2), 1), MultiInterval(0, 6000)).pieces) == 955
-
-
-_trig_value = st.one_of(st.builds(Fraction, st.integers(-12, 12), st.just(12)),
-                        st.sampled_from([0.0, 0.5, -0.5, 1.0, -1.0, 0.1, 1e-20, 1 - 2 ** -53, Fraction(1, 10 ** 20)]))
-_wide_end = st.one_of(st.integers(0, 60), st.builds(Fraction, st.integers(0, 600), st.integers(1, 10)), st.floats(0, 60))
-
-
-@settings(max_examples=200, deadline=None)
-@given(name=st.sampled_from(sorted(TRIG)), cs=st.lists(st.tuples(_trig_value, _trig_value, st.booleans(), st.booleans()),
-                                                      min_size=1, max_size=3),
-       xs=st.lists(st.tuples(_wide_end, _wide_end), min_size=1, max_size=3), closed=st.booleans(),
-       at=st.sampled_from([0, -100, 10 ** 6, 2 ** 30 - 150, 10 ** 15]), cap=st.sampled_from([1, 3, 8]),
-       cls=st.sampled_from([MultiInterval, OutwardMultiInterval]))
-@example(name='sin', cs=[(0.5, 0.5, True, True)], xs=[(0, 60)], closed=True, at=0, cap=3, cls=MultiInterval)
-@example(name='tan', cs=[(Fraction(1, 2), 1.0, True, False)], xs=[(0, 50.0), (0.5, 60)], closed=False, at=0, cap=3, cls=MultiInterval)
-def test_the_hull_asked_for_at_once_is_the_listed_ones(name, cs, xs, closed, at, cap, cls):
-    """`_surely_more` changes no result and no warning: with a small cap, the same call with it and without"""
-    c = cls.from_pieces([(min(a, b), max(a, b), lc or a == b, hc or a == b) for a, b, lc, hc in cs])
-    x = MultiInterval.from_pieces([(at + 70 * k + min(a, b), at + 70 * k + max(a, b), closed or a == b, True)
-                                   for k, (a, b) in enumerate(xs)])
-
-    def run(listed):
-        with pytest.MonkeyPatch.context() as patch, warnings.catch_warnings(record=True) as caught:
-            warnings.simplefilter('always')
-            patch.setattr(reverse, 'ENUMERATION_CAP', cap)
-            patch.setattr(reverse, '_BRANCH_LIMIT', 2 * cap + 8 if cap > 1 else 60)
-            if listed:
-                patch.setattr(reverse, '_surely_more', lambda *args: False)
-            return repr(TRIG[name](c, x).cuts), [(w.category, str(w.message)) for w in caught]
-    assert run(False) == run(True)
+@pytest.mark.parametrize('op, c, x, at_start, end', [
+    (cos_rev, '[-1, -0.9] | [0.5, 2]', MultiInterval(0.0, 5000), True, 0.0),
+    (tan_rev, '[-inf, -1e17] | [1.0, inf]', MultiInterval(0, 3210), False, 3209.136895641974),
+    (cos_rev, '(0.9999999999999999, 1.0] | [0.0, 0.1]', MultiInterval(536867029, 536871029), False, 536871028.571598)])
+def test_the_hull_over_up_to_twice_the_cap_is_of_every_branch(op, c, x, at_start, end):
+    """IV-97: these list their branches and take the hull; the hull of the first branch met from each end has another end
+    (an int 0, one double less and closed, open)"""
+    c = MultiInterval.parse(c)
+    with pytest.warns(HullWarning):
+        [hull] = op(c, x).pieces
+    cut = hull.cuts[0 if at_start else 1]
+    assert cut.value == end and type(cut.value) is float
+    if not at_start:
+        assert hull.sup_closed == (op is cos_rev)
 
 
 def test_a_decorated_op_names_the_decorated_class():

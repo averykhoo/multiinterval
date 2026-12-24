@@ -124,7 +124,6 @@ from multiinterval.errors import PrecisionLimitWarning
 from multiinterval.kernel import Cuts
 from multiinterval.multi_interval import MultiInterval
 from multiinterval.multi_interval import OutwardMultiInterval
-from multiinterval.periodic import bits
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
@@ -771,8 +770,7 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
         # branch before it (just past a pole or an extremum), which the union of every branch holds
         first = None if lo == -INF else elementary.floor_over_pi(lo, fn.offset)[0] - 1
         last = None if hi == INF else elementary.floor_over_pi(hi, fn.offset)[0] + 1
-        if first is not None and last is not None and last - first < _BRANCH_LIMIT and not _surely_more(
-                fn, c, max(-lo, hi), first, last, ENUMERATION_CAP - count, outward):
+        if first is not None and last is not None and last - first < _BRANCH_LIMIT:
             p = kernel.intersection(
                 kernel.union(*(branch_preimage(c, fn.branch(k), outward) for k in range(first, last + 1))), part)
             if count + len(p) // 2 <= ENUMERATION_CAP:
@@ -790,39 +788,10 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
     return kernel.union(*out)
 
 
-def _surely_more(fn: _Periodic, c: Cuts, farthest: Value, first: int, last: int, room: int, outward: bool) -> bool:
-    """
-    whether the preimage in a piece of x, no point of it past `farthest`, has more than `room` pieces for sure, so that
-    its hull is asked for without listing it (IV-97). False says nothing: the branches are listed and counted
-
-    the exact preimage repeats with f's period T, and so do its gaps. a gap wider than a few roundings is one in every
-    period also after the rounding, and there is a solution between two of them. the piece of x holds the
-    `last - first - 3` branches between those of its two ends, so a length of n periods, so n - 1 whole gaps at least
-    of each gap of one period, and a piece between each two neighbours. up to 2**30 an end moves by at most two
-    doubles, 2**-22, so a gap seen as wider than 2**-19 in a few branches is above 2**-20 everywhere
-
-    not for a c with a long end: there a branch may be given up on, and its warning is one of the listed preimage
-    """
-    period = 1 if fn is _TAN else 2  # in branches
-    whole = (last - first - 3) // period - 1
-    if whole * period * (len(c) // 2) - 1 <= room or farthest > 2 ** 30:  # each piece of c gives a branch one gap at most
-        return False
-    if any(bits(cut.value) > _SHORT_END for cut in c):
-        return False
-    near = kernel.union(*(branch_preimage(c, fn.branch(k), outward) for k in range(first + 2, first + 3 + period)))
-    gaps = [float(end.value) for end, start in zip(near[1::2], near[2::2]) if start.value - end.value > 2.0 ** -19]
-    # those of one period: they start less than T after the first, by more than the roundings
-    return whole * sum(gap - gaps[0] < period * math.pi - 2.0 ** -18 for gap in gaps) - 1 > room
-
-
-# bits: a branch end is given up on (`PrecisionLimitWarning`) only for a c with an end of some 30,000 bits or more
-_SHORT_END = 4096
-
-
 def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], last: Optional[int],
                    outward: bool) -> Cuts:
     """
-    the hull of the preimage in one piece of x past the cap (`_BRANCH_LIMIT`, `_surely_more`) or unbounded
+    the hull of the preimage in one piece of x spanning more than `_BRANCH_LIMIT` branches or unbounded
     (`first`/`last` None): every branch holds a solution, so the preimage is unbounded where the piece
     is (never reaching ±inf, open there), and elsewhere its end is in one of the first branches met
     walking inward from the piece's end
