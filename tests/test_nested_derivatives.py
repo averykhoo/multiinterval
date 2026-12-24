@@ -13,6 +13,7 @@ the checks:
 * perturbation confusion: levels, reuse, threads, generators, exceptions, copies and Duals made by hand, each pinned
 * `newton` and `solve` over functions with derivatives inside: no zero lost, none proved that is not one
 """
+import asyncio
 import copy
 import math
 import pickle
@@ -1237,6 +1238,16 @@ def test_a_cache_keyed_by_the_value():
     _refused(gradient, lambda x, y: g(x) * g(y), [2, 2])
     g = cached()
     assert derivative(lambda x: g(x) * g(x), 2) == M(192)  # within one it is right
+
+    # not seen either: the zero near (2.657, 2.942) of x**2 + y - 10, y**2 - x - 6 is lost
+    def system(x, y):
+        cache = {}
+
+        def g(t):
+            return cache.setdefault(str(t.value), t * t) if isinstance(t, Dual) else t * t
+        return g(x) + y - 10, g(y) - x - 6
+    assert solve(system, [M(0, 3), M(0, 3)]) == ()
+    assert len(solve(lambda x, y: (x * x + y - 10, y * y - x - 6), [M(0, 3), M(0, 3)])) == 1
     g = lru_cache(None)(lambda x: x ** 3)
     assert derivative(g, 3) == derivative(g, 3) == M(27) and gradient(lambda x, y: g(x) * g(y), [2, 2]) == (M(96), M(96))
 
@@ -1248,6 +1259,103 @@ def test_a_memoised_function_of_constants_after_kept_duals():
     g(s)
     assert s == Dual.constant(M(0))
     assert derivative(lambda x: x * g(Dual.constant(M(0))), 3) == M(1)
+
+
+OWN_AT_CONSTANTS = {  # with sq(3) = 9 by an own rule, and what it is with 9
+    'constant': (lambda sq: derivative(lambda x: x * sq(Dual.constant(M(3))), 2), M(9)),
+    '0 x + 3': (lambda sq: derivative(lambda x: x * sq(0 * x + 3), 2), M(9)),
+    'x ** 0': (lambda sq: derivative(lambda x: x * sq(x ** 0), 2), M(1)),
+    'first': (lambda sq: derivative(lambda x: sq(Dual.constant(M(3))) * sq(x), 2), M(36)),
+    'inside': (lambda sq: derivative(lambda x: x * derivative(lambda y: x * y * sq(Dual.constant(M(3))), 1), 2), M(36)),
+    'inside, of x': (lambda sq: derivative(lambda x: x * derivative(lambda y: x * y * sq(0 * x + 3), 1), 2), M(36)),
+    'both': (lambda sq: derivative(lambda x: sq(0 * x + 3) * derivative(lambda y: x * y * sq(0 * y + 3), 1), 2), M(81)),
+    'after an inner one': (lambda sq: derivative(lambda x: x * derivative(sq, 3) * sq(Dual.constant(M(3))), 2), M(54)),
+    'gradient': (lambda sq: gradient(lambda x, y: x * y * sq(Dual.constant(M(3))), [2, 5]), (M(45), M(18))),
+    'jacobian': (lambda sq: jacobian(lambda x, y: (x * sq(0 * y + 3), y), [2, 5]), ((M(9), M(0)), (M(0), M(1)))),
+    'newton': (lambda sq: newton(lambda x: x * (sq(0 * x + 3) if isinstance(x, Dual) else 9) - 27, O(0, 5)),
+               (Root(O(3), True),)),
+    'solve': (lambda sq: [tuple(r) for r in solve(lambda x, y: (
+        x * (sq(0 * y + 3) if isinstance(x, Dual) else 9) - 27, x - y), [O(0, 5), O(0, 5)])], [((O(3), O(3)), True)]),
+}
+
+
+@pytest.mark.parametrize('name', OWN_AT_CONSTANTS)
+def test_a_memoised_own_rule_at_a_constant(name):
+    """made by hand of constants, before a Dual that varies was read: a constant, right in a later derivative too"""
+    use, expected = OWN_AT_CONSTANTS[name]
+    sq = lru_cache(None)(_own_square)
+    assert [use(sq) for _ in range(3)] == [expected] * 3
+
+
+READS = [lambda x: x.value, lambda x: x.derivative, repr, str, lambda x: x == x + 0]
+
+
+@pytest.mark.parametrize('kind', [M, O, lambda x: DecoratedInterval(O(x))])
+def test_a_dual_by_hand_that_may_vary_is_refused(kind):
+    """with the derivative 0 as a constant has, but made after a Dual that varies was read"""
+    zero = kind(0)
+    for f in (lambda x: Dual(x.value ** 3, 3 * x.value ** 2 * x.derivative), lambda x: Dual(x.value ** 3, 3 * x.value ** 2)):
+        s = _left_over(zero, f)
+        assert s.derivative == zero
+        _refused(derivative, lambda x: x * s, kind(3))
+        kept = []
+        derivative(lambda x: derivative(lambda y: kept.append(f(y)) or y, zero) * x, kind(3))
+        # made inside of the outer one
+        derivative(lambda x: derivative(lambda y: kept.append(Dual(x.value ** 3, 3 * x.value ** 2)) or y, kind(1)) * x, zero)
+        for s in kept:
+            _refused(derivative, lambda x: x * s, kind(3))
+    for read in READS:
+        s = _left_over(kind(2), lambda x: (read(x), Dual(kind(4), zero))[1])
+        _refused(derivative, lambda x: x * s, kind(3))
+        with ThreadPoolExecutor(1) as pool:
+            s = _left_over(kind(2), lambda x: (pool.submit(read, x).result(), Dual(kind(4), zero))[1])
+        _refused(derivative, lambda x: x * s, kind(3))
+    # made of one of a derivative that runs in another thread, which uses it
+    with ThreadPoolExecutor(1) as pool:
+        kept = []
+        _refused(derivative, lambda x: x * pool.submit(
+            lambda: (derivative(lambda y: (x.value, kept.append(Dual(kind(4), zero)))[1] or y, kind(1)), kept[0])[1]).result(), kind(3))
+    s = _left_over(kind(2), lambda x: Dual(kind(4), kind(1)))  # it says that it varies
+    _refused(derivative, lambda x: x * s, kind(3))
+
+
+def test_a_memoised_own_rule_at_a_constant_after_the_variable():
+    """not told from an own `x ** 3` at 0: refused the second time, not wrong. its value is a constant"""
+    sq = lru_cache(None)(_own_square)
+    assert derivative(lambda x: sq(x) * sq(Dual.constant(M(3))), 2) == M(36)
+    _refused(derivative, lambda x: sq(x) * sq(Dual.constant(M(3))), 2)
+    assert derivative(lambda x: sq(x) * sq(Dual.constant(M(3))).value, 2) == M(36)
+
+
+def test_a_task_that_outlives_its_derivative():
+    """no derivative runs in it then, or only the outer one"""
+    async def main():
+        kept, tasks = [], []
+
+        async def later():
+            await asyncio.sleep(0)
+            assert kept[0] ** 3 == Dual(M(8), M(12)) and Dual.variable(M(5)) ** 2 == Dual(M(25), M(10))
+            assert pickle.loads(pickle.dumps(kept[0])) == kept[0]
+            _refused(derivative, lambda x: x * kept[0], 3)
+            by_hand = Dual.variable(M(5))  # a constant to a later one, as anywhere
+            d = derivative(lambda x: x * by_hand, 3)
+            assert (d.value if isinstance(d, Dual) else d) == M(5)
+            return derivative(lambda x: x ** 2, 3)
+
+        def f(x):
+            kept.append(x)
+            tasks.append(asyncio.get_running_loop().create_task(later()))
+            return x
+        derivative(f, 2)
+        return await tasks[0]
+    assert asyncio.run(main()) == M(6)
+
+
+def test_a_pickle_loaded_in_another_derivative():
+    """it is a Dual made by hand there: of its variable, which is not seen"""
+    kept = []
+    derivative(lambda x: kept.append(pickle.dumps(x ** 3)) or x, 2)
+    assert derivative(lambda x: pickle.loads(kept[0]), 5) == M(12)
 
 
 def test_a_kept_dual_where_no_derivative_runs():

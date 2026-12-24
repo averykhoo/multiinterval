@@ -41,10 +41,15 @@ a function may be memoised (`functools.lru_cache`): while a derivative runs, its
 answered with another's. (but a cache takes a set of a `MultiInterval` for the same `OutwardMultiInterval`, which are equal,
 and a number for itself wherever the function is called, so what was computed to nearest for the one is not enclosed for
 the other: do not call one memoised function with both. `lru_cache(None, typed=True)` keeps the two classes apart, but
-not plain numbers used with both.) it computes again in each derivative: the results of one are no use to the next
+not plain numbers used with both.) it computes again in each derivative: the results of one are no use to the next.
+a memoised function that makes its `Dual` by hand (an own chain rule) and is called with a constant `Dual` gives a constant
+if its derivative is `[0]` (outside the domain it is not) and nothing of the `Dual`s of that derivative, or of those
+outside it, was read before. else it can not be told from an own `x ** 3` at 0, whose derivative is `[0]` too, and used
+again in a later derivative it raises: do not memoise such a rule, or take the `.value` of what it gives for a constant
 
 a process or an `asyncio` task that is started inside a derivative keeps its kind: an inner derivative at a number there is
-at a point of the outer one's class, also once that one is over
+at a point of the outer one's class, also once that one is over (when a kept `Dual` may be used in the task again, if no
+other derivative runs in it)
 
 what does not nest raises `NestedDerivativeError`, a `TypeError`:
 
@@ -63,7 +68,9 @@ one use is wrong and not seen, since a bare set does not say where it came from:
 gives the right inner derivative, but its dependence on x is lost (`x * derivative(lambda y: x.value * y, 1)` is x * x,
 and its derivative at 1 comes out as `[1]`, not 2), so `newton` or `solve` over such a function can lose zeros. so does an
 outer `x.derivative` that is not made into a `Dual`. nor is a cache of `Dual`s keyed by `x.value` seen within one `gradient`,
-`jacobian` or `solve`, where a variable is answered with the `Dual` of another one that has the same value
+`jacobian` or `solve`, where a variable is answered with the `Dual` of another one that has the same value: the gradient is
+wrong, and `solve` can lose a zero. and a `Dual` that was pickled in one derivative and is loaded in another counts as made
+by hand there, so as one of its variable
 
 a `Dual` made by hand outside (`Dual.variable(x)`) is a constant to a later derivative, and `Dual`s made by hand where no
 derivative runs count as of one variable
@@ -171,10 +178,11 @@ class _Pass:
     pass was, inside this one: a Dual made by hand may be of either. `loose` for the tag of a Dual made by hand
     where no pass runs, which is one of its own, done from the start. `numbers`, see `_OfNumbers`: None unless it runs at
     numbers. `like` and `derived`, see `_NUMBERS`. `inside` if it runs in another function's call, or at a Dual.
-    `dropped` once a Dual of it became a constant, see `_called`
+    `dropped` once a Dual of it became a constant, see `_called`. `seen` once a part of one of its Duals was handed
+    out, or in it one of a pass of another thread, see `_may_vary`
     """
     __slots__ = ('began', 'outer', 'refused', 'done', 'closed', 'mixed', 'read', 'foreign', 'loose', 'numbers', 'like', 'derived',
-                 'inside', 'dropped')
+                 'inside', 'dropped', 'seen')
 
     def __init__(self, outer: Optional['_Pass'] = None, closed: bool = False, mixed: bool = False,
                  loose: bool = False, numbers: Optional[_OfNumbers] = None, like: Any = None) -> None:
@@ -185,7 +193,7 @@ class _Pass:
         self.numbers = numbers
         self.like = like
         self.done = self.loose = loose
-        self.refused = self.read = self.foreign = self.derived = self.inside = self.dropped = False
+        self.refused = self.read = self.foreign = self.derived = self.inside = self.dropped = self.seen = False
 
 
 # the innermost pass running in this thread or task
@@ -384,7 +392,7 @@ def _levels(u: 'Dual', du: _Tangent, v: 'Dual', dv: _Tangent) -> Tuple[Any, Any,
     have such parts, and the library ops that the chain rule is made of carry the outer derivative along, at any depth
     """
     a, b = du.owner, dv.owner
-    if (_is_over(a) or _is_over(b)) and (not a.done or not b.done or _NUMBERS.get() is not None):
+    if (_is_over(a) or _is_over(b)) and (not a.done or not b.done or _is_running()):
         raise _left_over()
     if a.done and b.done and not _apart(a, b) and not _is_deep(u) and not _is_deep(v):
         # two that belong to no running pass: they count as of one variable, as Duals made by hand always have
@@ -460,6 +468,22 @@ def _is_over(owner: _Pass) -> bool:
     return owner.done and not owner.loose
 
 
+def _is_running() -> bool:
+    """whether a derivative or a solver runs here. a task started inside a derivative may outlive it"""
+    run = _NUMBERS.get()
+    while isinstance(run, _Pass) and run.done:
+        run = run.outer
+    return run is not None
+
+
+def _running_here() -> Optional[_Pass]:
+    """the innermost pass that runs in this thread or task"""
+    run = _CURRENT.get()
+    while run is not None and run.done:
+        run = run.outer
+    return run
+
+
 def _left_over() -> NestedDerivativeError:
     return NestedDerivativeError(
         'a Dual kept from a derivative that is over was used in one that is running (or in newton or solve). it varies with '
@@ -486,7 +510,7 @@ def _owner_by_hand(variable: bool = False) -> _Pass:
     none of this one's read, it can be that one's: an error. (a new `variable` is none's.) in a thread with no pass of
     its own, the one running pass whose derivative it has read; else a tag of its own
     """
-    run = _CURRENT.get()
+    run = _running_here()
     if run is None:
         read = [owner for owner in _HELPER.read if not owner.done]
         return read[0] if len(read) == 1 else _Pass(loose=True)
@@ -499,6 +523,31 @@ def _owner_by_hand(variable: bool = False) -> _Pass:
                 raise _by_hand()
             outer = outer.outer
     return run
+
+
+def _has_been_seen(d: Any) -> None:
+    """notes that the parts of a Dual with the derivative `d` were handed out, if it varies with the variable of a running
+    pass: a Dual made by hand from then on may be made of them, and vary too (`_may_vary`)"""
+    if isinstance(d, _Tangent) and not d.owner.done:
+        d.owner.seen = True
+        run = _CURRENT.get()
+        while run is not None and run is not d.owner:
+            run = run.outer
+        if run is None:  # of another thread: what is made of it here may be used there
+            run = _CURRENT.get()
+            while run is not None:
+                run.seen = True
+                run = run.outer
+
+
+def _may_vary(run: Optional[_Pass]) -> bool:
+    """whether a Dual made by hand in `run` with the derivative 0 may vary. an own rule for `x ** 3` gives that at 0; but
+    where nothing of a Dual that varies was handed out yet, in `run` or those outside it, it is made of constants"""
+    while run is not None:
+        if run.seen:
+            return True
+        run = run.outer
+    return False
 
 
 def _has_been_read(owner: _Pass) -> None:
@@ -516,7 +565,7 @@ def _new(value: Any, derivative: Any) -> 'Dual':
     """a Dual of an op's results. a derivative that is no `_Tangent` is that of a constant, whose value is a set"""
     if isinstance(value, Dual) and not isinstance(value._derivative, _Tangent):
         value = _settled(value)
-    if isinstance(derivative, _Tangent) and _is_over(derivative.owner) and _NUMBERS.get() is not None:
+    if isinstance(derivative, _Tangent) and _is_over(derivative.owner) and _is_running():
         raise _left_over()
     y = object.__new__(Dual)
     object.__setattr__(y, '_value', value)
@@ -540,7 +589,7 @@ def _times_zero(d: Any) -> Any:
         parts = [_settled(part) for part in d.parts]
         if all(_is_zero(part) for part in parts) and len({
                 (getattr(part, 'decoration', None), *(type(cut.value) for cut in _set(part).cuts)) for part in parts}) == 1:
-            if _is_over(d.owner) and _NUMBERS.get() is not None:
+            if _is_over(d.owner) and _is_running():
                 raise _left_over()
             d.owner.dropped = True
             return parts[0]
@@ -593,7 +642,7 @@ class Dual:
         value, derivative = _settled(value), _settled(derivative)
         object.__setattr__(self, '_value', value)
         # where no pass runs one with the derivative 0 is a constant
-        constant = owner.loose and _is_zero(derivative)
+        constant = _is_zero(derivative) and not isinstance(value, Dual) and (owner.loose or not _may_vary(owner))
         object.__setattr__(self, '_derivative', derivative if constant else _Tangent((derivative,), owner))
 
     @classmethod
@@ -616,11 +665,13 @@ class Dual:
 
     @property
     def value(self) -> Any:
+        _has_been_seen(self._derivative)
         return self._value
 
     @property
     def derivative(self) -> Any:
         d = self._look()
+        _has_been_seen(self._derivative)
         if isinstance(self._derivative, _Tangent) and not self._derivative.owner.done:
             _has_been_read(self._derivative.owner)
         return d
@@ -641,7 +692,7 @@ class Dual:
         raise AttributeError(f'{type(self).__name__} is immutable')
 
     def __reduce__(self) -> Tuple[Any, ...]:  # pickle: the immutability guard refuses the default state restore
-        if self._is_left_over() and _NUMBERS.get() is not None:  # the copy would be one of the running derivative
+        if self._is_left_over() and _is_running():  # the copy would be one of the running derivative
             raise _left_over()
         return type(self), (self._value, self.derivative)
 
@@ -658,8 +709,10 @@ class Dual:
             return NotImplemented
         if self._runs_in() is not other._runs_in():
             return False
-        if self._is_left_over() is not other._is_left_over() and _NUMBERS.get() is not None:
+        if self._is_left_over() is not other._is_left_over() and _is_running():
             return False  # a cache would give a leftover for a constant
+        if self is not other:
+            _has_been_seen(self._derivative)
         return self._value == other._value and self._look() == other._look()
 
     def _runs_in(self) -> Optional[_Pass]:
@@ -677,9 +730,11 @@ class Dual:
         return hash((self._value, self._look()))
 
     def __repr__(self) -> str:
+        _has_been_seen(self._derivative)
         return f'{type(self).__name__}({self._value!r}, {self._look()!r})'
 
     def __str__(self) -> str:
+        _has_been_seen(self._derivative)
         return f'{self._value} d {self._look()}'
 
     def _coerce(self, other: Any) -> 'Dual':
