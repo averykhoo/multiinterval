@@ -88,8 +88,12 @@ def test_truth_set_is_immutable():
 def test_truth_set_misc():
     assert ~TRUE == FALSE and ~BOTH == BOTH and ~NEITHER == NEITHER
     assert repr(BOTH) == 'TruthSet.BOTH' and str(BOTH) == 'BOTH' and len({TRUE, TruthSet([True])}) == 1
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match='a TruthSet holds only True and False, got 1, 2$'):
         TruthSet({1, 2})
+    with pytest.raises(ValueError, match="a TruthSet holds only True and False, got 'a', 'b'$"):
+        TruthSet('ab')
+    with pytest.raises(TypeError, match='iterable, as in TruthSet.*got bool'):
+        TruthSet(True)
 
 
 @pytest.mark.parametrize('one, zero', [(1, 0), (1.0, 0.0), (np.True_, np.False_), (Fraction(1), Fraction(0))])

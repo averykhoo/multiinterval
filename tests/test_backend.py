@@ -103,12 +103,6 @@ def declines_angle(q, m) -> bool:
     return not (m in (0, 1, -1) or (m == 2 and q < 0) or (m == -2 and q > 0))
 
 
-def declines_inverse_trig(name, v, k) -> bool:
-    if k != 0 or v in (INF, -INF) or not _fits(v):
-        return True
-    return name != 'atan' and not _dyadic(v)
-
-
 def declines_outward(op, args) -> bool:
     return not _fits(*args)
 
@@ -175,19 +169,20 @@ def check_angle(q, m) -> bool:
 
 
 def check_inverse_trig(name, v, sign, k) -> bool:
+    """no primitive of its own: k = 0 is `sign * rounded`, and any other k, and atan(±inf), stay pure (IV-97)"""
     w, j = (1, k + sign) if name == 'acos' and v == -1 else (v, k)  # the pure path's remap, first
     value = None if w in (INF, -INF) else elementary.exact(name, w)
-    reached = not (value is not None and j == 0)
+    reached = value is None and j == 0 and w not in (INF, -INF)
     answered = False
     for d in DIRECTIONS:
         with backend._use('python'):
             want = elementary.rounded_inverse_trig(name, v, sign, k, d)
         if reached:
-            got = _gmpy2.rounded_inverse_trig(name, w, sign, j, d)
-            assert (got is None) == declines_inverse_trig(name, w, j), (name, v, sign, k, d, got)
+            got = _gmpy2.rounded(name, Fraction(w), d * sign)
+            assert (got is None) == declines_rounded(name, w, None), (name, v, sign, k, d, got)
             if got is not None:
                 answered = True
-                assert same(got, want), (name, v, sign, k, d, got, want)
+                assert same(sign * got + 0.0, want), (name, v, sign, k, d, got, want)
         with backend._use('gmpy2'):
             got = elementary.rounded_inverse_trig(name, v, sign, k, d)
         assert same(got, want), ('dispatched', name, v, sign, k, d, got, want)
@@ -278,7 +273,7 @@ EDGES = [
     *[('8', 'angle', (q, -2)) for q in (Fraction(1, 3), Fraction(3, 4), 10 ** 30)],
     *[('8', 'angle', (0, m)) for m in (1, -1, 2, -2, 3, 0)],
     ('8', 'angle', (Fraction(1, 3), 2)), ('8', 'angle', (Fraction(-1, 3), -2)), ('8', 'angle', (Fraction(1, 3), 3)),
-    # 9 rounded_inverse_trig: k = 0 native, the sign reversing the direction; k != 0 declined
+    # 9 rounded_inverse_trig: k = 0 through `rounded`, the sign reversing the direction; k != 0 pure
     ('9', 'inverse', ('asin', 0.5, 1, 0)), ('9', 'inverse', ('asin', 0.5, -1, 0)), ('9', 'inverse', ('acos', 0.5, -1, 0)),
     ('9', 'inverse', ('acos', -0.75, 1, 0)), ('9', 'inverse', ('atan', Fraction(1, 3), -1, 0)),
     ('9', 'inverse', ('asin', 1, 1, 0)), ('9', 'inverse', ('asin', -1, -1, 0)), ('9', 'inverse', ('acos', -1, 1, 0)),

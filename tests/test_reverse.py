@@ -35,6 +35,7 @@ from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
+from multiinterval import DecoratedInterval
 from multiinterval import EMPTY
 from multiinterval import EmptySetPropagationWarning
 from multiinterval import MultiInterval
@@ -1962,3 +1963,91 @@ def test_a_comparison_past_the_budget_that_does_not_matter_is_silent():
     assert reverse._any([None, True]) is True
     assert reverse._any([False, None]) is None
     assert reverse._any([False, False]) is False
+
+
+# THE SPEED OF MANY PIECES (IV-97)
+
+def _counting(monkeypatch, module, name):
+    calls = []
+    real = getattr(module, name)
+
+    def counted(*args):
+        calls.append(args)
+        return real(*args)
+    monkeypatch.setattr(module, name, counted)
+    return calls
+
+
+@pytest.mark.parametrize('op', [abs_rev, sqr_rev, lambda c, x: mul_rev(MultiInterval(2.0), c, x)])
+def test_the_squeezed_points_take_no_sweep_for_each_piece(monkeypatch, op):
+    """`_keep_squeezed` met the whole result with each piece: 2400 pieces took 5 s to nearest, 0.03 s outward"""
+    calls = _counting(monkeypatch, reverse.kernel, 'intersection')
+    counts = []
+    for n in (20, 200):
+        c = MultiInterval.from_pieces([(10 * i, 10 * i + 9) for i in range(n)])
+        calls.clear()
+        op(c, MultiInterval(-1, 10 ** 6))
+        counts.append(len(calls))
+    assert counts[0] == counts[1] < 20
+
+
+@settings(max_examples=300, deadline=None)
+@given(cuts=cut_tuples(), other=cut_tuples())
+def test_meets_closed_is_the_intersection(cuts, other):
+    for lo, _, hi, _ in pieces(other):
+        assert reverse._meets_closed(cuts, lo, hi) == bool(intersection(cuts, normalize([piece(lo, hi)])))
+
+
+def test_a_piece_of_x_past_the_cap_is_not_listed(monkeypatch):
+    """[0, 6000] holds 955 pieces of sin_rev(1/2, 1), listed, and twice as many of sin_rev(0.5), whose hull is asked for
+    at once: it took a preimage for each of 1911 branches, 0.3 s, and again for each further piece of x"""
+    calls = _counting(monkeypatch, reverse, 'branch_preimage')
+    for op, x in ((sin_rev, MultiInterval(0, 6000)), (cos_rev, MultiInterval(-6000, 0)),
+                  (sin_rev, MultiInterval.parse('[0, 6000] | [6001, 12000] | [12001, 18000]'))):
+        calls.clear()
+        with pytest.warns(HullWarning):
+            assert len(op(MultiInterval(0.5), x).pieces) == len(x.pieces)
+        assert len(calls) < 60 * len(x.pieces)
+    assert len(sin_rev(MultiInterval(Fraction(1, 2), 1), MultiInterval(0, 6000)).pieces) == 955
+
+
+_trig_value = st.one_of(st.builds(Fraction, st.integers(-12, 12), st.just(12)),
+                        st.sampled_from([0.0, 0.5, -0.5, 1.0, -1.0, 0.1, 1e-20, 1 - 2 ** -53, Fraction(1, 10 ** 20)]))
+_wide_end = st.one_of(st.integers(0, 60), st.builds(Fraction, st.integers(0, 600), st.integers(1, 10)), st.floats(0, 60))
+
+
+@settings(max_examples=200, deadline=None)
+@given(name=st.sampled_from(sorted(TRIG)), cs=st.lists(st.tuples(_trig_value, _trig_value, st.booleans(), st.booleans()),
+                                                      min_size=1, max_size=3),
+       xs=st.lists(st.tuples(_wide_end, _wide_end), min_size=1, max_size=3), closed=st.booleans(),
+       at=st.sampled_from([0, -100, 10 ** 6, 2 ** 30 - 150, 10 ** 15]), cap=st.sampled_from([1, 3, 8]),
+       cls=st.sampled_from([MultiInterval, OutwardMultiInterval]))
+@example(name='sin', cs=[(0.5, 0.5, True, True)], xs=[(0, 60)], closed=True, at=0, cap=3, cls=MultiInterval)
+@example(name='tan', cs=[(Fraction(1, 2), 1.0, True, False)], xs=[(0, 50.0), (0.5, 60)], closed=False, at=0, cap=3, cls=MultiInterval)
+def test_the_hull_asked_for_at_once_is_the_listed_ones(name, cs, xs, closed, at, cap, cls):
+    """`_surely_more` changes no result and no warning: with a small cap, the same call with it and without"""
+    c = cls.from_pieces([(min(a, b), max(a, b), lc or a == b, hc or a == b) for a, b, lc, hc in cs])
+    x = MultiInterval.from_pieces([(at + 70 * k + min(a, b), at + 70 * k + max(a, b), closed or a == b, True)
+                                   for k, (a, b) in enumerate(xs)])
+
+    def run(listed):
+        with pytest.MonkeyPatch.context() as patch, warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter('always')
+            patch.setattr(reverse, 'ENUMERATION_CAP', cap)
+            patch.setattr(reverse, '_BRANCH_LIMIT', 2 * cap + 8 if cap > 1 else 60)
+            if listed:
+                patch.setattr(reverse, '_surely_more', lambda *args: False)
+            return repr(TRIG[name](c, x).cuts), [(w.category, str(w.message)) for w in caught]
+    assert run(False) == run(True)
+
+
+def test_a_decorated_op_names_the_decorated_class():
+    """IV-97: it asked for a MultiInterval, which the decorated op refuses"""
+    x = DecoratedInterval(MultiInterval(1, 4))
+    for bad in ('a', MultiInterval(1, 2), True, None):
+        with pytest.raises(TypeError, match=f'mul_rev: expected a DecoratedInterval or a real number, got {type(bad).__name__}'):
+            mul_rev(bad, x)
+        with pytest.raises(TypeError, match='sqr_rev: expected a DecoratedInterval or a real number'):
+            sqr_rev(x, bad)
+    with pytest.raises(TypeError, match='mul_rev: expected a MultiInterval or a real number, got str'):
+        mul_rev('a', MultiInterval(1, 4))

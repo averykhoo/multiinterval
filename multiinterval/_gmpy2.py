@@ -185,17 +185,6 @@ def rounded_angle(q: Any, m: int, direction: int) -> Optional[float]:
     return _value(_CONTEXTS[direction].atan2(_int(y), _int(x))) + 0.0
 
 
-def rounded_inverse_trig(name: str, v: Any, sign: int, k: int, direction: int) -> Optional[float]:
-    """
-    `elementary.rounded_inverse_trig`'s double for k = 0: `sign * f(v)`, f rounded in the direction
-    reversed where sign < 0. None for k != 0 (`k pi + ...` is a sum: two roundings), ±inf (pi/2, pure)
-    """
-    if k != 0 or (name == 'acos' and v == -1):
-        return None
-    r = _native(name, v, direction if sign > 0 else -direction)
-    return None if r is None else sign * _value(r) + 0.0
-
-
 # THE OUTWARD HOOK
 
 def outward(op: str, args: Any, direction: int) -> Optional[float]:

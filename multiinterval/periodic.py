@@ -89,17 +89,20 @@ def reaches(end: Any, target: Any, exact_only: bool) -> bool:
     return end == target and not (exact_only and isinstance(end, float))
 
 
-def covers(tops: List[Tuple[Any, bool]], bottoms: List[Tuple[Any, bool]]) -> bool:
+def _outer(end: Optional[Tuple[Any, bool]], other: Tuple[Any, bool], side: int) -> Tuple[Any, bool]:
+    """of two `(end, closed)`, the lower (side -1) or the higher (side 1) one, a closed one of two equal ones"""
+    if end is None or (other[0] > end[0] if side > 0 else other[0] < end[0]):
+        return other
+    return other if other[1] and other[0] == end[0] else end
+
+
+def covers(low: Tuple[Any, bool], high: Tuple[Any, bool]) -> bool:
     """
-    whether the pieces seen so far already make all of R, given the `(low end, closed)` of those that reach its top
-    and the `(high end, closed)` of those that reach its bottom: some pair of them meets (overlaps, or touches at a
-    point one of them holds)
+    whether the pieces seen so far already make all of R, given the lowest `(low end, closed)` of those that reach its
+    top and the highest `(high end, closed)` of those that reach its bottom: the two meet (overlap, or touch at a point
+    one of them holds). if any two such pieces do, these do, so there is one comparison per piece (IV-97)
     """
-    for lo, lo_closed in tops:
-        for hi, hi_closed in bottoms:
-            if lo < hi or (lo == hi and (lo_closed or hi_closed)):
-                return True
-    return False
+    return low[0] < high[0] or (low[0] == high[0] and (low[1] or high[1]))
 
 
 def sorted_early_exit(pieces: Sequence[Piece], map_piece: Callable[[Piece], List[Piece]], full: Piece, wide_over: Any,
@@ -121,8 +124,8 @@ def sorted_early_exit(pieces: Sequence[Piece], map_piece: Callable[[Piece], List
     out: List[Piece] = []
     per_piece: List[List[Piece]] = []
     held: List[Held] = []
-    tops: List[Tuple[Any, bool]] = []  # (low end, closed) of the pieces whose high end is R's top, flag included
-    bottoms: List[Tuple[Any, bool]] = []
+    low: Optional[Tuple[Any, bool]] = None  # the lowest (low end, closed) of the pieces whose high end is R's top, flag included
+    high: Optional[Tuple[Any, bool]] = None  # the highest (high end, closed) of those whose low end is R's bottom
     bottom, bottom_closed, top, top_closed = full
     with recorded() as caught:  # thread-safe (a ContextVar, IV-19): no process-wide warnings filter is touched
         for p in sorted(pieces, key=cost_key):
@@ -133,10 +136,10 @@ def sorted_early_exit(pieces: Sequence[Piece], map_piece: Callable[[Piece], List
             held.extend((category, message, len(per_piece) - 1) for category, message in caught[seen:])
             for q in mapped:
                 if q[3] == top_closed and reaches(q[2], top, exact_only):
-                    tops.append((q[0], q[1]))
+                    low = _outer(low, (q[0], q[1]), -1)
                 if q[1] == bottom_closed and reaches(q[0], bottom, exact_only):
-                    bottoms.append((q[2], q[3]))
-            if tops and bottoms and covers(tops, bottoms):
+                    high = _outer(high, (q[2], q[3]), 1)
+            if low is not None and high is not None and covers(low, high):
                 break
     return out, held, per_piece
 

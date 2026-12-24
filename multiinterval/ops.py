@@ -68,6 +68,7 @@ from multiinterval.applicator import apply_binary
 from multiinterval.applicator import apply_unary
 from multiinterval.applicator import evaluate_box
 from multiinterval.applicator import is_infinite
+from multiinterval.applicator import recorded
 from multiinterval.applicator import sign
 from multiinterval.applicator import signed_inf
 from multiinterval.applicator import silenced
@@ -77,8 +78,10 @@ from multiinterval.cuts import Side
 from multiinterval.cuts import Value
 from multiinterval.cuts import above
 from multiinterval.cuts import below
+from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import mirror
 from multiinterval.errors import EmptySetPropagationWarning
+from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.kernel import Cuts
 from multiinterval.kernel import Pair
@@ -823,10 +826,13 @@ def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     if not a or not b or not c:
         warn(EmptySetPropagationWarning, 'fma: an operand is empty, so the result is empty')
         return kernel.EMPTY
-    product = mul(exact_cuts(a), exact_cuts(b))
-    if not product:  # an indeterminate product, which mul has warned about
+    with recorded() as given:  # by the product and by the sum: one warning, fma's
+        product = mul(exact_cuts(a), exact_cuts(b))
+        result = add(product, exact_cuts(c)) if product else kernel.EMPTY
+    if given:
+        warn(IndeterminateResultWarning, f'fma: {given[0][1]}')
+    if not result:
         return kernel.EMPTY
-    result = add(product, exact_cuts(c))
     if not any(has_finite_float(x) for x in (a, b, c)):
         return result
     if not mixed(a, b, c):
@@ -1047,7 +1053,7 @@ def power(a: Cuts, n: int, outward: bool = False) -> Cuts:
     >>> format_cuts(power(parse('[-2, 1)'), -1))
     '{ [-inf, -1/2] , (1, inf] }'
     """
-    if isinstance(n, bool) or not isinstance(n, Integral):
+    if isinstance(n, bool) or not isinstance(n, Integral) or is_numpy_time(n):  # a timedelta64 is numpy's Integral
         raise TypeError(f'the exponent must be an int, got {type(n).__name__}')
     n = int(n)
     if not a:

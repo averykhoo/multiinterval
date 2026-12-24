@@ -240,7 +240,10 @@ def _shorten(s: MultiInterval, tol: Any) -> MultiInterval:
     if not any(_is_long(cut.value) for cut in s.cuts):
         return s
     if not isinstance(tol, Fraction):
-        tol = Fraction(float(tol)) if math.isfinite(tol) else 0  # by float: Fraction refuses numpy's float32
+        try:
+            tol = Fraction(float(tol)) if math.isfinite(tol) else 0  # by float: Fraction refuses numpy's float32
+        except OverflowError:  # an int past the largest double
+            tol = Fraction(tol)
     finest = _exponent(tol) - 20 if tol > 0 else None
 
     def rounded(v: Any, closed: bool, up: bool) -> Tuple[Any, bool]:
@@ -478,12 +481,12 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
                 roots.append(RootBox(box, unique))
                 roots.extend(RootBox(b, u) for b, u, *_ in work)
                 break
-            values = _values(F, box)
+            values, derived = _box_values(F, box)
             if any(0 not in v for v in values):
                 continue
             if all(c.is_degenerate for c in box):
                 # a point: its zero is certain when every value is exactly [0]
-                roots.append(RootBox(box, _is_zero_of(F, box)))
+                roots.append(RootBox(box, _is_zero(F, box, values, derived)))
                 continue
             J = None
             if not any(_wide(c) for c in box):
@@ -560,7 +563,11 @@ def _values(F: Callable[..., Any], box: Any) -> tuple:
 
 def _is_zero_of(F: Callable[..., Any], point: Any) -> bool:
     """whether F is defined and exactly 0 at the point, a box of degenerate sets"""
-    values, derived = _box_values(F, point)
+    return _is_zero(F, point, *_box_values(F, point))
+
+
+def _is_zero(F: Callable[..., Any], point: Any, values: tuple, derived: bool) -> bool:
+    """`_is_zero_of`, for the `_box_values` of F at the point"""
     return all(v == type(v)(0) for v in values) and (not derived or _is_defined(F, point))
 
 

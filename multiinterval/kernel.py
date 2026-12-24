@@ -110,11 +110,6 @@ def normalize(pairs: Iterable[Pair]) -> Cuts:
     return tuple(out)
 
 
-def _tie(kept: Cut, other: Cut) -> Cut:
-    """of two equal cuts, the exact one (D32); `kept` if both are exact or both floats"""
-    return other if type(kept[0]) is float and type(other[0]) is not float else kept
-
-
 def _exact_point(start: Cut, end: Cut) -> Pair:
     """a point's two cuts, of one number in two types, as the exact point's (D32)"""
     value = end[0] if type(start[0]) is float else start[0]
@@ -218,7 +213,7 @@ def sweep(cut_tuples: Iterable[Cuts], keep: Callable[[int], bool], first_wins: b
             depth += delta
             if mine:
                 own = other
-            elif type(cut[0]) is float and type(other[0]) is not float:  # `_tie`, inline: once per event
+            elif type(cut[0]) is float and type(other[0]) is not float:  # of two equal cuts, the exact one (D32)
                 cut = other
         if own is not None:
             cut = own

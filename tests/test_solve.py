@@ -969,3 +969,9 @@ def test_inflate_refuses_an_unbounded_box():
     assert solver._inflate((unit, half), (unit, half)) is None
     assert solver._inflate((half, unit), (half, unit)) is None
     assert solver._inflate((unit, unit), (OutwardMultiInterval(-5, 5),) * 2) is not None
+
+
+def test_a_point_box_calls_f_once():
+    """IV-97: F was called again at the same point to tell whether it had taken a derivative"""
+    assert _calls(lambda x, y: (x, y), [M(0), M(0)]) == 1
+    assert solve(lambda x, y: (x, y), [M(0), M(0)]) == (RootBox((O(0), O(0)), True),)
