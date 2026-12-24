@@ -25,3 +25,5 @@ Left: IV-88 (a periodic hull far out, with several pieces). All-float, all-exact
 ## Amendments
 
 - **2026-12-23c (claude-code/claude-opus-5-6):** "Left: IV-88" is done: a periodic hull of a mixed c holds the solutions at the closed ends of x (IV-88, D-158, D-163).
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** IV-93 (D-171, 2026-12-24): 'all-float unchanged' no longer holds for the hulls of sin_rev, cos_rev and tan_rev: to nearest they hold each closed end of x that is a solution, with any c.
