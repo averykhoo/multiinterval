@@ -309,6 +309,20 @@ def interior(cuts: Cuts) -> Cuts:
 
 # SIZE
 
+class _PastDoubles(float):
+    """
+    a `Size`'s length that overflowed: the inf or -inf it is as a double, and `exact`, what was rounded to it, so that two
+    of opposite signs still add (`_sum_past_doubles`). its own arithmetic is float's, and gives plain floats
+    """
+    exact: Fraction
+
+
+def _past_doubles(rounded: float, exact: Fraction) -> float:
+    length = _PastDoubles(rounded)
+    length.exact = exact
+    return length
+
+
 class Size(NamedTuple):
     """
     a lex-ordered size: `rays` infinite rays, then `length`, then `points` extra endpoints
@@ -320,7 +334,8 @@ class Size(NamedTuple):
     `(1, inf]` is `Size(1, -1, 0)`.
 
     `+` is componentwise, so disjoint sets add: `size(A) + size(B) == size(A | B)`, up to rounding where a
-    length is a float, since each is rounded once
+    length is a float, since each is rounded once. a float length past the doubles is `inf` or `-inf`, and stays it
+    whatever finite length is added; one of each sign add up to the finite length that the two really have
     """
     rays: int
     length: Union[int, Fraction, float]
@@ -335,6 +350,8 @@ class Size(NamedTuple):
             return NotImplemented
         a, b = self.length, other.length
         length = a + b if isinstance(a, float) is isinstance(b, float) else _mixed_sum((a, b))
+        if isinstance(length, float) and not math.isfinite(length):
+            length = _sum_past_doubles(a, b, length)
         return Size(self.rays + other.rays, length, self.points + other.points)
 
 
@@ -345,13 +362,30 @@ def _mixed_sum(numbers: Iterable[Value]) -> Value:
     """
     numbers = list(numbers)
     overflowed = [v for v in numbers if isinstance(v, float) and not math.isfinite(v)]
-    if overflowed:  # a float length past the doubles (of a `Size`): the finite ones do not move it
+    if overflowed:  # the float length past the doubles of a `Size`, beside an exact one, which does not move it
         return sum(overflowed)
     exact = sum((Fraction(v) for v in numbers), Fraction(0))
     try:
         return float(exact) + 0.0  # no -0.0
     except OverflowError:
         return math.inf if exact > 0 else -math.inf
+
+
+def _sum_past_doubles(a: Value, b: Value, length: float) -> float:
+    """
+    the sum of two lengths of a `Size` where python's own is `length`, not a finite double: inf or -inf, or nan for two
+    that overflowed to opposite signs, whose exact values are added instead (nan if a `Size` made by hand has none)
+    """
+    exact = Fraction(0)
+    for v in (a, b):
+        if isinstance(v, _PastDoubles):
+            exact += v.exact
+        elif isinstance(v, float) and not math.isfinite(v):
+            return length
+        else:
+            exact += Fraction(v)
+    rounded = float(_mixed_sum([exact])) if math.isnan(length) else length
+    return rounded if math.isfinite(rounded) else _past_doubles(rounded, exact)
 
 
 def _float_sum(numbers: List[Any]) -> float:
@@ -391,11 +425,16 @@ def size(cuts: Cuts) -> Size:
     length: Value
     if len(lows) == 1 == len(highs) and (type(lows[0]) is float) is (type(highs[0]) is float):
         length = highs[0] - lows[0]  # one piece, or two rays: one operation, so rounded once at most
+        if isinstance(length, float) and not math.isfinite(length):
+            length = _past_doubles(length, Fraction(highs[0]) - Fraction(lows[0]))
         return Size(rays, length, half_points // 2)
     kinds = {*map(type, lows), *map(type, highs)}  # a `Cut` holds plain ints, Fractions and floats
     if float not in kinds:
         # piece by piece: the denominators that the two ends of a piece share cancel before they multiply up
         length = sum(hi - lo for hi, lo in zip_longest(highs, lows, fillvalue=0))
     else:
-        length = (_float_sum if kinds == {float} else _mixed_sum)(highs + [-v for v in lows])
+        ends = highs + [-v for v in lows]
+        length = (_float_sum if kinds == {float} else _mixed_sum)(ends)
+        if isinstance(length, float) and not math.isfinite(length):
+            length = _past_doubles(length, sum(map(Fraction, ends), Fraction(0)))
     return Size(rays, length, half_points // 2)

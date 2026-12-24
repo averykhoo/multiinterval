@@ -14,7 +14,8 @@ inverses, roots, and the two-argument atan2, pow and hypot
 * **shape**: each function is monotone on each piece once split where its direction changes (cosh
   and sech at 0); a monotone continuous function maps a piece to the piece between its ends' images,
   each end closed iff the piece's end is. sin, cos, csc and sec also attain their extrema (±1) inside
-  a piece, an exact ±1 from a float piece too (D32: attained, so no rounding touched it), and tan,
+  a piece, an exact ±1 from a float piece too (D32: attained, so no rounding touched it), as cosh, sech,
+  cos and sec attain the exact 1 at a closed end 0, a float 0.0 too (D35 (c)), and tan,
   cot, csc and sec map a piece holding a pole to both sides of it with both infinities attained, as `1/x` does at a zero inside a piece. coth, csch and an odd negative root
   have a pole at 0 with a side each way, as do cot and csc: a piece ending at 0 takes the one-sided
   limit there (closed iff the piece holds 0, as `1/[0, 1]` = `[1, inf]`), and the point 0 alone has
@@ -280,7 +281,7 @@ class _Function:
         float, to nearest or (outward) in the `want` direction. an end that a directed rounding moved is
         open, since nothing attains it
         """
-        if self.name == 'cosh' and closed and x == 0:  # the minimum, reached: the exact 1, from a float 0.0 too (D35 (c))
+        if closed and x == 0 and self.name in EVEN:  # the extremum, reached: the exact 1, from a float 0.0 too (D35 (c))
             return 1, True
         as_float = is_float(x) if self.float_operands is None else self.float_operands and not is_infinite(x)
         direction = (want if self.outward else NEAREST) if as_float else want

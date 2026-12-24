@@ -75,6 +75,12 @@
 - every error of `MultiInterval.parse` shortens a long text, and a stray closing bracket after an item is `unexpected '}'` instead of a missing separator (IV-97).
 - the `OverflowError` for an end past `timedelta`'s or a naive `datetime`'s range no longer mentions a display zone, which neither has (IV-97).
 - the docs say which functions a `Dual` does not have (`atan2`, `hypot`, `fma`, `minimum`, `maximum`, ...) and what the third field of `size` counts; the package has the `Typing :: Typed` classifier (IV-97).
+- `acot` and `acoth` of a huge exact number answer at once: `OutwardMultiInterval(2**3000000).acot()` is `(0.0, 5e-324)`, was `(-5e-324, 5e-324)` with a `PrecisionLimitWarning`, and `acoth` of it took half a minute (IV-97).
+- the sizes of two sets whose lengths overflow to opposite infinities add up to the finite length: with `a = MultiInterval(-1.7e308, 1.7e308)`, `a.size + (~a).size` is `Size(rays=2, length=0.0, points=1)`; the length was `nan` (IV-97).
+- `cos`, `sec` and `sech` of a set with a closed end at the float 0.0 reach the exact 1 there, as `cosh` does: `MultiInterval(0.0, 1.0).cos()` is `[0.5403023058681398, 1]`, was `[0.5403023058681398, 1.0]` (IV-97).
+- the derivative of `atan`, `acot` and `acoth` no longer underflows to 0 before a huge inner derivative multiplies it: `derivative(lambda x: (x * 1e200).atan(), MultiInterval(0.3))` is `[1.1111111111111114e-199]`, was `[0.0]`; an outward one is tighter (IV-97).
+- the second derivative of `rootn(n)` for n >= 4 and of a fractional power no longer overflows, or underflows to 0, before a tiny or huge inner derivative multiplies it: that of `(x * 1e-300).rootn(5)` at `MultiInterval(0.3)` is `[-1.3973388188384403e-60]`, was `[-inf]`; an outward one is tighter (IV-97).
+- `newton` and `solve` refuse a `tol` that is nan or negative and a negative `max_steps` with a `ValueError`, and a `tol` that is no real number and a `max_steps` that is no int with a `TypeError`, before they call the function: `max_steps=-1` gave the whole box back as unproved, and `tol=nan` ran as if it were 0 (IV-97).
 
 ## 2.1.1 (2026-12-13)
 

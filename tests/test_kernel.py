@@ -1,4 +1,6 @@
+import copy
 import math
+import pickle
 import random
 from fractions import Fraction
 
@@ -291,6 +293,28 @@ def test_adding_sizes_of_mixed_lengths():
     assert (Size(0, 0.5, 0) + Size(0, Fraction(1, 3), 0)).length == _rounded_once([0.5, Fraction(1, 3)]) == 0.8333333333333334
     assert (Size(0, big, 1) + Size(1, -0.5, 2)) == Size(1, inf, 3)
     assert (Size(0, -inf, 0) + Size(0, big, 0)).length == -inf  # a float length that overflowed stays
+
+
+def test_adding_sizes_that_overflowed_to_opposite_infinities():
+    """IV-97: `inf + -inf` was nan. the exact lengths behind them add"""
+    big = 1.7e308
+    inside, outside = mi((-big, big)), complement(mi((-big, big)))
+    assert size(inside) == Size(0, inf, 1) and size(outside) == Size(2, -inf, 0)
+    for a, b in ((inside, outside), (outside, inside)):
+        assert size(a) + size(b) == size(union(a, b))[:2] + (1,) == Size(2, 0.0, 1)
+    wider = complement(mi((-big, 1.6e308)))
+    assert (size(inside) + size(wider)).length == float(Fraction(big) - Fraction(1.6e308))
+    # through a sum that overflowed itself, several pieces, a mixed one, and a copy
+    assert (size(inside) + size(inside)) + (size(outside) + size(outside)) == Size(4, 0.0, 2)
+    pieces_ = mi((-big, -1.0), (1.0, big))
+    assert (size(pieces_) + size(outside)).length == -2.0
+    mixed = mi((-10 ** 308, big), (Fraction(18 * 10 ** 307), Fraction(181, 10) * 10 ** 307))
+    assert size(mixed).length == inf and math.isfinite((size(mixed) + size(outside)).length)
+    assert pickle.loads(pickle.dumps(size(inside))) + copy.deepcopy(size(outside)) == Size(2, 0.0, 1)
+    # one sign stays infinite, whatever finite is added, and a length made by hand has nothing behind it
+    assert size(inside) + size(inside) == Size(0, inf, 2) and (size(inside) + Size(0, -big, 0)).length == inf
+    assert math.isnan((Size(0, inf, 0) + Size(0, -inf, 0)).length)
+    assert repr(size(inside)) == 'Size(rays=0, length=inf, points=1)' and type(size(inside).length * 2) is float
 
 
 def test_size_is_lex_ordered():

@@ -19,6 +19,8 @@ import math
 import pickle
 import threading
 from concurrent.futures import ThreadPoolExecutor
+from decimal import Decimal
+from decimal import localcontext
 from fractions import Fraction
 from functools import lru_cache
 
@@ -1512,3 +1514,69 @@ def test_a_solver_says_what_dual_it_was_given():
         newton(lambda x: x - by_hand, O(0, 5))
     with pytest.raises(NestedDerivativeError, match='not one of its arguments'):
         derivative(lambda x: x * len(newton(lambda y: y - x, O(0, 5))), O(1))
+
+
+# SLOPES THAT LEAVE THE DOUBLES WHERE THE DERIVATIVE DOES NOT (IV-97)
+
+def _second(f, x):
+    return derivative(lambda t: derivative(f, t), x)
+
+
+def _root_second(a, x, e, digits=60):
+    """`e (e - 1) (a x) ** (e - 2) a ** 2`, the second derivative of `(a x) ** e`"""
+    with localcontext() as ctx:
+        ctx.prec, ctx.Emin, ctx.Emax = digits, -10 ** 6, 10 ** 6
+        a, x, e = (Decimal(q.numerator) / q.denominator for q in map(Q, (a, x, e)))
+        return Q(e * (e - 1) * ((e - 2) * (a * x).ln()).exp() * a * a)
+
+
+def _near(got, want):
+    """a set at a point against the reference: to nearest within some ulps, outward around it and as tight"""
+    lo, hi = Q(got.inf), Q(got.sup)
+    slack = abs(want) * Q(1, 10 ** 13)
+    if isinstance(got, OutwardMultiInterval):
+        assert lo <= want <= hi, (got, float(want))
+    assert want - slack <= lo <= hi <= want + slack, (got, float(want))
+
+
+@pytest.mark.parametrize('cls', [M, O])
+@pytest.mark.parametrize('a, b, x', [(1e200, 0, 0.3), (1e200, 0, -0.3), (-1e300, 0, 7.0), (1e160, 0, 0.5), (1e155, 0, 2.0),
+                                     (1e200, 1e160, 1e-30)])
+def test_atan_acot_and_acoth_of_a_huge_multiple(cls, a, b, x):
+    """`1 / (1 + u ** 2)` was 0 before the inner derivative multiplied it: the derivative of `atan(x * 1e200)` was `[0.0]`"""
+    x, u = cls(x), Q(a) * Q(x) + Q(b)
+    of = {'atan': (1, 1), 'acot': (-1, 1), 'acoth': (1, -1)}  # the derivative is `sign / (1 + s u ** 2)`
+    for name, (sign, s) in of.items():
+        def f(t, name=name):
+            return getattr(t * a + b, name)()
+        d = sign / (1 + s * u ** 2)
+        _near(derivative(f, x), d * Q(a))
+        second = -2 * s * sign * u / (1 + s * u ** 2) ** 2 * Q(a) ** 2
+        if abs(second) > 2.0 ** -1000 and abs(Q(a) ** 2 * u) < 2 ** 5000:
+            _near(_second(f, x), second)
+        _near(gradient(lambda t, y, f=f: f(t) * y, [x, cls(2)])[0], 2 * d * Q(a))
+
+
+@pytest.mark.parametrize('cls', [M, O])
+def test_atan_and_acoth_of_a_huge_multiple_over_a_piece(cls):
+    """across 0, and up to infinity, the far part alone is taken apart: no end is worse than it was"""
+    d = derivative(lambda t: (t * 1e200).atan(), cls(-1, 1))
+    slack = Q(1, 10 ** 13)
+    assert (1 - slack) / 10 ** 200 <= Q(d.inf) <= (1 + slack) / 10 ** 200 and Q(d.sup) >= Q(1e200)
+    d = derivative(lambda t: (t * 1e200).acoth(), cls(-1, 1))  # a pole at +-1e-200
+    assert d.inf == -math.inf and -1.1e-200 < d.sup < -0.9e-200
+    assert derivative(lambda t: (t * 1e200).atan(), cls(1, math.inf)).inf == 0
+
+
+@pytest.mark.parametrize('cls', [M, O])
+@pytest.mark.parametrize('a, x', [(1e-300, 0.3), (1e-250, 5.0), (1e-200, 1e-60), (1e300, 0.3), (1e250, 5.0)])
+def test_the_second_derivative_of_a_root_of_a_tiny_or_a_huge_multiple(cls, a, x):
+    """`u ** (e - 2)` overflowed, or was 0, before `u'` multiplied it: rootn(5) of `x * 1e-300` gave `[-inf]`"""
+    for n in (4, 5, 8, 9):
+        _near(_second(lambda t: (t * a).rootn(n), cls(x)), _root_second(a, x, Q(1, n)))
+    for e in (0.2, 0.5, Q(1, 3), Q(3, 10), 0.75):
+        _near(_second(lambda t: (t * a) ** e, cls(x)), _root_second(a, x, e))
+    # an odd root of a negative, and the sets of a gradient
+    _near(_second(lambda t: (t * -a).rootn(5), cls(x)), -_root_second(a, x, Q(1, 5)))
+    _near(derivative(lambda t: gradient(lambda y, z: (y * a).rootn(5) * z, [t, cls(1)])[0], cls(x)),
+          _root_second(a, x, Q(1, 5)))

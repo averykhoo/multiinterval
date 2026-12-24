@@ -63,6 +63,7 @@ import itertools
 import math
 from dataclasses import dataclass
 from fractions import Fraction
+from numbers import Integral
 from numbers import Real
 from typing import Any
 from typing import Callable
@@ -80,6 +81,8 @@ from multiinterval.autodiff import _left_over
 from multiinterval.autodiff import _parts
 from multiinterval.autodiff import _plain_pass
 from multiinterval.autodiff import _rows
+from multiinterval.cuts import is_numpy_time
+from multiinterval.cuts import shown
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
 from multiinterval.errors import IntervalWarning
@@ -107,6 +110,18 @@ class Root:
         return iter((self.interval, self.unique))
 
 
+def _check_limits(tol: Any, max_steps: Any) -> None:
+    """`tol` a real number, not nan and not below 0, `max_steps` an int not below 0; bool is neither, as elsewhere"""
+    if isinstance(tol, bool) or not isinstance(tol, Real) or is_numpy_time(tol):
+        raise TypeError(f'tol must be a real number, got {type(tol).__name__}')
+    if tol < 0 or not tol <= math.inf:  # a nan compares false
+        raise ValueError(f'tol must be a width >= 0, got {shown(tol)}')
+    if isinstance(max_steps, bool) or not isinstance(max_steps, Integral) or is_numpy_time(max_steps):
+        raise TypeError(f'max_steps must be an int, got {type(max_steps).__name__}')
+    if max_steps < 0:
+        raise ValueError(f'max_steps must be >= 0, got {shown(max_steps)}')
+
+
 def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int = 10_000) -> Tuple[Root, ...]:
     """
     the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order: every zero
@@ -122,7 +137,9 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
     with no float inside stop by themselves, but a continuum of zeros is bisected down to `tol`).
     `max_steps` counts **pieces** taken off the stack, not calls of `f`: a piece costs at most two
     calls (on a decorated `Dual` over it, and at a point), and one output unproved up to two more
-    (at its closed ends). a zero at a point can be one call more, to confirm that `f` is defined there
+    (at its closed ends). a zero at a point can be one call more, to confirm that `f` is defined there.
+    a `tol` that is nan or negative and a negative `max_steps` are a ValueError, a `tol` that is no real number and a
+    `max_steps` that is no int a TypeError, before `f` is called. `tol=0` and `tol=math.inf` are allowed
 
     >>> from multiinterval import MultiInterval as M
     >>> [str(r.interval) for r in newton(lambda x: x.sin(), M(-4, 4))]  # -pi, 0, pi
@@ -132,6 +149,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int 
     >>> newton(lambda x: abs(x), M(-1, 1))   # not C¹ at 0: bisected, onto 0, where f is exactly 0
     (Root(interval=OutwardMultiInterval.parse('[0.0]'), unique=True),)
     """
+    _check_limits(tol, max_steps)
     if isinstance(x, Real) and not isinstance(x, bool):
         x = MultiInterval(x)
     if not isinstance(x, MultiInterval):
@@ -407,7 +425,7 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
     below it can come out unproved. `max_steps` counts **boxes** taken off the stack, not calls of
     `F`: a box costs 3 calls (on the box, a decorated pass, at a point; n more where `F` looks at a
     `Dual`'s derivative), one if it is pruned, and one output unproved up to 3 more
-    (its simplest point, the inflated krawczyk test)
+    (its simplest point, the inflated krawczyk test). what `newton` refuses as `tol` or `max_steps`, so does `solve`
 
     a branch and prune like `newton`'s, per box: **prune by range** (`F` on the box; a component of
     the value without 0 drops it); **a point** is unique iff `F` is exactly `[0]` there; **the step**,
@@ -464,6 +482,7 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int 
     True [-0.5] [0.25]
     True [1/6] [1/4]
     """
+    _check_limits(tol, max_steps)
     box = _input_box(xs)
     n = len(box)
     if n == 1:
