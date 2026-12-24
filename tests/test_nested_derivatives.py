@@ -1568,6 +1568,53 @@ def test_atan_and_acoth_of_a_huge_multiple_over_a_piece(cls):
     assert derivative(lambda t: (t * 1e200).atan(), cls(1, math.inf)).inf == 0
 
 
+def _third(f, x):
+    return derivative(lambda t: _second(f, t), x)
+
+
+def _third_of(name, a, x):
+    """the third derivative of `atan`, `acot` or `acoth` of `a t` at x"""
+    a, u = Q(a), Q(a) * Q(x)
+    if name == 'acoth':
+        return a ** 3 * (2 + 6 * u ** 2) / (1 - u ** 2) ** 3
+    return (1 if name == 'atan' else -1) * a ** 3 * (6 * u ** 2 - 2) / (1 + u ** 2) ** 3
+
+
+@pytest.mark.parametrize('cls', [M, O])
+@pytest.mark.parametrize('name', ['atan', 'acot', 'acoth'])
+@pytest.mark.parametrize('a, x', [(1e300, 1e-110), (1e300, -1e-110), (-1e300, 1e-110), (1e304, 1e-117)])
+def test_the_third_derivative_of_atan_acot_and_acoth_of_a_huge_multiple(cls, name, a, x):
+    """IV-97: taken apart, `1 / u` had a second derivative that overflowed times `u'`: `[-inf]`, or all of the reals"""
+    def f(t):
+        return getattr(t * a, name)()
+    want = _third_of(name, a, x)
+    # in a gradient, part by part
+    in_gradient = derivative(lambda s: gradient(lambda t, y: derivative(f, t) * y, [s, cls(1)])[0], cls(x))
+    for got in (_third(f, cls(x)), in_gradient):
+        if cls is M or name == 'acoth':
+            _near(got, want)
+        else:  # outward, `1 / (1 + u ** 2)` gives all of the reals here in either form
+            assert want in got
+
+
+@pytest.mark.parametrize('name', ['atan', 'acot', 'acoth'])
+def test_the_third_derivative_of_a_huge_multiple_over_a_piece_stays_bounded(name):
+    """IV-97: an outward one had an infinite end, taken apart, and none in the plain product"""
+    a, x, y = 1e203, 1e-51, 1e-25
+    d = _third(lambda t: getattr(t * a, name)(), O(x, y))
+    assert -math.inf < d.inf and d.sup < math.inf
+    assert _third_of(name, a, x) in d and _third_of(name, a, y) in d
+
+
+def test_the_third_derivative_of_acoth_of_a_huge_multiple_over_a_piece():
+    """IV-97: the same over a piece, where it had `[-inf]` beside a part that ended short of the values next to 0"""
+    want = _third_of('acoth', 1e202, 1e-49)
+    for cls in (M, O):
+        d = _third(lambda t: (t * 1e202).acoth(), cls(1e-49, 1e-3))
+        assert abs(Q(d.inf) - want) <= abs(want) * Q(1, 10 ** 13) and d.sup == 0
+    assert 0 in _third(lambda t: (t * 1e202).acoth(), M(-0.0033, math.inf))
+
+
 @pytest.mark.parametrize('cls', [M, O])
 @pytest.mark.parametrize('a, x', [(1e-300, 0.3), (1e-250, 5.0), (1e-200, 1e-60), (1e300, 0.3), (1e250, 5.0)])
 def test_the_second_derivative_of_a_root_of_a_tiny_or_a_huge_multiple(cls, a, x):
