@@ -40,6 +40,7 @@ from multiinterval.autodiff import Dual
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
 from multiinterval.autodiff import jacobian
+from multiinterval.errors import NestedDerivativeError
 from tests.test_autodiff import _arb
 from tests.test_autodiff import _check
 from tests.test_autodiff import _coefficient
@@ -438,12 +439,13 @@ def test_a_dual_kept_past_its_gradient():
     x, y, product = kept[0]
     assert (x.derivative, y.derivative, product.derivative) == (M(1), M(0), M(3, 4))
     assert pickle.loads(pickle.dumps(x)) == copy.deepcopy(x) == x == Dual.variable(M(1, 2))
-    # in a later gradient, whose variables it is none of, it is a constant (IV-95; it counted as each of them)
-    assert gradient(lambda u, v: u * x, [M(5), M(6)]) == (M(1, 2), M(0))
+    # in a later gradient, whose variables it is none of, it is refused (IV-96; it counted as each of them)
+    with pytest.raises(NestedDerivativeError):
+        gradient(lambda u, v: u * x, [M(5), M(6)])
 
 
 def test_duals_kept_from_two_finished_gradients_combine():
-    """each reads as its first plain pass's Dual, in every op, and is a constant inside a later gradient (IV-95)"""
+    """each reads as its first plain pass's Dual, in every op, and is refused inside a later gradient (IV-96)"""
     kept = []
     for box in ([M(1, 2), M(3, 4)], [M(3), M(5)]):
         gradient(lambda x, y: kept.append(x) or x * y, box)
@@ -452,8 +454,10 @@ def test_duals_kept_from_two_finished_gradients_combine():
               lambda u, v: -u * v.exp()):
         assert f(a, b) == f(p, q)
     xs = [M(1, 2), M(3, 4)]
-    assert gradient(lambda x, y: x * a * b + y, xs) == (M(3, 6), M(1))
-    assert derivative(lambda x: x * a * b, M(1, 2)) == M(3, 6)
+    with pytest.raises(NestedDerivativeError):
+        gradient(lambda x, y: x * a * b + y, xs)
+    with pytest.raises(NestedDerivativeError):
+        derivative(lambda x: a * b, M(1, 2))
 
 
 # NESTED: an inner gradient whose function uses an outer variable meets the outer's derivatives (IV-95; the two were

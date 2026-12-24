@@ -213,9 +213,11 @@ Interval(float('-inf'), float('inf'))
   `derivative(lambda x: derivative(lambda y: y ** 3, x), 2)` is the second derivative `[12]`. at a number an
   inner one computes in the outer one's class, so it encloses where that does. `newton` and `solve` take
   functions with derivatives inside; one of them inside a derivative raises `NestedDerivativeError` (a `TypeError`) where
-  its function uses the outer `Dual`, as does a `Dual` made by hand that may be of either derivative. an outer `x.value` in the
-  inner function is not seen: it gives the right inner derivative, but drops its dependence on x, so the outer derivative is
-  wrong and `newton` or `solve` over such a function can lose zeros
+  its function uses the outer `Dual`, as does a `Dual` made by hand that may be of either derivative, and one kept from a
+  derivative that is over (by a cache keyed by `x.value`, say) and used in a later one. a function cached with
+  `functools.lru_cache` must not serve both `MultiInterval` and `OutwardMultiInterval` unless `typed=True`, since the two
+  compare equal. an outer `x.value` in the inner function is not seen: it gives the right inner derivative, but drops
+  its dependence on x, so the outer derivative is wrong and `newton` or `solve` over such a function can lose zeros
 * **interval newton** (M15): `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as `interval, unique = root`) holding every zero of
   `f` in `X` (any multi-interval, unbounded included), `unique` when exactly one zero is proved. its
   step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one step cuts the piece in

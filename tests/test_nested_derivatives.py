@@ -661,23 +661,27 @@ def test_a_result_kept_from_an_inner_derivative():
         return derivative(lambda z: z * kept[-1] * x, 1)  # 2 x**3
     assert derivative(f, 2) == M(24)
     inner, given = kept
-    # both passes are over: the kept ones are constants to a new one
-    assert derivative(lambda x: x * given, 2) == M(8)
-    assert _value_of(derivative(lambda x: x * inner, 2)) == M(2)
+    for old in (inner, given):  # both passes are over
+        with pytest.raises(NestedDerivativeError, match=LEFT_OVER):
+            derivative(lambda x: x * old, 2)
 
 
-def _value_of(d):
-    while isinstance(d, Dual):
-        d = d.value
-    return d
-
-
-def test_an_inner_variable_kept_past_its_derivative_is_a_constant():
-    def f(x):
-        kept = []
-        derivative(lambda y: kept.append(y) or y, 5)
-        return x * kept[0]
-    assert _value_of(derivative(f, 2)) == M(5)
+def test_an_inner_variable_kept_past_its_derivative():
+    """while the outer one runs: it varies with nothing that does. what an inner function made of the outer Dual alone is
+    the outer's, and the parts of an inner Dual are too"""
+    def f(use):
+        def g(x):
+            kept = []
+            derivative(lambda y: kept.append((y, x ** 2, x * y)) or x * y, 5)
+            return use(x, *kept[-1])
+        return g
+    for use in (lambda x, y, x2, xy: x * y, lambda x, y, x2, xy: x * xy, lambda x, y, x2, xy: y, lambda x, y, x2, xy: xy + 1,
+                lambda x, y, x2, xy: derivative(lambda z: z * xy, 1), lambda x, y, x2, xy: derivative(lambda z: z, xy)):
+        with pytest.raises(NestedDerivativeError, match=LEFT_OVER):
+            derivative(f(use), 2)
+    assert derivative(f(lambda x, y, x2, xy: x * x2), 2) == M(12)
+    assert derivative(f(lambda x, y, x2, xy: x * xy.value), 2) == M(20)
+    assert derivative(f(lambda x, y, x2, xy: x * xy.derivative), 2) == M(4)
 
 
 def test_generators_suspended_in_a_derivative():
@@ -841,15 +845,18 @@ def test_the_dual_of_a_derivative_running_in_another_thread():
 
 
 def test_duals_kept_and_made_before():
-    """neither varies with x"""
+    """neither varies with x: one made by hand is a constant, one of a derivative that is over is refused"""
     before, kept = Dual.variable(M(5)), []
 
     def f(x):
         derivative(lambda y: kept.append(y) or y, 2)
         return x * (before * kept[-1])
-    assert _value_of(derivative(f, 3)) == M(10)
-    assert derivative(lambda x: derivative(lambda y: kept.append(y) or y, 2) * x * 0 + kept[-1], 3) == M(0)
-    assert derivative(lambda x: (derivative(lambda y: kept.append(y) or y, 2), kept[-1])[1], 3) == M(0)
+    for g in (f, lambda x: derivative(lambda y: kept.append(y) or y, 2) * x * 0 + kept[-1],
+              lambda x: (derivative(lambda y: kept.append(y) or y, 2), kept[-1])[1]):
+        with pytest.raises(NestedDerivativeError, match=LEFT_OVER):
+            derivative(g, 3)
+    d = derivative(lambda x: x * before, 3)
+    assert (d.value if isinstance(d, Dual) else d) == M(5)
 
 
 def test_the_decoration_of_an_outer_dual_that_is_returned():
@@ -1132,6 +1139,177 @@ def test_duals_of_a_running_derivative_equal_no_others():
     assert kept[0] == kept[1] == Dual.variable(M(3)) and hash(kept[0]) == hash(kept[1])
 
 
+# A DUAL KEPT FROM A DERIVATIVE THAT IS OVER (IV-96)
+
+LEFT_OVER = 'kept from a derivative that is over'
+
+
+def _left_over(x, f=lambda x: x, d=derivative):
+    """f's Dual of a derivative at x that is over"""
+    kept = []
+    d(lambda x: kept.append(f(x)) or x, x)
+    return kept[-1]
+
+
+ALONE = [lambda s: s, lambda s: +s, lambda s: -s, lambda s: s ** 3, lambda s: 2 ** s, lambda s: s * 2, lambda s: 2 + s,
+         lambda s: s - 1, lambda s: 1 / s, lambda s: s / 3, lambda s: s * s, lambda s: s - s, lambda s: s * 0, lambda s: abs(s),
+         lambda s: s.exp(), lambda s: s.sqrt(), lambda s: s.reciprocal()]
+WITH = [lambda x, s: x * s, lambda x, s: s * x, lambda x, s: x + s, lambda x, s: s - x, lambda x, s: x / s, lambda x, s: x ** s,
+        lambda x, s: s ** x, lambda x, s: x * s ** 2, lambda x, s: x * (s * 0)]
+
+
+def _refused(f, *args):
+    with pytest.raises(NestedDerivativeError, match=LEFT_OVER):
+        f(*args)
+
+
+@pytest.mark.parametrize('kind', [M, O, lambda x: DecoratedInterval(O(x))])
+def test_a_kept_dual_in_a_derivative(kind):
+    """in an op, alone or beside the Dual that is given, or returned as it is"""
+    s = _left_over(kind(2))
+    for f in [lambda x, f=f: f(s) for f in ALONE] + [lambda x, f=f: f(x, s) for f in WITH]:
+        _refused(derivative, f, kind(3))
+        _refused(gradient, lambda x, y: x * y + f(x), [kind(3), kind(4)])
+        _refused(jacobian, lambda x, y: (x * y, f(y)), [kind(3), kind(4)])
+        _refused(derivative, lambda x: x * derivative(f, 1), kind(3))
+        _refused(derivative, lambda x: x * derivative(lambda y: x * y * f(y), 1), kind(3))
+    for each in range(2):
+        _refused(jacobian, lambda x, y: (x, s)[::1 - 2 * each], [kind(3), kind(4)])
+    _refused(derivative, lambda x: x * (s ** 3).value, kind(3))  # at the op, not where its result is used
+
+
+def test_a_kept_dual_in_a_solver():
+    s = _left_over(O(2))
+    for f in [lambda x, f=f: f(s) for f in ALONE] + [lambda x, f=f: f(x, s) for f in WITH]:
+        _refused(newton, f, O(1, 5))
+        _refused(solve, lambda x, y: (x - y, f(y)), [O(1, 5), O(1, 5)])
+        # where the solver calls the function at points, with sets
+        _refused(newton, lambda x: x - 2 if isinstance(x, Dual) else f(Dual.constant(x)), O(1, 5))
+
+
+def test_a_kept_dual_as_the_point_of_a_derivative():
+    s = _left_over(2)
+    _refused(derivative, lambda x: x ** 2, s)
+    _refused(gradient, lambda x, y: x * y, [1, s])
+    _refused(jacobian, lambda x, y: (x, y), [s, 1])
+    _refused(derivative, lambda x: derivative(lambda y: y ** 2, s), 3)
+
+
+def test_a_kept_dual_as_a_part_of_one_made_by_hand():
+    s = _left_over(2)
+    _refused(derivative, lambda x: Dual(s, M(1)), 3)
+    _refused(derivative, lambda x: Dual(x.value, s), 3)
+    assert derivative(lambda x: Dual(x.value ** 2, 2 * x.value * x.derivative), 3) == M(6)
+
+
+def test_a_kept_dual_whose_derivative_is_zero():
+    """zero at the point does not say that it does not vary (`x ** 3` at 0). what never varied is a constant"""
+    s = _left_over(0, lambda x: x ** 3)
+    assert s.derivative == M(0)
+    _refused(derivative, lambda x: x * s, 3)
+    _refused(derivative, lambda x: x + s, 3)
+    for f in (lambda x: Dual.constant(M(2)), lambda x: 0 * x + 2):
+        c = _left_over(0, f)
+        assert derivative(lambda x, c=c: x * c, 3) == M(2)
+
+
+def test_a_cache_keyed_by_the_value():
+    """a hit is a Dual of the derivative that stored it: 2.1.1 gave `[27]` twice"""
+    def cached():
+        cache = {}
+
+        def g(x):
+            if not isinstance(x, Dual):  # a solver's call at a point
+                return x ** 3
+            key = str(x.value)
+            if key not in cache:
+                cache[key] = x ** 3
+            return cache[key]
+        return g
+    g = cached()
+    assert derivative(g, 3) == M(27)
+    _refused(derivative, g, 3)
+    _refused(derivative, lambda x: x * g(x), 3)
+    _refused(lambda: [newton(lambda x: g(x) - 27, O(1, 5)) for _ in range(2)])
+    g = cached()
+    # not seen: y's hit is the Dual that x stored in the same gradient, so all of the true (96, 96) is x's
+    assert gradient(lambda x, y: g(x) * g(y), [2, 2]) == (M(192), M(0))
+    _refused(gradient, lambda x, y: g(x) * g(y), [2, 2])
+    g = cached()
+    assert derivative(lambda x: g(x) * g(x), 2) == M(192)  # within one it is right
+    g = lru_cache(None)(lambda x: x ** 3)
+    assert derivative(g, 3) == derivative(g, 3) == M(27) and gradient(lambda x, y: g(x) * g(y), [2, 2]) == (M(96), M(96))
+
+
+def test_a_memoised_function_of_constants_after_kept_duals():
+    """to a cache, while a derivative runs, a kept Dual is not the constant with the same parts"""
+    g = lru_cache(None)(lambda x: x + 1)
+    s = _left_over(0, lambda x: x ** 3)
+    g(s)
+    assert s == Dual.constant(M(0))
+    assert derivative(lambda x: x * g(Dual.constant(M(0))), 3) == M(1)
+
+
+def test_a_kept_dual_where_no_derivative_runs():
+    s, t = _left_over(2), _left_over(5)
+    x, y = Dual.variable(M(2)), Dual.variable(M(5))
+    for f in ALONE:
+        assert f(s) == f(x) and repr(f(s)) == repr(f(x))
+    for f in WITH:
+        assert f(s, t) == f(x, y) == f(s, y) == f(x, t)
+    assert hash(s) == hash(x) and str(s) == str(x)
+    assert Dual(s.value, s.derivative) == s
+
+
+def test_a_kept_dual_is_read_and_copied_anywhere():
+    s = _left_over(2, lambda x: x ** 2)
+
+    def f(x):
+        assert (s.value, s.derivative, str(s)) == (M(4), M(4), '[4] d [4]') and repr(s) and hash(s) is not None
+        assert s == s and s != x and copy.copy(s) is copy.deepcopy(s) is s
+        _refused(pickle.dumps, s)  # what is loaded would be a Dual of this derivative, by hand
+        return x * s.value * s.derivative
+    assert derivative(f, 3) == M(16)
+    assert pickle.loads(pickle.dumps(s)) == s
+
+
+def test_a_kept_dual_in_threads():
+    s = _left_over(2)
+    with ThreadPoolExecutor(1) as pool:
+        for f in (lambda x: x * s, lambda x: s ** 3, lambda x: s):
+            _refused(derivative, lambda x: pool.submit(f, x).result(), 3)
+            _refused(derivative, lambda x: x + pool.submit(f, x).result(), 3)
+            _refused(lambda: pool.submit(derivative, f, 3).result())
+        # of a derivative that ran in the other thread
+        kept = pool.submit(_left_over, 2).result()
+        _refused(derivative, lambda x: x * kept, 3)
+        # one running elsewhere does not matter to a thread that runs none
+        assert derivative(lambda x: x * pool.submit(lambda: (s ** 3).value).result(), 3) == M(8)
+
+
+def test_a_kept_dual_and_exceptions():
+    """what is kept of a derivative that raised is left over too; one that was refused leaves nothing behind"""
+    kept = []
+
+    def raises(x):
+        kept.append(x)
+        raise ValueError
+    with pytest.raises(ValueError):
+        derivative(raises, 2)
+    s = kept[0]
+    _refused(derivative, lambda x: x * s, 3)
+    assert s ** 3 == Dual.variable(M(2)) ** 3
+    assert derivative(lambda x: x ** 3, 3) == M(27)
+
+    def swallows(x):
+        try:
+            return x * s
+        except NestedDerivativeError:
+            return x ** 2
+    assert derivative(swallows, 3) == M(6) and gradient(lambda x, y: swallows(x) * y, [3, 2]) == (M(12), M(9))
+    assert derivative(lambda x: x * derivative(swallows, x), 3) == M(12)
+
+
 # WHERE THE INNER FUNCTION IS UNDEFINED
 
 PARTIAL = {  # a function of x, where it is defined
@@ -1219,10 +1397,10 @@ def test_a_slope_joined_of_three_derivatives():
 def test_a_solver_says_what_dual_it_was_given():
     kept = []
     derivative(lambda y: kept.append(y) or y, 3)
-    for other in (kept[0], Dual.variable(O(2))):
-        try:
-            newton(lambda x: x - other, O(0, 5))
-        except NestedDerivativeError as e:
-            assert 'not one of its arguments' in str(e) and 'running' not in str(e)
+    with pytest.raises(NestedDerivativeError, match=LEFT_OVER):
+        newton(lambda x: x - kept[0], O(0, 5))
+    by_hand = Dual.variable(O(2))
+    with pytest.raises(NestedDerivativeError, match='not one of its arguments'):
+        newton(lambda x: x - by_hand, O(0, 5))
     with pytest.raises(NestedDerivativeError, match='not one of its arguments'):
         derivative(lambda x: x * len(newton(lambda y: y - x, O(0, 5))), O(1))
