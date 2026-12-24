@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- results change: to nearest, `cos` and `sin` of a `MultiInterval` whose piece has float ends keep the value at a closed end, where it is the same double as at an open one: `MultiInterval(0.0, 2 * math.pi, start_closed=False).cos()` is `[-1, 1.0]`, was `[-1, 1.0)`. Only flags close; exact and mixed operands and `OutwardMultiInterval` give the same results (IV-93).
+- results change: to nearest, the hull `sin_rev`, `cos_rev` and `tan_rev` give for more than 1000 pieces holds each closed end of `x` that is a solution, with a float `c` too (as it did with float and exact ends mixed): `sin_rev(MultiInterval(-0.6040480919939414, -0.49765474743214544, start_closed=False, end_closed=False), MultiInterval(1119900303396504.0, 6213842508248906.0))` starts `[1119900303396504.0`, was `(1119900303396508.2`, 34 doubles further in. A result only grows, up to such an end. Exact operands and `OutwardMultiInterval` give the same results (IV-93).
+- docs: to nearest, `%` and `//` can leave out python's answer at a closed end, by the rounding of an open end; the README says so, with examples (IV-93).
 - `sum_`, `sum_abs`, `sum_sqr`, `dot` and the 1788 layer's take a real wider than a double (`np.longdouble`, gmpy2's `mpfr`) at its exact value, as the constructors do; each was rounded to a double before the exact sum, so `sum_([np.longdouble(1) / 3], rounding='up')` could lie below its operand (IV-73).
 - the same reductions refuse a numpy `timedelta64` (TypeError), as every other place that takes a number; `np.timedelta64(3, 'ns')` was 3 (IV-73).
 - `ieee1788.sum_abs` and `sum_square` give `inf` for an infinity beside a nan whatever its real type: `[np.float32('nan'), np.float32('inf')]` was nan (IV-73).

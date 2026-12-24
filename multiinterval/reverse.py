@@ -780,7 +780,7 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
             hull = kernel.hull(p)
         else:
             hull = _periodic_hull(fn, c, part, first, last, outward)
-        out.append(hull if outward or not ops.mixed(c) else _to_own_ends(fn, c, part, hull))
+        out.append(hull if outward else _to_own_ends(fn, c, part, hull))
         hulled = True
     if hulled:
         warn(HullWarning, f'{fn.name}: more than {ENUMERATION_CAP} pieces, or infinitely many, so their hull '
@@ -883,9 +883,9 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
 
 def _to_own_ends(fn: _Periodic, c: Cuts, part: Cuts, hull: Cuts) -> Cuts:
     """
-    a hull of a mixed c's preimage in one piece of x, with each closed end of that piece that is a solution (IV-88). it
-    can be in no branch's rounded preimage: a float end of c that is open rounds onto it and is open there, and far out
-    every branch near may do so. `f(t) in c` at the one point t is decided exactly, without rounding
+    a hull of c's preimage in one piece of x, to nearest, with each closed end of that piece that is a solution (IV-88,
+    IV-93). it can be in no branch's rounded preimage: a float end of c that is open rounds onto it and is open there,
+    and far out every branch near may do so. `f(t) in c` at the one point t is decided exactly, without rounding
 
     an empty hull stays so: `_keep_squeezed` asks for its solutions
     """

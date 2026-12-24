@@ -1,16 +1,18 @@
 """
-IV-88: to nearest, the hull that `sin_rev`, `cos_rev` and `tan_rev` give for a wide piece of x (D12), with floats and
-exact numbers mixed in `c`. it took its end from the first branch met from an end of x inward, and the solutions of a
-later branch can lie one double further out, or be that end of x itself
+IV-88, IV-93: to nearest, the hull that `sin_rev`, `cos_rev` and `tan_rev` give for a piece of x of more than
+`ENUMERATION_CAP` pieces (D12). it took its end from the first branch met from an end of x inward, and the solutions of
+a later branch can lie one double further out (floats and exact numbers mixed in `c`), or be that end of x itself (any
+`c`)
 
 * examples: the wrong ones, with value, type and flag
 * a far-out x, against MPFR (gmpy2) at 4000 bits: the hull runs from the least to the greatest end of the rounded
-  preimages of every branch that can reach an end of x, and holds each closed end of x that is a solution. those
+  preimages of every branch that can reach an end of x and of each closed end of x that is a solution. those
   branches lie around the points where a rounding changes, which far out are up to 2**900 branches apart
 * the same results, asked only what holds whatever the rounding rules: no closed end of x that is a solution is left
   out, a closed end of the result has a solution that rounds to it, and nothing lies outside the outward result of an x
   one ulp wider
-* c is drawn all of floats or all of exact numbers as well: those keep the end of the first branch met
+* c is drawn all of floats or all of exact numbers as well: those keep the end of the first branch met, but that
+  a closed end of x that is a solution is held
 """
 import math
 import warnings
@@ -24,7 +26,6 @@ from hypothesis import strategies as st
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import kernel
-from multiinterval import ops
 from multiinterval import reverse
 from multiinterval.elementary import round_rational
 from tests.test_mixed_reverse_ends import PERIODIC
@@ -60,6 +61,14 @@ IN_NO_BRANCH = ('sin', _piece(-0.9220663649182301, F(1173307078531867, 450359962
                 M(-8.698624909289387e+58, -8.698624909289382e+58))
 
 
+# every end of c a float and open, rounding onto the closed end of x, which is a solution (IV-93): far out, and near,
+# where x holds more than ENUMERATION_CAP pieces
+ALL_FLOAT_HIGH = ('sin', _piece(-0.9166283267264026, 0.5934365632513043, False, False),
+                  M(3506925376518223.5, 3506925376525256.5))
+ALL_FLOAT_LOW = ('sin', _piece(-0.6040480919939414, -0.49765474743214544, False, False),
+                 M(1119900303396504.0, 6213842508248906.0))
+ALL_FLOAT_CAPPED = ('tan', _piece(0.25933624960962326, 0.30933624960962325, False, False), M(0.3, 8000))
+
 # not far out: the solutions of the last branch in x lie wholly in the slack of the rounding, a period short of 7000
 NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
 
@@ -69,7 +78,10 @@ NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
     (ONE_PIECE, '(-1.789153555724227e+17, -1.7891535316976224e+17]'),
     (SEVERAL, '(-90000000000000008/3, -2.9999999999993004e+16]'),
     (IN_NO_BRANCH, '[-8.698624909289387e+58, -8.698624909289382e+58]'),
-], ids=['near', 'one piece', 'several', 'in no branch'])
+    (ALL_FLOAT_HIGH, '[3506925376518223.5, 3506925376525256.5]'),
+    (ALL_FLOAT_LOW, '[1119900303396504.0, 6213842508248905.0]'),
+    (ALL_FLOAT_CAPPED, '[0.3, 7998.794896039613)'),
+], ids=['near', 'one piece', 'several', 'in no branch', 'all float, high end', 'all float, low end', 'all float, capped'])
 def test_examples(case, wanted):
     assert str(_rev(*case)) == wanted
 
@@ -116,8 +128,6 @@ def _check(name, c, x):
     (lo, lo_closed, hi, hi_closed), = kernel.pieces(x.cuts)
     result = _rev(name, c, x)
     where = f'{name}_rev({c!r}, {x!r}) = {result!r}'
-    image = kernel.REALS if name == 'tan' else M(-1, 1).cuts
-    mixed = ops.mixed(tuple(cut for p in kernel.pairs(c.cuts) if kernel.intersection(p, image) for cut in p))
     solution_ends = []
     rounded = []
     for end, closed, side in ((lo, lo_closed, 1), (hi, hi_closed, -1)):
@@ -125,11 +135,11 @@ def _check(name, c, x):
         rounded.append(near)
         if closed and _holds(true, end):
             solution_ends.append(kernel.normalize([kernel.piece(end, end)]))
-            assert end in result or not mixed, f'{where} leaves out {end!r}'
+            assert end in result, f'{where} leaves out {end!r}'
     expected = kernel.union(*rounded)
     if not expected:  # x between two far doubles: the points of D-26 alone (`_keep_squeezed`)
         return
-    hull = kernel.hull(kernel.union(expected, *(solution_ends if mixed else ())))
+    hull = kernel.hull(kernel.union(expected, *solution_ends))
     assert result.cuts == hull, f'{where}, not {M.from_cuts(hull)!r}'
     assert [type(cut.value) for cut in result.cuts] == [type(cut.value) for cut in hull], where
     for v, closed in ((result.inf, result.inf_closed), (result.sup, result.sup_closed)):

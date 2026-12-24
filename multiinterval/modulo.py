@@ -38,7 +38,8 @@ ends lies in the result, exact if both are (IV-83): `[34/25, 1.7] % [5/2, 3.0]` 
 exact point is that number alone, without python's double of it (D-150). to nearest the result has a gap only where the
 exact one has: such a mix gives one piece per piece of the exact result (IV-68), and all-float operands round each
 box's piece, then join the pieces that one piece of the exact result gave (IV-72). `//` likewise keeps an
-integer an exact quotient end gives.
+integer an exact quotient end gives. to nearest the ends are the exact result's, rounded, and an open one stays open:
+an answer python rounds onto it is outside, a closed end's own too (IV-93; `MultiInterval.__mod__`).
 
 `floor` enumerates the integers a set holds, up to `FLOOR_ENUMERATION_CAP` of them; above that, or
 for an unbounded piece, it returns their hull with a `HullWarning` (`multiinterval.steps`, which also has
