@@ -16,9 +16,9 @@ write that heading by hand.
 - Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91, IV-95) is on `master` (D-167); the release of
   2.2.0 waits for the owner's go (D-158, D-159).
 - IV-95 (approved in D-164): derivatives nest; built and verified.
-- PROVISIONAL, for the owner's review: D-166 (nesting; it supersedes D-160).
-  The others were accepted on 2026-12-23 (D-159, D-164, D-165).
-- Left on the board: IV-93 (NOW: all-float results that miss a closed end's answer by one double; needs the owner's
+- IV-96 (NOW, approved in D-168): a Dual kept from a finished derivative raises in a later one; before 2.2.0.
+- No decision awaits review: D-166 was accepted with that change (D-168).
+- Left on the board: IV-93 (all-float results that miss a closed end's answer by one double; needs the owner's
   go, D-134), IV-75 (item 1 is D-26's), IV-15 (n = 3 coverage; its output form is settled, D-158), IV-21 (deferred,
   D-128).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
