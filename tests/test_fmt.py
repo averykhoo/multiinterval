@@ -30,6 +30,7 @@ since 2026-10-03 (owner, m14b-open) such a part is written in hex and `parse` re
 reach past the limit (`HUGE`), and `test_past_the_int_str_limit` pins the spelling
 """
 import math
+import re
 import struct
 import sys
 import time
@@ -863,3 +864,20 @@ def test_half_open_point_past_the_int_str_limit_is_refused_with_its_reason():
         parse(f'[{hex(10 ** 5000)})')
     with pytest.raises(ValueError, match=r'half-open degenerate interval at 0x31e2\w+\.\.\.0000000000$'):
         MultiInterval(10 ** 5000, start_closed=False)
+
+
+@pytest.mark.parametrize('text', ['x' * 100000, '[1,2] ' * 20000, '1x' + 'x' * 100000, '[1] ' + '7' * 100000,
+                                  '[1 ' + '7' * 100000 + ']'],
+                         ids=['a word', 'items', 'an unended number', 'a second item', 'a second number'])
+def test_every_parse_error_shortens_a_long_text(text):
+    with pytest.raises(ValueError, match='^cannot parse ') as e:
+        parse(text)
+    assert len(str(e.value)) < 200
+
+
+@pytest.mark.parametrize('text, closing', [('[1,2]}', '}'), ('[1,2]]', ']'), ('1)', ')'), ('{[1] ]}', ']'), ('[1,2],}', '}'),
+                                           ('}', '}')])
+def test_a_stray_closing_bracket_is_unexpected(text, closing):
+    """IV-97: after an item it was "two items need a separator", which would not have helped"""
+    with pytest.raises(ValueError, match=re.escape(f"unexpected '{closing}'")):
+        parse(text)

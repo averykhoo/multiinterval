@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # the local check before a push, decided by the run ledger (tools/gate.py): it runs only what the
-# code about to be pushed has not already passed, and its exit status is the ledger's verdict.
+# code about to be pushed has not already passed. exit 0: every run it made passed and the ledger is green.
 #
 #   src changed since origin/master, no green fuzz at x10 on this src: the fuzz job of
 #     .github/workflows/fuzz.yml, run here (HYPOTHESIS_PROFILE=fuzz, x10) in two calls as the gate is
@@ -38,8 +38,9 @@ if [ -z "$base" ]; then
 fi
 plan=$("$PYTHON" tools/gate.py plan --base "$base")
 rc=$?
-[ "$rc" -eq 0 ] || { echo "prepush: $plan: commit first" >&2; exit 2; }
-if [ "${PREPUSH_FULL:-}" = 1 ] && [ "$plan" != nothing ]; then
+[ "$plan" = dirty ] && { echo "prepush: dirty: commit first" >&2; exit 2; }
+[ "$rc" -eq 0 ] || { echo "prepush: '$PYTHON tools/gate.py plan' failed (rc $rc); PYTHON=<python> names the interpreter" >&2; exit 2; }
+if [ "${PREPUSH_FULL:-}" = 1 ]; then
     case "+$plan+" in
         *+gmpy2+*) plan=fuzz+gmpy2 ;;
         *) plan=fuzz ;;
@@ -48,17 +49,19 @@ fi
 echo "prepush: $(git rev-parse --short HEAD) against $base: $plan"
 [ "${PREPUSH_DRY:-}" = 1 ] && exit 0
 
+red=0  # a forced run that did not pass is red even where an earlier green one still stands in the ledger
 for word in ${plan//+/ }; do
     case "$word" in
         nothing) ;;
-        docs) "$PYTHON" tools/gate.py run docs ;;
+        docs) "$PYTHON" tools/gate.py run docs || red=1 ;;
         fuzz)
             echo "prepush: x$n, $(date '+%Y-%m-%d %H:%M')"
-            "$PYTHON" tools/gate.py run "fuzz-x$n:itf"
-            "$PYTHON" tools/gate.py run "fuzz-x$n:rest"
+            "$PYTHON" tools/gate.py run "fuzz-x$n:itf" || red=1
+            "$PYTHON" tools/gate.py run "fuzz-x$n:rest" || red=1
             ;;
-        gmpy2) "$PYTHON" tools/gate.py run gate:gmpy2 ;;
+        gmpy2) "$PYTHON" tools/gate.py run gate:gmpy2 || red=1 ;;
         *) echo "prepush: unexpected plan '$plan'" >&2; exit 2 ;;
     esac
 done
-"$PYTHON" tools/gate.py status --require push --base "$base"
+"$PYTHON" tools/gate.py status --require push --base "$base" || exit
+[ "$red" = 0 ] || { echo "prepush: a run above did not pass" >&2; exit 1; }

@@ -79,6 +79,7 @@ from typing import Dict
 from typing import List
 from typing import Optional
 from typing import Tuple
+from typing import Union
 
 from multiinterval import decorated as _decorated
 from multiinterval import kernel as _kernel
@@ -157,7 +158,7 @@ class Interval:
     _decoration: Optional[Decoration]
     __array_ufunc__ = None  # numpy defers to the reflected methods; the layer has no ufunc hook (M16d's is on the core types only)
 
-    def __init__(self, lo: Any = None, hi: Any = None, decoration: Optional[Decoration] = None) -> None:
+    def __init__(self, lo: Any = None, hi: Any = None, decoration: Union[Decoration, str, None] = None) -> None:
         if lo is None:
             if hi is not None:
                 raise TypeError('Interval: an upper bound without a lower one')

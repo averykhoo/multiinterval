@@ -497,3 +497,28 @@ def test_a_bound_that_is_no_number_is_a_type_error_beside_a_nan(cls):
                 make(lo, hi)
     with pytest.raises(ValueError, match='nan is not a point'):
         cls(math.nan, 1)
+
+
+@pytest.mark.parametrize('cls', [MultiInterval, OutwardMultiInterval])
+def test_from_pieces_takes_two_to_four_fields(cls):
+    assert cls.from_pieces([(1, 2, False)]) == cls.parse('(1, 2]')  # an end without a flag is closed
+    assert cls.from_pieces([[1, 2], iter((3, 4, True, False))]) == cls.parse('{ [1, 2] , [3, 4) }')
+
+
+@pytest.mark.parametrize('item, got', [
+    (1, '1'), (None, 'None'), ((), r'\(\)'), ((1,), r'\(1,\)'), ((1, 2, True, True, 5), r'\(1, 2, True, True, 5\)'),
+    (MultiInterval(1, 2), 'MultiInterval'), (MultiInterval.parse('[1] | [2]'), 'MultiInterval'),
+    ((10 ** 5000,), 'a tuple'),
+])
+def test_from_pieces_names_the_shapes_it_takes(item, got):
+    """IV-97: was `checked_piece() missing 1 required positional argument: 'hi'`, and its like"""
+    with pytest.raises(TypeError, match=r'^a piece is \(lo, hi\), .*, got ' + got):
+        MultiInterval.from_pieces([(0, 1), item])
+
+
+def test_a_user_subclass_decides_for_a_method_and_not_for_a_plain_operator():
+    """as `_subclass_decides` says; the library's own two classes agree (tests/test_outward.py)"""
+    class S(MultiInterval):
+        __slots__ = ()
+    assert type(MultiInterval(1).union(S(1))) is S and type(MultiInterval(1) | S(1)) is MultiInterval
+    assert type(S(1) + MultiInterval(1)) is S

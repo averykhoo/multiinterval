@@ -44,6 +44,7 @@ from multiinterval.cuts import below
 from multiinterval.cuts import flag
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import normalize_value
+from multiinterval.cuts import shortened
 from multiinterval.cuts import shown
 from multiinterval.kernel import Cuts
 from multiinterval.kernel import Size
@@ -55,11 +56,13 @@ F = TypeVar('F', bound=Callable[..., Any])
 
 def _subclass_decides(method: F) -> F:
     """
-    a method taking other sets computes in the class the operators would give: the receiver's,
-    unless an operand's class is a proper subclass of it, which then decides, as python lets the
-    right operand of `M + O` decide (owner, 2026-10-03, Q15(h)). the receiver is promoted to that
+    a method taking other sets computes in the receiver's class, unless an operand's class is a proper
+    subclass of it, which then decides (owner, 2026-10-03, Q15(h)). the receiver is promoted to that
     class and the class's own method runs: `M(0.1).hypot(O(0.1))` is `O(0.1).hypot(O(0.1))`. a number
-    operand decides nothing (it becomes a point of the receiver's class)
+    operand decides nothing (it becomes a point of the receiver's class). for the library's two classes
+    that is the class the operators give. a user's subclass on the right of an operator decides only if it
+    overrides the reflected method, as `OutwardMultiInterval` does: with a plain `class S(MultiInterval)`,
+    `M(1).union(S(1))` is an `S`, `M(1) | S(1)` a `MultiInterval`
     """
     name = method.__name__
 
@@ -128,12 +131,12 @@ class MultiInterval:
         return out
 
     @classmethod
-    def from_cuts(cls, cuts: Iterable[Any]) -> 'MultiInterval':
+    def from_cuts(cls, cuts: Iterable[Any]) -> Self:
         """wrap a normalized cut tuple; raises ValueError if it is not one"""
         cuts = tuple(cuts)
         if not kernel.is_valid(cuts):
             # D35: say why for the one refusal that is not obvious, a point of an exact and a float cut
-            if (isinstance(cuts, tuple) and len(cuts) % 2 == 0 and all(isinstance(cut, kernel.Cut) for cut in cuts)
+            if (len(cuts) % 2 == 0 and all(isinstance(cut, kernel.Cut) for cut in cuts)
                     and all(a < b for a, b in zip(cuts, cuts[1:]))):
                 for lo, hi in kernel.pairs(cuts):
                     if lo.value == hi.value and (type(lo.value) is float) != (type(hi.value) is float):  # is_valid's test
@@ -143,12 +146,15 @@ class MultiInterval:
         return cls._wrap(cuts)
 
     @classmethod
-    def from_pieces(cls, pieces: Iterable[Tuple[Any, ...]]) -> 'MultiInterval':
-        """the union of `(lo, hi)` or `(lo, hi, lo_closed, hi_closed)` tuples; a flag is a bool, else a TypeError"""
-        return cls._wrap(kernel.normalize(kernel.checked_piece(*p) for p in pieces))
+    def from_pieces(cls, pieces: Iterable[Tuple[Any, ...]]) -> Self:
+        """
+        the union of `(lo, hi)`, `(lo, hi, lo_closed)` or `(lo, hi, lo_closed, hi_closed)` tuples; an end without
+        a flag is closed. a flag is a bool, and an item one of these, else a TypeError
+        """
+        return cls._wrap(kernel.normalize(kernel.checked_piece(*_piece_args(p)) for p in pieces))
 
     @classmethod
-    def parse(cls, text: str) -> 'MultiInterval':
+    def parse(cls, text: str) -> Self:
         """see `multiinterval.fmt` for the grammar; strings are never coerced implicitly"""
         return cls._wrap(fmt.parse(text))
 
@@ -177,7 +183,7 @@ class MultiInterval:
     # SET ALGEBRA (a method taking other sets has the operators' result class: `_subclass_decides`)
 
     @_subclass_decides
-    def union(self, *others: Any) -> 'MultiInterval':
+    def union(self, *others: Any) -> Self:
         """
         the union of self and every other; mixed with an `OutwardMultiInterval`, one, as `|` gives
 
@@ -187,18 +193,18 @@ class MultiInterval:
         return self._wrap(kernel.union(self._cuts, *self._coerce_all(others)))
 
     @_subclass_decides
-    def intersection(self, *others: Any) -> 'MultiInterval':
+    def intersection(self, *others: Any) -> Self:
         return self._wrap(kernel.intersection(self._cuts, *self._coerce_all(others)))
 
     @_subclass_decides
-    def difference(self, *others: Any) -> 'MultiInterval':
+    def difference(self, *others: Any) -> Self:
         return self._wrap(kernel.difference(self._cuts, *self._coerce_all(others)))
 
     @_subclass_decides
-    def symmetric_difference(self, *others: Any) -> 'MultiInterval':
+    def symmetric_difference(self, *others: Any) -> Self:
         return self._wrap(kernel.symmetric_difference(self._cuts, *self._coerce_all(others)))
 
-    def complement(self) -> 'MultiInterval':
+    def complement(self) -> Self:
         return self._wrap(kernel.complement(self._cuts))
 
     def issubset(self, other: Any) -> bool:
@@ -219,26 +225,26 @@ class MultiInterval:
             raise TypeError(f'expected a MultiInterval or a real number, got {type(other).__name__}')
         return coerced
 
-    def __or__(self, other: Any) -> 'MultiInterval':
+    def __or__(self, other: Any) -> Self:
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else self._wrap(kernel.union(self._cuts, other._cuts))
 
     __ror__ = __or__
 
-    def __and__(self, other: Any) -> 'MultiInterval':
+    def __and__(self, other: Any) -> Self:
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else self._wrap(kernel.intersection(self._cuts, other._cuts))
 
     __rand__ = __and__
 
-    def __xor__(self, other: Any) -> 'MultiInterval':
+    def __xor__(self, other: Any) -> Self:
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else self._wrap(
             kernel.symmetric_difference(self._cuts, other._cuts))
 
     __rxor__ = __xor__
 
-    def __invert__(self) -> 'MultiInterval':
+    def __invert__(self) -> Self:
         return self.complement()
 
     def __contains__(self, item: Any) -> bool:
@@ -254,7 +260,7 @@ class MultiInterval:
             return kernel.contains_point(self._cuts, item)  # type: ignore[arg-type]  # a foreign real is accepted by value (D-71)
         raise TypeError(f'expected a MultiInterval or a real number, got {type(item).__name__}')
 
-    def __getitem__(self, item: slice) -> 'MultiInterval':
+    def __getitem__(self, item: slice) -> Self:
         """`A[a:b]` is the restriction to the closed `[a, b]`; a missing bound is infinite"""
         if not isinstance(item, slice):
             raise TypeError('MultiInterval supports slicing only, e.g. A[0:5]; use `in` for membership')
@@ -266,33 +272,33 @@ class MultiInterval:
 
     # ARITHMETIC (the set of values attained; see multiinterval.ops)
 
-    def _binary(self, other: Any, op: Callable[..., Cuts], reflected: bool = False) -> 'MultiInterval':
+    def _binary(self, other: Any, op: Callable[..., Cuts], reflected: bool = False) -> Self:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
         a, b = (other._cuts, self._cuts) if reflected else (self._cuts, other._cuts)
         return self._wrap(op(a, b, outward=self._outward))
 
-    def __add__(self, other: Any) -> 'MultiInterval':
+    def __add__(self, other: Any) -> Self:
         return self._binary(other, ops.add)
 
-    def __radd__(self, other: Any) -> 'MultiInterval':
+    def __radd__(self, other: Any) -> Self:
         return self._binary(other, ops.add, reflected=True)
 
-    def __sub__(self, other: Any) -> 'MultiInterval':
+    def __sub__(self, other: Any) -> Self:
         """arithmetic subtraction; set difference is `difference()`"""
         return self._binary(other, ops.sub)
 
-    def __rsub__(self, other: Any) -> 'MultiInterval':
+    def __rsub__(self, other: Any) -> Self:
         return self._binary(other, ops.sub, reflected=True)
 
-    def __mul__(self, other: Any) -> 'MultiInterval':
+    def __mul__(self, other: Any) -> Self:
         return self._binary(other, ops.mul)
 
-    def __rmul__(self, other: Any) -> 'MultiInterval':
+    def __rmul__(self, other: Any) -> Self:
         return self._binary(other, ops.mul, reflected=True)
 
-    def __truediv__(self, other: Any) -> 'MultiInterval':
+    def __truediv__(self, other: Any) -> Self:
         """
         >>> 1 / MultiInterval.parse('[-1, 1]')
         MultiInterval.parse('{ [-inf, -1] , [1, inf] }')
@@ -301,19 +307,19 @@ class MultiInterval:
         """
         return self._binary(other, ops.div)
 
-    def __rtruediv__(self, other: Any) -> 'MultiInterval':
+    def __rtruediv__(self, other: Any) -> Self:
         return self._binary(other, ops.div, reflected=True)
 
-    def __neg__(self) -> 'MultiInterval':
+    def __neg__(self) -> Self:
         return self._wrap(ops.neg(self._cuts))
 
-    def __pos__(self) -> 'MultiInterval':
+    def __pos__(self) -> Self:
         return self._wrap(ops.pos(self._cuts))
 
-    def __abs__(self) -> 'MultiInterval':
+    def __abs__(self) -> Self:
         return self._wrap(ops.absolute(self._cuts))
 
-    def __pow__(self, exponent: Any, modulo: Any = None) -> 'MultiInterval':
+    def __pow__(self, exponent: Any, modulo: Any = None) -> Self:
         """
         a number with an integral value (int, or a float or Fraction equal to one; not bool) is ieee
         1788's pown, as for python's numbers: every base, and on exact operands `A ** -n` is
@@ -336,14 +342,14 @@ class MultiInterval:
             return self._wrap(ops.power(self._cuts, int(exponent), outward=self._outward))  # type: ignore[call-overload]  # a foreign real, integral by `_is_integral`
         return self._wrap(functions.pow_(self._cuts, self._coerce_or_raise(exponent)._cuts, outward=self._outward))
 
-    def __rpow__(self, base: Any) -> 'MultiInterval':
+    def __rpow__(self, base: Any) -> Self:
         """`b ** A` for a real b is `MultiInterval(b) ** A`, 1788's pow (an interval exponent)"""
         other = self._coerce(base)
         if other is NotImplemented:
             return NotImplemented
         return self._wrap(functions.pow_(other._cuts, self._cuts, outward=self._outward))
 
-    def reciprocal(self) -> 'MultiInterval':
+    def reciprocal(self) -> Self:
         """
         `1 / self`; the sign of an infinity comes from the side of zero a piece lies on
 
@@ -352,7 +358,7 @@ class MultiInterval:
         """
         return self._wrap(ops.reciprocal(self._cuts, outward=self._outward))
 
-    def __mod__(self, other: Any) -> 'MultiInterval':
+    def __mod__(self, other: Any) -> Self:
         """
         python's floor-mod over every pair (see multiinterval.modulo)
 
@@ -363,10 +369,10 @@ class MultiInterval:
         """
         return self._binary(other, modulo.mod)
 
-    def __rmod__(self, other: Any) -> 'MultiInterval':
+    def __rmod__(self, other: Any) -> Self:
         return self._binary(other, modulo.mod, reflected=True)
 
-    def __floordiv__(self, other: Any) -> 'MultiInterval':
+    def __floordiv__(self, other: Any) -> Self:
         """
         `floor(self / other)`, listing the integers it holds (a hull and a HullWarning past
         `modulo.FLOOR_ENUMERATION_CAP` of them)
@@ -376,10 +382,10 @@ class MultiInterval:
         """
         return self._binary(other, modulo.floordiv)
 
-    def __rfloordiv__(self, other: Any) -> 'MultiInterval':
+    def __rfloordiv__(self, other: Any) -> Self:
         return self._binary(other, modulo.floordiv, reflected=True)
 
-    def __divmod__(self, other: Any) -> Tuple['MultiInterval', 'MultiInterval']:
+    def __divmod__(self, other: Any) -> Tuple[Self, Self]:
         """`(self // other, self % other)`: two sets, not a set of pairs"""
         other = self._coerce(other)
         if other is NotImplemented:
@@ -387,14 +393,14 @@ class MultiInterval:
         q, r = modulo.divmod_(self._cuts, other._cuts, outward=self._outward)
         return self._wrap(q), self._wrap(r)
 
-    def __rdivmod__(self, other: Any) -> Tuple['MultiInterval', 'MultiInterval']:
+    def __rdivmod__(self, other: Any) -> Tuple[Self, Self]:
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
         q, r = modulo.divmod_(other._cuts, self._cuts, outward=self._outward)
         return self._wrap(q), self._wrap(r)
 
-    def floor(self) -> 'MultiInterval':
+    def floor(self) -> Self:
         """
         the integers `floor(x)` for x in self, listed up to `steps.ENUMERATION_CAP` of them (then their
         hull, with a HullWarning); `math.floor(A)` is the same
@@ -404,15 +410,15 @@ class MultiInterval:
         """
         return self._wrap(modulo.floor(self._cuts, outward=self._outward))
 
-    def ceil(self) -> 'MultiInterval':
+    def ceil(self) -> Self:
         """the integers `ceil(x)` for x in self (as `floor()`); `math.ceil(A)` is the same"""
         return self._wrap(steps.ceil(self._cuts, outward=self._outward))
 
-    def trunc(self) -> 'MultiInterval':
+    def trunc(self) -> Self:
         """floor above 0 and ceil below; `math.trunc(A)` is the same"""
         return self._wrap(steps.trunc(self._cuts, outward=self._outward))
 
-    def round(self, ndigits: Any = None) -> 'MultiInterval':
+    def round(self, ndigits: Any = None) -> Self:
         """
         `round(x, ndigits)` for x in self, ties to even as python rounds; `round(A)` is the same
 
@@ -421,11 +427,11 @@ class MultiInterval:
         """
         return self._wrap(steps.round_(self._cuts, ndigits, outward=self._outward))
 
-    def round_ties_away(self, ndigits: Any = None) -> 'MultiInterval':
+    def round_ties_away(self, ndigits: Any = None) -> Self:
         """as `round()`, with ties away from zero (ieee 1788 roundTiesToAway)"""
         return self._wrap(steps.round_ties_away(self._cuts, ndigits, outward=self._outward))
 
-    def sign(self) -> 'MultiInterval':
+    def sign(self) -> Self:
         """
         the signs attained, among -1, 0 and 1 (`sign(±inf)` = ±1)
 
@@ -434,20 +440,20 @@ class MultiInterval:
         """
         return self._wrap(steps.sign(self._cuts))
 
-    def __floor__(self) -> 'MultiInterval':
+    def __floor__(self) -> Self:
         return self.floor()
 
-    def __ceil__(self) -> 'MultiInterval':
+    def __ceil__(self) -> Self:
         return self.ceil()
 
-    def __trunc__(self) -> 'MultiInterval':
+    def __trunc__(self) -> Self:
         return self.trunc()
 
-    def __round__(self, ndigits: Any = None) -> 'MultiInterval':
+    def __round__(self, ndigits: Any = None) -> Self:
         return self.round(ndigits)
 
     @_subclass_decides
-    def minimum(self, other: Any) -> 'MultiInterval':
+    def minimum(self, other: Any) -> Self:
         """
         `{min(x, y) : x in self, y in other}` (builtin `min` needs a bool from `<`, which is pointwise)
 
@@ -457,12 +463,12 @@ class MultiInterval:
         return self._wrap(ops.minimum(self._cuts, self._coerce_or_raise(other)._cuts))
 
     @_subclass_decides
-    def maximum(self, other: Any) -> 'MultiInterval':
+    def maximum(self, other: Any) -> Self:
         """`{max(x, y) : x in self, y in other}`"""
         return self._wrap(ops.maximum(self._cuts, self._coerce_or_raise(other)._cuts))
 
     @_subclass_decides
-    def fma(self, factor: Any, addend: Any) -> 'MultiInterval':
+    def fma(self, factor: Any, addend: Any) -> Self:
         """
         `self * factor + addend`, rounded once (ieee 1788 fma), outward if any operand is an
         `OutwardMultiInterval`
@@ -474,7 +480,7 @@ class MultiInterval:
                                   self._coerce_or_raise(addend)._cuts, outward=self._outward))
 
     @_subclass_decides
-    def cancel_minus(self, other: Any) -> 'MultiInterval':
+    def cancel_minus(self, other: Any) -> Self:
         """
         the largest `X` with `other + X ⊆ self`, the Minkowski difference (ieee 1788's
         `cancelMinus`). any two sets have one: `∅` when nothing fits, `[-inf, inf]` when `other` is
@@ -496,7 +502,7 @@ class MultiInterval:
         return self._wrap(ops.cancel_minus(self._cuts, self._coerce_or_raise(other)._cuts, outward=self._outward))
 
     @_subclass_decides
-    def cancel_plus(self, other: Any) -> 'MultiInterval':
+    def cancel_plus(self, other: Any) -> Self:
         """
         `self.cancel_minus(-other)`: the largest `X` with `X - other ⊆ self` (ieee 1788's `cancelPlus`)
 
@@ -507,10 +513,10 @@ class MultiInterval:
 
     # ELEMENTARY FUNCTIONS (see multiinterval.functions)
 
-    def _function(self, name: str, base: Any = None) -> 'MultiInterval':
+    def _function(self, name: str, base: Any = None) -> Self:
         return self._wrap(functions.apply(name, self._cuts, outward=self._outward, base=base))
 
-    def sqrt(self) -> 'MultiInterval':
+    def sqrt(self) -> Self:
         """
         points below 0 are dropped with a DomainClippedWarning; an irrational value of an exact
         point is its tightest float enclosure, open because neither double is attained
@@ -522,17 +528,17 @@ class MultiInterval:
         """
         return self._function('sqrt')
 
-    def exp(self) -> 'MultiInterval':
+    def exp(self) -> Self:
         """`exp(-inf)` = 0 and `exp(inf)` = inf"""
         return self._function('exp')
 
-    def exp2(self) -> 'MultiInterval':
+    def exp2(self) -> Self:
         return self._function('exp2')
 
-    def exp10(self) -> 'MultiInterval':
+    def exp10(self) -> Self:
         return self._function('exp10')
 
-    def log(self, base: Any = None) -> 'MultiInterval':
+    def log(self, base: Any = None) -> Self:
         """
         the natural logarithm, or to a finite `base` > 0 other than 1; `log(0)` = -inf
 
@@ -541,60 +547,60 @@ class MultiInterval:
         """
         return self._function('log', base)
 
-    def log2(self) -> 'MultiInterval':
+    def log2(self) -> Self:
         return self._function('log2')
 
-    def log10(self) -> 'MultiInterval':
+    def log10(self) -> Self:
         return self._function('log10')
 
-    def sin(self) -> 'MultiInterval':
+    def sin(self) -> Self:
         """±inf are dropped with a DomainClippedWarning (no limit there)"""
         return self._function('sin')
 
-    def cos(self) -> 'MultiInterval':
+    def cos(self) -> Self:
         return self._function('cos')
 
-    def tan(self) -> 'MultiInterval':
+    def tan(self) -> Self:
         """a piece holding a pole maps to both sides of it, with -inf and inf attained"""
         return self._function('tan')
 
-    def asin(self) -> 'MultiInterval':
+    def asin(self) -> Self:
         return self._function('asin')
 
-    def acos(self) -> 'MultiInterval':
+    def acos(self) -> Self:
         return self._function('acos')
 
-    def atan(self) -> 'MultiInterval':
+    def atan(self) -> Self:
         return self._function('atan')
 
-    def sinh(self) -> 'MultiInterval':
+    def sinh(self) -> Self:
         return self._function('sinh')
 
-    def cosh(self) -> 'MultiInterval':
+    def cosh(self) -> Self:
         return self._function('cosh')
 
-    def tanh(self) -> 'MultiInterval':
+    def tanh(self) -> Self:
         return self._function('tanh')
 
-    def asinh(self) -> 'MultiInterval':
+    def asinh(self) -> Self:
         return self._function('asinh')
 
-    def acosh(self) -> 'MultiInterval':
+    def acosh(self) -> Self:
         return self._function('acosh')
 
-    def atanh(self) -> 'MultiInterval':
+    def atanh(self) -> Self:
         """`atanh(±1)` = ±inf"""
         return self._function('atanh')
 
-    def expm1(self) -> 'MultiInterval':
+    def expm1(self) -> Self:
         """`exp(x) - 1`, correctly rounded near 0 as well; `expm1(-inf)` = -1"""
         return self._function('expm1')
 
-    def log1p(self) -> 'MultiInterval':
+    def log1p(self) -> Self:
         """`log(1 + x)` (ieee 1788's logp1); points below -1 are dropped, and `log1p(-1)` = -inf"""
         return self._function('log1p')
 
-    def cbrt(self) -> 'MultiInterval':
+    def cbrt(self) -> Self:
         """
         the real cube root, negative bases included
 
@@ -603,7 +609,7 @@ class MultiInterval:
         """
         return self._function('cbrt')
 
-    def rootn(self, n: int) -> 'MultiInterval':
+    def rootn(self, n: int) -> Self:
         """
         the real n-th root for an int n other than 0, of `1/x` for n < 0 (ieee 1788's rootn); an even
         root drops the points below 0, and an odd negative one has a pole at 0, as `reciprocal()`
@@ -616,7 +622,7 @@ class MultiInterval:
         return self._function('rootn', n)
 
     @_subclass_decides
-    def hypot(self, other: Any) -> 'MultiInterval':
+    def hypot(self, other: Any) -> Self:
         """
         `sqrt(x**2 + y**2)` for x in self and y in other, rounded once (outward if either operand is
         an `OutwardMultiInterval`, so `np.hypot` gives the same in either order)
@@ -628,38 +634,38 @@ class MultiInterval:
         """
         return self._wrap(functions.hypot(self._cuts, self._coerce_or_raise(other)._cuts, outward=self._outward))
 
-    def cot(self) -> 'MultiInterval':
+    def cot(self) -> Self:
         """poles at every k pi, 0 included: a piece ending at 0 takes the limit on its side"""
         return self._function('cot')
 
-    def sec(self) -> 'MultiInterval':
+    def sec(self) -> Self:
         return self._function('sec')
 
-    def csc(self) -> 'MultiInterval':
+    def csc(self) -> Self:
         """poles at every k pi, 0 included: a piece ending at 0 takes the limit on its side"""
         return self._function('csc')
 
-    def acot(self) -> 'MultiInterval':
+    def acot(self) -> Self:
         """`pi/2 - atan(x)`, continuous and falling from pi at -inf to 0 at inf"""
         return self._function('acot')
 
-    def coth(self) -> 'MultiInterval':
+    def coth(self) -> Self:
         """a pole at 0: `coth([0, 1])` is `[coth 1, inf]`, and `coth([0])` is empty with a warning"""
         return self._function('coth')
 
-    def csch(self) -> 'MultiInterval':
+    def csch(self) -> Self:
         """a pole at 0, as `coth`"""
         return self._function('csch')
 
-    def sech(self) -> 'MultiInterval':
+    def sech(self) -> Self:
         return self._function('sech')
 
-    def acoth(self) -> 'MultiInterval':
+    def acoth(self) -> Self:
         """defined for `|x| >= 1`; `acoth(±1)` = ±inf and `acoth(±inf)` = 0"""
         return self._function('acoth')
 
     @_subclass_decides
-    def atan2(self, x: Any) -> 'MultiInterval':
+    def atan2(self, x: Any) -> Self:
         """
         the angles `atan2(y, x)` for y in self, in [-pi, pi]; `atan2(0, x < 0)` is pi, as there is no -0
 
@@ -802,14 +808,14 @@ class MultiInterval:
         """the number of pieces"""
         return len(self._cuts) // 2
 
-    def __iter__(self) -> Iterator['MultiInterval']:
+    def __iter__(self) -> Iterator[Self]:
         """the pieces, each a contiguous MultiInterval"""
         for start, end in kernel.pairs(self._cuts):
             yield self._wrap((start, end))
 
     @property
-    def pieces(self) -> Tuple['MultiInterval', ...]:
-        return tuple(self)
+    def pieces(self) -> Tuple[Self, ...]:
+        return tuple(self)  # type: ignore[arg-type]  # mypy does not see that Self iterates as Self
 
     # FORMATTING
 
@@ -864,19 +870,19 @@ class MultiInterval:
         return not self._cuts or self._cuts[-1] <= above(0)
 
     @property
-    def finite(self) -> 'MultiInterval':
+    def finite(self) -> Self:
         """the pieces that neither touch nor reach ±inf (as v1: a piece `[5, inf]` is dropped whole)"""
         return self._wrap(tuple(cut for start, end in kernel.pairs(self._cuts)
                                 if -math.inf < start.value and end.value < math.inf
                                 for cut in (start, end)))
 
     @property
-    def positive(self) -> 'MultiInterval':
+    def positive(self) -> Self:
         """the points > 0, including inf"""
         return self._wrap(kernel.intersection(self._cuts, (above(0), above(math.inf))))
 
     @property
-    def negative(self) -> 'MultiInterval':
+    def negative(self) -> Self:
         """the points < 0, including -inf"""
         return self._wrap(kernel.intersection(self._cuts, (below(-math.inf), below(0))))
 
@@ -913,19 +919,19 @@ class MultiInterval:
         return frozenset(lo for lo, _, hi, _ in kernel.pieces(self._cuts) if lo == hi)
 
     @property
-    def hull(self) -> 'MultiInterval':
+    def hull(self) -> Self:
         """the smallest contiguous superset (endpoint flags kept)"""
         return self._wrap(kernel.hull(self._cuts))
 
     @property
-    def closed_hull(self) -> 'MultiInterval':
+    def closed_hull(self) -> Self:
         """the closure of the hull: both endpoints closed, including at ±inf"""
         if not self._cuts:
             return self
         return self._wrap((below(self._cuts[0].value), above(self._cuts[-1].value)))
 
     @property
-    def interior(self) -> 'MultiInterval':
+    def interior(self) -> Self:
         """
         every end opened, the infinite ones too: the interior in the topology of the reals. a
         degenerate piece drops out, and so does a closed end at ±inf, a point with no neighbourhood
@@ -943,7 +949,7 @@ class MultiInterval:
     def size(self) -> Size:
         return kernel.size(self._cuts)
 
-    def expand(self, distance: Any) -> 'MultiInterval':
+    def expand(self, distance: Any) -> Self:
         """
         widen every piece by a finite `distance >= 0` on both sides, keeping its endpoint flags. an end is
         the exact value, rounded once to nearest if it or the distance is a float: with floats and exact numbers mixed
@@ -1062,6 +1068,19 @@ class MultiInterval:
         return complex(self._point())
 
 
+def _piece_args(item: Any) -> Tuple[Any, ...]:
+    """an item of `from_pieces` as `kernel.checked_piece`'s arguments"""
+    if isinstance(item, Iterable) and not isinstance(item, MultiInterval):  # a set would unpack into its pieces
+        args = tuple(item)
+        if 2 <= len(args) <= 4:
+            return args
+    try:
+        got = shortened(repr(item))
+    except ValueError:  # an int past python's digit limit
+        got = f'a {type(item).__name__}'
+    raise TypeError(f'a piece is (lo, hi), (lo, hi, lo_closed) or (lo, hi, lo_closed, hi_closed), got {got}')
+
+
 def _is_integral(v: Real) -> bool:
     """a real number with an integer value (±inf and nan have none; a numpy timedelta64 is no number)"""
     if isinstance(v, Integral):
@@ -1108,7 +1127,7 @@ class OutwardMultiInterval(MultiInterval):
     __slots__ = ()
     _outward = True
 
-    def expand(self, distance: Any) -> 'OutwardMultiInterval':
+    def expand(self, distance: Any) -> Self:
         """
         widen every piece by `distance` on both sides: the set plus `[-distance, distance]`, so a moved
         float end rounds outward like any sum (`MultiInterval.expand` rounds it to nearest)
@@ -1121,9 +1140,9 @@ class OutwardMultiInterval(MultiInterval):
             raise ValueError('expand() needs a finite, non-negative distance')
         if not self or distance == 0:
             return self
-        return self + MultiInterval(-distance, distance)  # type: ignore[return-value]  # an OutwardMultiInterval operand gives one
+        return self + MultiInterval(-distance, distance)
 
-    def rounded(self) -> 'OutwardMultiInterval':
+    def rounded(self) -> Self:
         """
         the same set with every finite end on the double grid, outward: a low end down and a high end
         up to a double, an end that moved open, so the tightest set with double ends holding this one
@@ -1137,36 +1156,38 @@ class OutwardMultiInterval(MultiInterval):
         """
         return self._wrap(rounding.float_cuts(self._cuts, outward=True))
 
-    # python tries the right operand's reflected method first only if a subclass overrides it
-    def __radd__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__radd__(self, other)
+    # python tries the right operand's reflected method first only if a subclass overrides it. (the checkers read a
+    # method taken from the class as the base's, not as
+    # Self's, and mypy `MultiInterval.__ror__`, which is `__or__`, as type.__ror__)
+    def __radd__(self, other: Any) -> Self:
+        return MultiInterval.__radd__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __rsub__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rsub__(self, other)
+    def __rsub__(self, other: Any) -> Self:
+        return MultiInterval.__rsub__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __rmul__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rmul__(self, other)
+    def __rmul__(self, other: Any) -> Self:
+        return MultiInterval.__rmul__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __rtruediv__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rtruediv__(self, other)
+    def __rtruediv__(self, other: Any) -> Self:
+        return MultiInterval.__rtruediv__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __rmod__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rmod__(self, other)
+    def __rmod__(self, other: Any) -> Self:
+        return MultiInterval.__rmod__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __rfloordiv__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rfloordiv__(self, other)
+    def __rfloordiv__(self, other: Any) -> Self:
+        return MultiInterval.__rfloordiv__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __rdivmod__(self, other: Any) -> Tuple['MultiInterval', 'MultiInterval']:
-        return MultiInterval.__rdivmod__(self, other)
+    def __rdivmod__(self, other: Any) -> Tuple[Self, Self]:
+        return MultiInterval.__rdivmod__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __rpow__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rpow__(self, other)
+    def __rpow__(self, other: Any) -> Self:
+        return MultiInterval.__rpow__(self, other)  # pyrefly: ignore[bad-return]
 
-    def __ror__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__ror__(self, other)  # type: ignore[call-arg,return-value]  # `__ror__ = __or__`, which mypy reads as type.__ror__
+    def __ror__(self, other: Any) -> Self:
+        return MultiInterval.__ror__(self, other)  # type: ignore[call-arg,return-value]  # pyrefly: ignore[bad-return]
 
-    def __rand__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rand__(self, other)
+    def __rand__(self, other: Any) -> Self:
+        return MultiInterval.__rand__(self, other)  # type: ignore[misc,return-value]  # pyrefly: ignore[bad-return]
 
-    def __rxor__(self, other: Any) -> 'MultiInterval':
-        return MultiInterval.__rxor__(self, other)
+    def __rxor__(self, other: Any) -> Self:
+        return MultiInterval.__rxor__(self, other)  # type: ignore[misc,return-value]  # pyrefly: ignore[bad-return]

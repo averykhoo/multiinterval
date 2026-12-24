@@ -20,10 +20,12 @@ and the decorated constructors
 * the itf1788 vectors of `d-textToInterval`, `d-numsToInterval`, `newDec`, `setDec`, `intervalPart`,
   `decorationPart` run in tests/itf1788; the ones that matter are examples here
 """
+import ast
 import copy
 import math
 import pickle
 from fractions import Fraction
+from pathlib import Path
 
 import pytest
 from hypothesis import example
@@ -36,6 +38,7 @@ from multiinterval import Decoration
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import UndefinedOperationError
+from multiinterval import decorated
 from multiinterval import nums_to_decorated_interval
 from multiinterval import nums_to_interval
 from multiinterval import set_dec
@@ -335,3 +338,12 @@ def test_exported():
     for name in ('DecoratedInterval', 'Decoration', 'set_dec', 'text_to_decorated_interval',
                  'nums_to_decorated_interval'):
         assert name in multiinterval.__all__
+
+
+def test_the_declared_functions_are_the_attached_ones():
+    """IV-97: the functions set on the class in a loop are declared for the type checkers under TYPE_CHECKING"""
+    tree = ast.parse(Path(decorated.__file__).read_text(encoding='utf-8'))
+    cls, = (n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == 'DecoratedInterval')
+    block, = (n for n in cls.body if isinstance(n, ast.If) and ast.unparse(n.test) == 'TYPE_CHECKING')
+    assert sorted(f.name for f in block.body) == sorted([*decorated._FUNCTION_DOMAINS, *decorated._POLES])
+    assert all(ast.unparse(f.args) == 'self' and ast.unparse(f.returns) == "'DecoratedInterval'" for f in block.body)

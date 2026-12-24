@@ -15,6 +15,34 @@
       "severity": "error"
     },
     {
+      "column": 37,
+      "path": "multiinterval/solver.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Generator[tuple[MultiInterval, Literal[False], int]]` is not assignable to parameter `iterable` with type `Iterable[tuple[OutwardMultiInterval, bool, int]]` in function `list.extend`",
+      "severity": "error"
+    },
+    {
+      "column": 41,
+      "path": "multiinterval/solver.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `tuple[MultiInterval, Literal[True], int]` is not assignable to parameter `object` with type `tuple[OutwardMultiInterval, bool, int]` in function `list.append`",
+      "severity": "error"
+    },
+    {
+      "column": 37,
+      "path": "multiinterval/solver.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `tuple[MultiInterval, Literal[False], int]` is not assignable to parameter `object` with type `tuple[OutwardMultiInterval, bool, int]` in function `list.append`",
+      "severity": "error"
+    },
+    {
+      "column": 25,
+      "path": "multiinterval/solver.py",
+      "name": "bad-argument-type",
+      "concise_description": "Argument `Generator[tuple[MultiInterval, Literal[False], Literal[0]]]` is not assignable to parameter `iterable` with type `Iterable[tuple[OutwardMultiInterval, bool, int]]` in function `list.extend`",
+      "severity": "error"
+    },
+    {
       "column": 24,
       "path": "multiinterval/steps.py",
       "name": "bad-argument-type",

@@ -121,8 +121,8 @@ Interval(float('-inf'), float('inf'))
   value of one number is exact. `-inf` and `inf` are ordinary points, so `[1, inf]` and `[1, inf)` are
   different sets, and `[inf]` is a legal degenerate interval
 * **set algebra**: `| & ^ ~`, `difference()`, `issubset()`, `in`, slicing `x[a:b]` (restricts to
-  `[a, b]`), `hull`, `interior` (every end opened), `expand()`, `size` (rays, length, isolated
-  points, ordered lexicographically)
+  `[a, b]`), `hull`, `interior` (every end opened), `expand()`, `size` (rays, length, extra
+  endpoints: 1/2 for each closed end, -1/2 for each open one; ordered lexicographically)
 * **relations**: `< <= > >=` and `eq_pointwise()` return a `TruthSet` (`TruthSet.TRUE`, `.FALSE`, `.BOTH`,
   `.NEITHER` for an empty operand; `repr` evaluates back, `print` shows the bare name); `before after adjoins overlaps contains within` return bool; `allen()` gives the Allen
   relation of two contiguous sets, and `allen_matrix()` and `allen_relations()` that of every pair
@@ -201,7 +201,7 @@ Interval(float('-inf'), float('inf'))
   operands' sets: `DecoratedInterval(MI(1, 2)) / DecoratedInterval(MI(0, 1))` is `[1, inf]_trv`).
   the reverse ops take `DecoratedInterval` operands too and decorate the result trv, as 1788 does
 * **autodiff** (M15): `Dual.variable(X)` and the ops on it (`+ - * / **`, `abs`, `reciprocal`, the
-  elementary functions) carry a derivative beside the value, each a set, by the chain rule over the
+  elementary functions of one argument) carry a derivative beside the value, each a set, by the chain rule over the
   library's own ops; `derivative(f, X)` encloses `f'` at the points of `X` where every op of `f` is
   differentiable at its argument. elsewhere `f'` can be missing, even where `f` itself is differentiable
   (`x.cbrt() * x` at 0 gives `{}`, not 0). with `DecoratedInterval` parts the decorations prove `f` C¹ on

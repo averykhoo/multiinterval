@@ -684,7 +684,8 @@ class _TimeInterval:
         try:
             return self._from_us(us)
         except OverflowError:
-            raise OverflowError(f'{_shown(v)} s is outside the range of {self._scalar_name} (in the display zone); '
+            zone = ' (in the display zone)' if getattr(self, '_aware', None) else ''  # naive and durations have none
+            raise OverflowError(f'{_shown(v)} s is outside the range of {self._scalar_name}{zone}; '
                                 f'`{accessor}` gives it exactly') from None
         except ValueError as e:  # a tzinfo under which no datetime reads as this instant
             raise ValueError(f'{e}; `{accessor}` gives it exactly') from None

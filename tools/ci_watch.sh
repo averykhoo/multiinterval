@@ -6,7 +6,9 @@
 # falsifying examples and @reproduce_failure lines. exits 0 if all green, 1 if any run was not, 3 if a wanted run never appeared.
 #
 #   tools/ci_watch.sh                # origin/master's commit
-#   tools/ci_watch.sh <sha> [n]      # wait for at least n runs (default 2 on master: ci, fuzz)
+#   tools/ci_watch.sh <sha> [n]      # wait for at least n runs (default 2: ci, fuzz; 1 where fuzz is skipped). any other
+#                                    # run of the commit seen by then (macos, docs) is waited for and judged too, so a
+#                                    # macos run cancelled for want of a runner exits 1, though it says nothing of the code
 #   CI_WATCH_BASE=<rev>              # the push range's base (default: where origin/master was before, else sha^)
 #
 # every poll prints a line; a failing gh is reported, and 5 failed polls in a row end the watch (exit 2).
