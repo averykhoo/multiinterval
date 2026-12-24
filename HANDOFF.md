@@ -18,7 +18,7 @@ write that heading by hand.
 - IV-95 (approved in D-164): derivatives nest; built and verified.
 - IV-96 (D-168): built and verified, on the branch, not on `master`: that merge needs the owner's go.
 - IV-97 (NOW, D-169, D-170): the Fable review of the library; 38 of 44 confirmed findings fixed on the branch and
-  verified, 6 left on purpose; its CI and the full CORE-MATH check are what is left. IV-98 came out of it.
+  verified, 6 left on purpose; the full CORE-MATH check passed (2026-12-24, 0 mismatches). IV-98 came out of it.
   The owner pushes the release tag, not the cloud.
 - No decision awaits review: D-166 was accepted with that change (D-168).
 - Left on the board: IV-93 (all-float results that miss a closed end's answer by one double; needs the owner's
