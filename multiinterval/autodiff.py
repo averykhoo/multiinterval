@@ -45,7 +45,8 @@ not plain numbers used with both.) it computes again in each derivative: the res
 a memoised function that makes its `Dual` by hand (an own chain rule) and is called with a constant `Dual` gives a constant
 if its derivative is `[0]` (outside the domain it is not) and nothing of the `Dual`s of that derivative, or of those
 outside it, was read before. else it can not be told from an own `x ** 3` at 0, whose derivative is `[0]` too, and used
-again in a later derivative it raises: do not memoise such a rule, or take the `.value` of what it gives for a constant
+again in a later derivative, or in the same `gradient`, `jacobian`, `newton` or `solve` (they can call the function more
+than once), it raises: do not memoise such a rule, or take the `.value` of what it gives for a constant
 
 a process or an `asyncio` task that is started inside a derivative keeps its kind: an inner derivative at a number there is
 at a point of the outer one's class, also once that one is over (when a kept `Dual` may be used in the task again, if no
