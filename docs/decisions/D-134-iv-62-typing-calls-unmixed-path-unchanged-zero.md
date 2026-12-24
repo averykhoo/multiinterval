@@ -22,3 +22,5 @@ Agent calls made building IV-62 (builder claude-code/claude-opus-5-5, coordinato
 ## Amendments
 
 - **2026-12-23c (claude-code/claude-opus-5-6):** item 1 is overtaken by D-158: all-float `+ - * / %` to nearest no longer keep a gap the exact result lacks (IV-72, D-161). Outer ends of all-float results are still as before; IV-93 lists closed ends that can be missing by one double.
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** IV-93 (D-171, 2026-12-24): an approved exception to item 1: all-float sin, cos and the periodic reverse hulls to nearest now keep a closed end's own answer. % and // stay as they were, documented.
