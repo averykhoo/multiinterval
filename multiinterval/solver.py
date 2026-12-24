@@ -121,7 +121,7 @@ def _check_limits(tol: Any, max_steps: Any) -> None:
             raise ValueError(f'{name} must be a number >= 0, got {shown(limit)}')
 
 
-def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: int = 10_000) -> Tuple[Root, ...]:
+def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: float = 10_000) -> Tuple[Root, ...]:
     """
     the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order: every zero
     of `f` in `x` is in one of them (see the module docstring for the method and what `f` may use). `f`
@@ -410,7 +410,7 @@ class RootBox:
         return iter((self.box, self.unique))
 
 
-def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: int = 10_000) -> Tuple[RootBox, ...]:
+def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: float = 10_000) -> Tuple[RootBox, ...]:
     """
     the zeros of `F` in the box `xs` (a list or a tuple of n sets or numbers, not decorated), as
     `RootBox`es, pairwise disjoint (in some coordinate), each inside `xs`, sorted by their

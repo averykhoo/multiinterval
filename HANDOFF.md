@@ -17,8 +17,9 @@ write that heading by hand.
   2.2.0 waits for the owner's go (D-158, D-159).
 - IV-95 (approved in D-164): derivatives nest; built and verified.
 - IV-96 (D-168): built and verified, on the branch, not on `master`: that merge needs the owner's go.
-- IV-97 (NOW, D-169): the Fable review of the library; 32 of 44 confirmed findings fixed on the branch, 6 that change
-  what users see wait for the owner's answer, 6 left on purpose. The owner pushes the release tag, not the cloud.
+- IV-97 (NOW, D-169, D-170): the Fable review of the library; 38 of 44 confirmed findings fixed on the branch and
+  verified, 6 left on purpose; its CI and the full CORE-MATH check are what is left. IV-98 came out of it.
+  The owner pushes the release tag, not the cloud.
 - No decision awaits review: D-166 was accepted with that change (D-168).
 - Left on the board: IV-93 (all-float results that miss a closed end's answer by one double; needs the owner's
   go, D-134), IV-75 (item 1 is D-26's), IV-15 (n = 3 coverage; its output form is settled, D-158), IV-21 (deferred,
