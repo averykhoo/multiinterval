@@ -875,3 +875,22 @@ def test_ln_bracket_holds_ln(x):
         ctx.prec = PREC
         assert _decimal(lo) <= _decimal(x).ln() <= _decimal(hi)
     assert (lo > 0) == (hi > 0) and hi / lo <= Fraction(31, 10)
+
+
+@pytest.mark.parametrize('name', ['python', 'gmpy2'])
+def test_acot_and_acoth_of_a_huge_number_answer_at_once(name):
+    """
+    IV-97: acot of `2 ** 3000000` gave up at the work limit, with a warning and -5e-324 for the low end, and acoth took
+    half a minute. on both sides of where the shortcut starts (2 ** 1077) the values are the same
+    """
+    above, below, pi = (0.0, 0.0, 5e-324), (-5e-324, 0.0, 0.0), (3.141592653589793, 3.141592653589793, 3.1415926535897936)
+    start = time.perf_counter()
+    with backend._use(name):
+        for x in (2 ** 1077, 2 ** 1077 - 1, 2 ** 1077 + 1, 2 ** 1076, Fraction(2 ** 1080, 3), 10 ** 400, 2 ** 3000000,
+                  Fraction(2 ** 3000000, 3)):
+            for f, sign, want in (('acot', 1, above), ('acoth', 1, above), ('acot', -1, pi), ('acoth', -1, below)):
+                got = tuple(rounded(f, sign * x, d) for d in (DOWN, NEAREST, UP))
+                assert got == want, (f, sign)
+        assert rounded('acoth', 2 ** 1074, NEAREST) == rounded('acot', 2 ** 1074, NEAREST) == 5e-324
+    assert time.perf_counter() - start < 10
+    assert MultiInterval(2 ** 3000000).acot() == MultiInterval.parse('(0.0, 5e-324)')

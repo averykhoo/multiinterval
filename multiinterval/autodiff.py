@@ -126,6 +126,7 @@ _PART = (MultiInterval, DecoratedInterval)
 _ZERO = MultiInterval(0).cuts
 _SQUARE = 2.0 ** 500  # up to it `1 + u ** 2` stays in the doubles, and at it `u ** 2` is that sum to rounding
 _SMALL, _LARGE = 2.0 ** -1021, 2.0 ** 1022  # a product between them has all its bits, and a sum of two is finite
+_NORMAL, _MAX = 2.0 ** -1022, math.ldexp(1 - 2.0 ** -53, 1024)  # the least and the largest normal double
 
 
 def _constant(like: Any, value: Any) -> Any:
@@ -955,10 +956,14 @@ class Dual:
         return self._chain(self._value.acos(), -1 / _one_minus_square(self._value).sqrt())
 
     def atan(self) -> 'Dual':
-        return self._chain(self._value.atan(), _reciprocal_one_plus_square(self._value))
+        """`u' / (1 + u ** 2)`; where that factor leaves the doubles, `1 / hypot(u, 1)` on each side of `u'`"""
+        u = self._value
+        return _new(u.atan(), _times_far(_reciprocal_one_plus_square, _over_hypot_twice, self._derivative, u))
 
     def acot(self) -> 'Dual':
-        return self._chain(self._value.acot(), -_reciprocal_one_plus_square(self._value))
+        u = self._value
+        return _new(u.acot(), _times_far(lambda u: -_reciprocal_one_plus_square(u),
+                                         lambda du, u: -_over_hypot_twice(du, u), self._derivative, u))
 
     def sinh(self) -> 'Dual':
         return self._chain(self._value.sinh(), self._value.cosh())
@@ -998,10 +1003,13 @@ class Dual:
         return self._chain(self._value.atanh(), _within(self._value, -1, 1, lambda u: 1 / _one_minus_square(u)))
 
     def acoth(self) -> 'Dual':
-        """`1 / (1 - u ** 2)`; where the square leaves the doubles, `1 / (1 - u) / (1 + u)`"""
+        """`1 / (1 - u ** 2)`; where the square leaves the doubles, `1 / (1 - u) / (1 + u)`, and `u'` between the two
+        where that does too"""
         def factor(u: Any) -> Any:
             return _by_magnitude(u, _SQUARE, lambda u: 1 / _one_minus_square(u), lambda u: 1 / (1 - u) / (1 + u))
-        return self._chain(self._value.acoth(), _within(self._value, 1, -1, factor))
+        u = self._value
+        return _new(u.acoth(), _times_far(lambda u: _within(u, 1, -1, factor),
+                                          lambda du, u: 1 / (1 - u) * du * (1 / (1 + u)), self._derivative, u))
 
 
 def _set(part: Any) -> Any:
@@ -1104,8 +1112,20 @@ def _root_slope(u: Any, r: Any, n: int) -> Any:
     `1 / h / n / h` with h the power of half the exponent, on each piece by itself
     """
     if isinstance(u, Dual):  # its own derivative is `(1 - n) / n` times it over u
-        slope = _root_slope(u._value, r._value, n)
-        return _new(slope, _times(slope * Fraction(1 - n, n) / u._value, u._derivative, u._value))
+        v = u._value
+        slope = _root_slope(v, r._value, n)
+        scaled = slope * Fraction(1 - n, n)
+        factor = scaled / v
+        away = _leaves(v, Fraction(1 - 2 * n, n), Fraction(n - 1, n * n)) if _is_lost(factor) else (False, False)
+        third = isinstance(v, Dual)
+
+        def rule(du: Any) -> Any:
+            if _brings_back(du, v, *away) and not (third and any(p.inf <= 0 <= p.sup for p in _set(v).pieces)):
+                # in a third derivative the quotient rule's square may overflow, and `1 / v` of a subnormal does
+                apart = third and all(_magnitude(cut.value) >= _SMALL for cut in _set(v).cuts)
+                return _times(scaled, du * (1 / v) if apart else du / v, v)
+            return _times(factor, du, v)
+        return _new(slope, _by_parts(u._derivative, rule))
     e = Fraction(n - 1, n)
     power = u ** _constant(u, e)
     s, root = _set(power), _set(r)
@@ -1151,6 +1171,76 @@ def _over_log(u: Any, base: Any) -> Any:
 def _reciprocal_one_plus_square(u: Any) -> Any:
     """`1 / (1 + u ** 2)`; where the square leaves the doubles, `(1 / hypot(u, 1)) ** 2`"""
     return _by_magnitude(u, _SQUARE, lambda u: 1 / (1 + u ** 2), lambda u: (1 / _hypot_one(u)) ** 2)
+
+
+def _over_hypot_twice(du: Any, u: Any) -> Any:
+    """`du / (1 + u ** 2)` for a u whose square leaves the doubles, by sides of 0"""
+    r = 1 / _hypot_one(u)
+    return r * du * r
+
+
+def _times_far(factor: Callable[[Any], Any], apart: Callable[[Any, Any], Any], du: Any, u: Any) -> Any:
+    """
+    `factor(u) * du` for a factor that falls as `1 / u ** 2`; `apart(du, u)`, which has du between two factors as `1 / u`, for
+    the part of u where the factor is below the normal doubles and a du above 1 may bring the product back
+    """
+    f = factor(u)
+
+    def part(du: Any) -> Any:
+        s = _set(u)
+        far = [_magnitude(cut.value) for cut in s.cuts if not is_infinite(cut.value)]
+        if max(far, default=0.0) < _FAR_SLOPE or any(piece.inf == piece.sup and is_infinite(piece.inf) for piece in s.pieces) \
+                or not any(_magnitude(cut.value) > 1 for cut in _set(du).cuts):
+            return _times(f, du, u)
+        with silenced(IntervalWarning):  # the value over all of u has warned
+            if any(is_float(cut.value) and _FAR < abs(cut.value) < math.inf for cut in s.cuts) \
+                    and _is_lost(_set(f), large=False):
+                return _by_magnitude(u, _FAR, lambda u: _times_far(factor, apart, du, u), lambda u: apart(du, u))
+            # in a derivative inside another one, the factor's own derivative falls as `1 / u ** 3`
+            if isinstance(f, Dual) and _is_lost(f, large=False) and all(_magnitude(cut.value) >= _FAR_SLOPE for cut in s.cuts) \
+                    and not any(piece.inf < 0 < piece.sup for piece in s.pieces):
+                return _by_sides(u, lambda u: apart(du, u))
+        return _times(f, du, u)
+    return _by_parts(du, part)
+
+
+_FAR, _FAR_SLOPE = 2.0 ** 510, 2.0 ** 340  # below them `1 / u ** 2`, and `1 / u ** 3`, are normal doubles
+
+
+def _by_parts(du: Any, rule: Callable[[Any], Any]) -> Any:
+    """`rule(du)`, of each part of a tangent"""
+    return du._made(map(rule, du.parts)) if isinstance(du, _Tangent) else rule(du)
+
+
+def _is_lost(d: Any, large: bool = True) -> bool:
+    """whether an end of a set (or, of a Dual, of its derivative too) is not exact and lies below the normal doubles, or if
+    `large` past them"""
+    if isinstance(d, Dual):
+        t = d._derivative
+        return any(_is_lost(part, large) for part in (d._value, *(t.parts if isinstance(t, _Tangent) else (t,))))
+    return any(not _exact(cut.value) and (abs(cut.value) < _NORMAL or (large and abs(cut.value) >= _MAX))
+               for cut in _set(d).cuts)
+
+
+def _leaves(u: Any, exponent: Any, factor: Any) -> Tuple[bool, bool]:
+    """whether `factor * u ** exponent` is past the largest double, and whether below the normal ones, at an end of u that
+    is neither 0 nor infinite. to a hair, so `_is_lost` has the last word"""
+    logs = [float(exponent) * _log2(cut.value) + _log2(factor) for cut in _set(u).cuts
+            if cut.value != 0 and not is_infinite(cut.value)]
+    return max(logs, default=0.0) > 1023.99, min(logs, default=0.0) < -1021.99
+
+
+def _brings_back(du: Any, u: Any, large: bool, small: bool) -> bool:
+    """whether the product of du and a slope at u that leaves the doubles (`_leaves`) may be back in them"""
+    if not large and not small:
+        return False
+    s = _set(du)
+    if any(piece.inf == 0 == piece.sup for piece in _set(u).pieces):
+        return False  # the slope at 0 itself is infinite, and `u' / 0` is nothing
+    if any(cut.value == 0 for cut in _set(u).cuts) and s and s.inf <= 0 <= s.sup:
+        return False  # 0 / 0
+    sizes = [_magnitude(cut.value) for cut in s.cuts]
+    return (large and any(0 < size < 1 for size in sizes)) or (small and any(size > 1 for size in sizes))
 
 
 def _by_magnitude(u: Any, bound: float, near: Callable[[Any], Any], far: Callable[[Any], Any],
@@ -1303,12 +1393,12 @@ def _magnitude(v: Any) -> float:
 
 
 def _log2(v: Any) -> float:
-    """`abs(log2 abs(v))`, roughly, of a number of any size; 0 for 0 and ±inf"""
+    """`log2 abs(v)`, roughly, of a number of any size; 0 for 0 and ±inf"""
     if v == 0 or is_infinite(v):
         return 0.0
     if is_float(v):
-        return abs(math.log2(abs(v)))
-    return abs(math.log2(abs(v.numerator)) - math.log2(v.denominator))
+        return math.log2(abs(v))
+    return math.log2(abs(v.numerator)) - math.log2(v.denominator)
 
 
 def _load(u: Any, v: Any, exact: bool = True) -> float:
@@ -1316,7 +1406,7 @@ def _load(u: Any, v: Any, exact: bool = True) -> float:
     the doubles. without `exact`, only u's float ends count"""
     exponents = [_magnitude(cut.value) for cut in _set(v).cuts if not is_infinite(cut.value)] \
         if not isinstance(v, int) else [_magnitude(v)]
-    return max((_log2(cut.value) for cut in _set(u).cuts if exact or is_float(cut.value)), default=0.0) \
+    return max((abs(_log2(cut.value)) for cut in _set(u).cuts if exact or is_float(cut.value)), default=0.0) \
         * max(exponents, default=0.0)
 
 
@@ -1370,12 +1460,43 @@ def _power_slope(u: Any, v: Any) -> Any:
     with silenced(*quiet, *[EmptySetPropagationWarning] if line else []):
         slope = _scaled_power(u, v, u ** _less_one(u, v), lambda v: _less_one(u, v), lambda u, v: v)
     if not line:
-        return slope
+        return _with_slope(slope, u, v) if isinstance(u, Dual) and not isinstance(v, Dual) else slope
     one = _constant(u, 1)
     if isinstance(v, Dual):  # `v 0 ** (v - 1)` jumps at 1: no derivative by v there
         none = _part(one, type(_set(one))(), trivial=True)
         one = _new(one, _Tangent((none,), v._derivative.owner)) if isinstance(v._derivative, _Tangent) else one
     return _join([slope, one])
+
+
+def _with_slope(slope: Any, u: Any, v: Any) -> Any:
+    """
+    `slope`, `v u ** (v - 1)` for a Dual u, with its derivative `v (v - 1) u ** (v - 2) u'` taken as two powers of half
+    the exponent with `u'` between them, where that power leaves the doubles and `u'` may bring it back (as `rootn`'s)
+    """
+    x, t = u._value, slope._derivative
+    ends = [w - 1 for w in (Fraction(cut.value) for cut in _set(v).cuts if not is_infinite(cut.value)) if w != 1]
+    away = [_leaves(x, w - 1, w) for w in ends]
+    large, small = any(a for a, _ in away), any(b for _, b in away)
+    if not (large or small) or not isinstance(t, _Tangent):
+        return slope
+    with silenced(IntervalWarning):  # the slope has warned
+        less = _less_one(x, v)
+        if not _is_lost(less * x ** _less_one(x, less)):
+            return slope
+
+        def halves(du: Any, x: Any, v: Any) -> Any:
+            less = _less_one(x, v)
+            half = x ** (_less_one(x, less) / 2)
+            return half * du * (v * less) * half
+
+        def part(du: Any, old: Any, x: Any) -> Any:
+            if not _brings_back(du, x, large, small):
+                return old
+            if isinstance(x, Dual):  # a third derivative: the halves' own slopes may leave the doubles, so it stays
+                return _new(part(du._value, old._value, x._value), old._derivative)
+            return _by_sides(x, lambda x: _by_sides(v, lambda v: halves(du, x, v)))
+        parts = [part(du, old, x) for du, old in zip(u._derivative.parts, t.parts)]
+    return _new(slope._value, t._made(parts))
 
 
 def _exponent_slope(u: Any, v: Any, value: Any) -> Any:

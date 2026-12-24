@@ -294,6 +294,26 @@ def test_cosh_at_an_operand_end_zero_is_exactly_one(name, a, nearest, outward):
     assert f(name, a) == show(apply(name, parse(format_cuts(absolute(parse(a))))))
 
 
+@pytest.mark.parametrize('name, a, nearest, outward', [
+    ('sech', '[0.0, 1.0]', '[0.6480542736638853, 1]', '(0.6480542736638853, 1]'),
+    ('sech', '[-1.0, 0.0]', '[0.6480542736638853, 1]', '(0.6480542736638853, 1]'),
+    ('cos', '[0.0, 1.0]', '[0.5403023058681398, 1]', '(0.5403023058681397, 1]'),
+    ('sec', '[-1.0, 0.0]', '[1, 1.8508157176809257]', '[1, 1.8508157176809257)'),
+    *[(name, '[0.0]', '[1]', '[1]') for name in ('sech', 'cos', 'sec')],
+    # an open end at 0.0 is not reached: the float 1.0, open
+    ('sech', '(0.0, 1.0]', '[0.6480542736638853, 1.0)', '(0.6480542736638853, 1.0)'),
+    ('cos', '[-1.0, 0.0)', '[0.5403023058681398, 1.0)', '(0.5403023058681397, 1.0)'),
+    ('sec', '(0.0, 1.0]', '(1.0, 1.8508157176809257]', '(1.0, 1.8508157176809257)'),
+    # a value that rounds to 1 stays a float, and so do the functions with no extremum at 0
+    ('cos', '[1e-200]', '[1.0]', '(0.9999999999999999, 1.0)'),
+    ('exp', '[0.0]', '[1.0]', '[1.0]'),
+])
+def test_sech_cos_and_sec_at_an_operand_end_zero_are_exactly_one(name, a, nearest, outward):
+    """IV-97: as cosh (D35 (c)): the float 1.0, though a piece holding 0 inside gave the exact 1"""
+    assert f(name, a) == nearest
+    assert f(name, a, outward=True) == outward
+
+
 @pytest.mark.parametrize('cls', [MultiInterval, OutwardMultiInterval])
 @pytest.mark.parametrize('text, n, expected', [
     ('[0.0, 1.0]', 2, '[0, 1.0]'),

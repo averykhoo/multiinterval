@@ -13,6 +13,7 @@ unbounded input and multi-piece input
 import math
 from fractions import Fraction
 
+import numpy as np
 import pytest
 from hypothesis import example
 from hypothesis import given
@@ -498,3 +499,36 @@ def test_a_dual_made_by_hand_in_a_derivative_inside():
 def test_a_derivative_inside_apart_from_newton_s_dual():
     root, = newton(lambda x: x * derivative(lambda y: y ** 3, _one(x)) - 9, MultiInterval(0, 10))
     assert root == Root(OutwardMultiInterval(3), True)
+
+
+@pytest.mark.parametrize('run', [lambda f, **k: newton(f, M(0, 3), **k), lambda f, **k: solve(lambda x: [f(x)], [M(0, 3)], **k),
+                                 lambda f, **k: solve(lambda x, y: (f(x), y), [M(0, 3), M(0)], **k)])
+def test_tol_and_max_steps_are_checked_before_f_is_called(run):
+    """IV-97: a nan or negative tol bisected down to the floats, and a negative max_steps gave the box back, unproved"""
+    def never(x):
+        raise AssertionError('called')
+    for tol in (math.nan, -1, -5e-324, Fraction(-1, 3), -math.inf, np.float32('nan')):
+        with pytest.raises(ValueError, match='tol must be a width >= 0, got '):
+            run(never, tol=tol)
+    for tol in ('1e-3', None, 1j, True, M(1), np.timedelta64(1, 's')):
+        with pytest.raises(TypeError, match='tol must be a real number, got '):
+            run(never, tol=tol)
+    for steps in (-1, np.int64(-1), -10 ** 5000):
+        with pytest.raises(ValueError, match='max_steps must be >= 0, got '):
+            run(never, max_steps=steps)
+    for steps in (10.0, math.inf, '5', None, True, Fraction(3)):
+        with pytest.raises(TypeError, match='max_steps must be an int, got '):
+            run(never, max_steps=steps)
+
+    def f(x):
+        return x * x - 2
+    for tol in (0, 1e-3, Fraction(1, 1000), 10 ** 400, math.inf, np.float32(1e-3), np.int64(1)):
+        assert any(1.4142135623730951 in _hull(r) for r in run(f, tol=tol)), tol
+    for steps in (0, 1, np.int32(50)):
+        assert any(1.4142135623730951 in _hull(r) for r in run(f, max_steps=steps)), steps
+
+
+def _hull(root):
+    """the first coordinate of a `Root` or a `RootBox`, both ends closed"""
+    s = root.interval if isinstance(root, Root) else root.box[0]
+    return M(s.inf, s.sup)

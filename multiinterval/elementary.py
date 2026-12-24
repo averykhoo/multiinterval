@@ -1106,7 +1106,7 @@ def _give_up(last: Tuple[Fraction, Fraction], direction: int, op: str, subject: 
 def _beyond(name: str, x: Fraction, base: Any) -> Optional[str]:
     """
     where the value is known to round like a value just past a double, without computing it: past the
-    float range (`'overflow'` / `'-overflow'`), just above 0 or just below ±1. None elsewhere. an exact x != 0
+    float range (`'overflow'` / `'-overflow'`), just above or below 0, or just below ±1. None elsewhere. an exact x != 0
     that sits so close to 0 (or to 1, for the logs) that the value does too is answered here as well, at once
     (`cos(2**-200000)` took 36 s to settle on 1: the series is exact in the first bits, but ziv's enclosure was not
     tight enough to tell a 1 - 2**-400000 from 1 before p passed the distance). every threshold is an exact
@@ -1208,6 +1208,10 @@ def _beyond_far(name: str, x: Fraction, base: Any) -> Optional[str]:
     if name in ('csch', 'sech') and abs(x) >= 747:
         # |f(x)| < 2 exp(-|x|) < 2**-1076, under half the least subnormal
         return 'below 0' if name == 'csch' and x < 0 else 'above 0'
+    if name in ('acot', 'acoth') and abs(x.numerator) >= x.denominator << 1077:
+        # 0 < acot x = atan(1/x) < 1/x and 1/|x| < |acoth x| = atanh(1/|x|) < 2/|x|, so |f(x)| < 2**-1076, as the
+        # `_TINY_VALUE` row at 1/x. acot of a negative x is pi less a hair: ziv settles it at pi's own bits
+        return 'above 0' if x > 0 else 'below 0' if name == 'acoth' else None
     return None
 
 
