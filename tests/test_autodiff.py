@@ -48,6 +48,7 @@ from multiinterval.autodiff import _constant
 from multiinterval.autodiff import _in_class_of
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
+from multiinterval.autodiff import jacobian
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import IntervalWarning
@@ -1176,6 +1177,39 @@ def test_an_outward_part_of_a_power_is_left_as_it_is(cls):
     part = cls(0.5)
     assert _in_class_of(_Subclass(0.3, 0.7), part) is part
     assert _in_class_of(O(0.3, 0.7), part) is part
+
+
+@pytest.mark.parametrize('decorate', [False, True])
+@pytest.mark.parametrize('c, x', [  # the second pair by sides of 0, where v is named once a step: held before too
+    (2.3322894908147522, 1.4044386091364718),
+    (1.4044386091364718, 1e200)])
+def test_a_nearest_divisor_keeps_an_outward_quotient_enclosed(c, x, decorate):
+    """IV-105: `v ** 2` of a nearest divisor alone rounded to nearest, and missed the true derivative"""
+    def of(cls, v):
+        return DecoratedInterval(cls(v)) if decorate else cls(v)
+    truth = -Fraction(c) / Fraction(x) ** 2  # of c / y at x
+    seen = []  # the inner derivative at the outer Dual, whose set is then a Dual's
+    derivative(lambda a: (seen.append(derivative(lambda y: of(O, c) / y, a)), a)[1], of(MultiInterval, x))
+    got = [derivative(lambda y: of(O, c) / y, of(MultiInterval, x)),
+           derivative(lambda y: Dual.constant(of(O, c)) / y, of(MultiInterval, x)),
+           gradient(lambda a, y: a / y, [of(O, c), of(MultiInterval, x)])[1],
+           jacobian(lambda a, y: [a / y], [of(O, c), of(MultiInterval, x)])[0][1],
+           seen[0].value,
+           derivative(lambda a: derivative(lambda y: of(O, c) / y, a), of(MultiInterval, x))]  # the second derivative
+    for d, want in zip(got, [truth] * 5 + [2 * Fraction(c) / Fraction(x) ** 3]):
+        s = d.interval if decorate else d
+        assert type(s) is O and want in s
+
+
+@pytest.mark.parametrize('decorate', [False, True])
+def test_a_nearest_outer_variable_keeps_an_outward_inner_power_enclosed(decorate):
+    """IV-105: an inner `a ** y` on an outer nearest Dual `a` and an outward `y` takes `log a` of the Dual alone"""
+    def of(cls, v):
+        return DecoratedInterval(cls(v)) if decorate else cls(v)
+    seen = []
+    derivative(lambda a: (seen.append(derivative(lambda y: a ** y, of(O, 3.0))), a)[1], of(MultiInterval, 2.5))
+    s = seen[0].value.interval if decorate else seen[0].value  # d/dy 2.5 ** y at 3
+    _check(s, lambda: arb(2.5) ** 3 * arb(2.5).log(), 'd(a ** y)/dy')
 
 
 def test_kinds_do_not_mix():

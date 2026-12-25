@@ -1474,6 +1474,7 @@ def _quotient_rule(u: Any, v: Any, q: Any, du: Any, dv: Any) -> Any:
         like = du if isinstance(du, _Tangent) else dv
         return like._made([_quotient_rule(u, v, q, a, b) for a, b in _both(du, dv)], dv if like is du else du)
 
+    v = _in_class_of(q, v)  # `v ** 2` names v alone
     if _is_zero(dv):
         return (du - u * dv) / v  # `u dv` is 0, but empty or trv where u is infinite, as in `u * v`
     if _in_range((v, v), (du, v), (u, dv)):
@@ -1637,16 +1638,16 @@ def _exponent_slope(u: Any, v: Any, value: Any) -> Any:
 
 def _in_class_of(value: Any, part: Any) -> Any:
     """
-    `part`, a set of pow's base or exponent, in `value`'s class where `value` is an `OutwardMultiInterval` and `part`
-    is not: the chain rule takes `log u` and `v - 1` of one alone, which a nearest set would round to nearest
-    (IV-99). an outward part keeps its class, a user's subclass too, and a Dual stays as it is
+    `part`, an operand of `/` or pow, in `value`'s class where `value` is an `OutwardMultiInterval` and `part` is not:
+    a chain rule takes `v ** 2`, `log u` and `v - 1` of one operand alone, which a nearest one would round to nearest
+    (IV-99, IV-105). an outward part keeps its class, a user's subclass too; of a Dual, its value changes
     """
     while isinstance(value, Dual):
         value = value._value
-    if isinstance(part, Dual) or not isinstance(_set(value), OutwardMultiInterval):
+    if not isinstance(_set(value), OutwardMultiInterval) or isinstance(_set(part), OutwardMultiInterval):
         return part
-    if isinstance(_set(part), OutwardMultiInterval):
-        return part
+    if isinstance(part, Dual):
+        return _new(_in_class_of(value, part._value), part._derivative)
     outward = type(_set(value)).from_cuts(_set(part).cuts)
     return DecoratedInterval(outward, part.decoration) if isinstance(part, DecoratedInterval) else outward
 
