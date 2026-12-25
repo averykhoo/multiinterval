@@ -2,7 +2,7 @@
 IV-88, IV-93: to nearest, the hull that `sin_rev`, `cos_rev` and `tan_rev` give for a piece of x of more than
 `ENUMERATION_CAP` pieces (D12). it took its end from the first branch met from an end of x inward, and the solutions of
 a later branch can lie one double further out (floats and exact numbers mixed in `c`), or be that end of x itself (any
-`c`)
+`c`). IV-75: a later branch can also hold the end that the first one leaves open (`c` of floats reaching sin's exact 1)
 
 * examples: the wrong ones, with value, type and flag
 * a far-out x, against MPFR (gmpy2) at 4000 bits: the hull runs from the least to the greatest end of the rounded
@@ -28,9 +28,12 @@ from multiinterval import OutwardMultiInterval
 from multiinterval import kernel
 from multiinterval import reverse
 from multiinterval.elementary import round_rational
+from tests.test_mixed_reverse_ends import BITS
 from tests.test_mixed_reverse_ends import PERIODIC
 from tests.test_mixed_reverse_ends import _branches
 from tests.test_mixed_reverse_ends import _expected
+from tests.test_mixed_reverse_ends import _fraction
+from tests.test_mixed_reverse_ends import _gmpy2
 from tests.test_mixed_reverse_ends import _mixed_sets
 from tests.test_mixed_reverse_ends import _plain
 
@@ -72,6 +75,11 @@ ALL_FLOAT_CAPPED = ('tan', _piece(0.25933624960962326, 0.30933624960962325, Fals
 # an exact x of a few doubles' width, no branch's rounded preimage in it: the doubles its ends round to (D-26)
 FEW_DOUBLES = ('sin', _piece(-0.5, 1.0, False, False), M(-9444732965739292262400, -9444732965739290689536))
 
+# IV-75: c's floats reach the image end 1, so the first branch met is open at a double that the next one holds
+NEXT_CLOSES_LOW = ('cos', _piece(-0.49999999999999994, 1.0, False),
+                   M(4.9286593718955475e+17, 4.9286593718955475e+17 + 6400))
+NEXT_CLOSES_HIGH = ('cos', _piece(0.9999999999999999, 1.0, False), M(26626639140.529907, 26626646191.529907))
+
 # not far out: the solutions of the last branch in x lie wholly in the slack of the rounding, a period short of 7000
 NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
 
@@ -84,7 +92,10 @@ NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
     (ALL_FLOAT_HIGH, '[3506925376518223.5, 3506925376525256.5]'),
     (ALL_FLOAT_LOW, '[1119900303396504.0, 6213842508248905.0]'),
     (ALL_FLOAT_CAPPED, '[0.3, 7998.794896039613)'),
-], ids=['near', 'one piece', 'several', 'in no branch', 'all float, high end', 'all float, low end', 'all float, capped'])
+    (NEXT_CLOSES_LOW, '[4.9286593718955475e+17, 4.9286593718956115e+17]'),
+    (NEXT_CLOSES_HIGH, '[26626639145.936775, 26626646189.387505]'),
+], ids=['near', 'one piece', 'several', 'in no branch', 'all float, high end', 'all float, low end', 'all float, capped',
+        'the next branch closes the low end', 'the next branch closes the high end'])
 def test_examples(case, wanted):
     assert str(_rev(*case)) == wanted
 
@@ -99,8 +110,9 @@ def _near(name, c, x, end, side):
     """
     the rounded preimage in x, and the exact one, around one end of x: of the branches from the one before x to the one
     after it, inward (on `side`), those near each point, half an ulp apart, where a rounding changes. of c's pieces of
-    floats only the first branch in x counts, as for a c of floats alone: a later one differs only where sin's exact 1
-    cuts a piece, by the enclosure of the solution there
+    floats only the first branch in x gives end values, as for a c of floats alone: a later one differs only where sin's
+    exact 1 cuts a piece, by the enclosure of the solution there. whether an end is closed is asked of the two branches
+    after the first as well (IV-75), returned third
     """
     e = F(end)
     u = min(_ulp(end), _ulp(math.nextafter(float(end), 0)))  # the gap below a power of two is the smaller one
@@ -110,17 +122,25 @@ def _near(name, c, x, end, side):
     reach = {k for v in (x.inf, x.sup) for k, _ in _branches(name, None, M(F(v)), 1)}
     pieces = list(kernel.pairs(c.cuts))
     floats = [p for p in pieces if all(isinstance(cut.value, float) for cut in p)]
-    rounded, true, met = [], [], False
+    rounded, true, later, met = [], [], [], None
     for k in sorted(k for k in branches if min(reach) <= k * side <= max(reach)):
         for group in (floats, [p for p in pieces if p not in floats]):
             if group:
                 r, t = _expected(name, None, M.from_cuts(kernel.normalize(group)), branches[k], lambda j: j == k * side)
                 r = kernel.intersection(r, x.cuts)
                 true.append(t)
-                if group is not floats or not met:
+                if group is not floats or met is None:
                     rounded.append(r)
-                met = met or group is floats and bool(r)
-    return kernel.union(*rounded), kernel.union(*true)
+                if group is floats and r and met is None:
+                    met = k
+    if met is not None:
+        with _gmpy2().context(precision=BITS):
+            pi = _fraction(_gmpy2().const_pi())
+        for j in ((met + 1) * side, (met + 2) * side):
+            window = M(j * pi - 1, j * pi + 1)
+            r, _ = _expected(name, None, M.from_cuts(kernel.normalize(floats)), window, lambda i, j=j: i == j)
+            later.append(kernel.intersection(r, x.cuts))
+    return kernel.union(*rounded), kernel.union(*true), kernel.union(*later)
 
 
 def _holds(true, v):
@@ -132,10 +152,11 @@ def _check(name, c, x):
     result = _rev(name, c, x)
     where = f'{name}_rev({c!r}, {x!r}) = {result!r}'
     solution_ends, own_ends = [], []
-    rounded = []
+    rounded, later = [], []
     for end, closed, side in ((lo, lo_closed, 1), (hi, hi_closed, -1)):
-        near, true = _near(name, c, x, end, side)
+        near, true, after = _near(name, c, x, end, side)
         rounded.append(near)
+        later.append(after)
         if closed and _holds(true, end):
             solution_ends.append(kernel.normalize([kernel.piece(end, end)]))
             own_ends.append(end)
@@ -147,11 +168,15 @@ def _check(name, c, x):
     for end in own_ends:
         assert end in result, f'{where} leaves out {end!r}'
     hull = kernel.hull(kernel.union(expected, *solution_ends))
+    after = kernel.union(*later)
+    for cut in (hull[0], hull[-1]):  # the flag alone: an open end that a later branch holds is closed
+        if kernel.contains_point(after, cut.value):
+            hull = kernel.union(hull, kernel.normalize([kernel.piece(cut.value, cut.value)]))
     assert result.cuts == hull, f'{where}, not {M.from_cuts(hull)!r}'
     assert [type(cut.value) for cut in result.cuts] == [type(cut.value) for cut in hull], where
     for v, closed in ((result.inf, result.inf_closed), (result.sup, result.sup_closed)):
         if closed and isinstance(v, float) and _ulp(v) < 32:  # else whole branches round to it
-            _, true = _near(name, c, x, v, 1)
+            true = _near(name, c, x, v, 1)[1]
             zone = M(F(v) - _ulp(v) / 2, F(v) + _ulp(v) / 2)
             assert kernel.intersection(true, zone.cuts), f'{where}: no solution rounds to {v!r}'
     # a float's solution just outside x can round onto x's end, so the outward result is that of an x one ulp wider
@@ -208,7 +233,8 @@ def test_the_hull_against_mpfr(name, data):
     _check(name, c, x)
 
 
-@pytest.mark.parametrize('case', [ONE_PIECE, SEVERAL, IN_NO_BRANCH, FEW_DOUBLES], ids=['one piece', 'several', 'in no branch', 'a few doubles'])
+@pytest.mark.parametrize('case', [ONE_PIECE, SEVERAL, IN_NO_BRANCH, FEW_DOUBLES, NEXT_CLOSES_LOW, NEXT_CLOSES_HIGH],
+                         ids=['one piece', 'several', 'in no branch', 'a few doubles', 'next closes low', 'next closes high'])
 def test_the_examples_against_mpfr(case):
     pytest.importorskip('gmpy2')
     _check(*case)
