@@ -26,6 +26,7 @@ import warnings
 from concurrent.futures import ThreadPoolExecutor
 from fractions import Fraction
 
+import numpy as np
 import pytest
 from flint import arb
 from flint import arb_series
@@ -1107,6 +1108,48 @@ def test_constants_mix_in():
     assert (y.value, y.derivative) == (MultiInterval(2, Fraction(5, 2)), MultiInterval(Fraction(-1, 2)))
     y = 1 / x
     assert y.derivative == MultiInterval(-1, Fraction(-1, 4))
+
+
+@pytest.mark.parametrize('number', [2, 2.5, Fraction(1, 3), INF, np.float32(0.5), np.int64(3)])
+def test_a_constant_takes_a_number(number):
+    """IV-99: the numbers `Dual.variable` takes, each as the same point"""
+    c = Dual.constant(number)
+    assert type(c.value) is MultiInterval
+    assert (c.value, c.derivative) == (Dual.variable(number).value, MultiInterval(0))
+
+
+@pytest.mark.parametrize('bad', [True, np.bool_(True), '2', None, 1j])
+def test_a_constant_and_a_variable_refuse_alike(bad):
+    with pytest.raises(TypeError) as variable:
+        Dual.variable(bad)
+    with pytest.raises(TypeError) as constant:
+        Dual.constant(bad)
+    assert str(constant.value) == str(variable.value)
+    assert str(constant.value) == f'expected a MultiInterval, a DecoratedInterval or a number, got {type(bad).__name__}'
+
+
+@pytest.mark.parametrize('box', [O(1, 3), DecoratedInterval(O(1, 3)), DecoratedInterval(MultiInterval(1, 3))])
+@pytest.mark.parametrize('op', [lambda c, x: c * x + c, lambda c, x: x / c, lambda c, x: c ** x])
+def test_a_constant_number_inside_a_derivative_is_as_the_number(box, op):
+    """IV-99: of the kind of what it runs in, so a decorated box takes it and an outward one encloses"""
+    got = derivative(lambda x: op(Dual.constant(0.1), x), box)
+    want = derivative(lambda x: op(0.1, x), box)
+    assert got == want and type(got) is type(want)
+    inner = derivative(lambda x: Dual.constant(0.1).sqrt() * x, box)  # the constant alone computes outward too
+    assert inner == _constant(box, 0.1).sqrt()
+
+
+@pytest.mark.parametrize('decorate', [False, True])
+@pytest.mark.parametrize('op', [
+    lambda c, x: c ** x, lambda c, x: x ** c, lambda c, x: c ** (c * x), lambda c, x: (c ** x) * (x ** c)])
+@pytest.mark.parametrize('number', [0.1, 2.0, 2])
+def test_a_nearest_constant_in_a_power_keeps_an_outward_enclosure(number, op, decorate):
+    """IV-99: `log u` and `v - 1` of a nearest constant alone rounded to nearest, and missed the true derivative"""
+    def of(cls):
+        return DecoratedInterval(cls(number)) if decorate else cls(number)
+    x = Dual.variable(DecoratedInterval(O(0.1, 0.7)) if decorate else O(0.1, 0.7))
+    got, want = op(Dual.constant(of(MultiInterval)), x), op(Dual.constant(of(O)), x)
+    assert got == want
 
 
 def test_kinds_do_not_mix():

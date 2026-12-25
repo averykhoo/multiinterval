@@ -148,8 +148,8 @@ class MultiInterval:
     @classmethod
     def from_pieces(cls, pieces: Iterable[Tuple[Any, ...]]) -> Self:
         """
-        the union of `(lo, hi)`, `(lo, hi, lo_closed)` or `(lo, hi, lo_closed, hi_closed)` tuples; an end without
-        a flag is closed. a flag is a bool, and an item one of these, else a TypeError
+        the union of `(lo, hi)` or `(lo, hi, lo_closed, hi_closed)` tuples; the ends of `(lo, hi)` are closed.
+        a flag is a bool, and an item one of these, else a TypeError
         """
         return cls._wrap(kernel.normalize(kernel.checked_piece(*_piece_args(p)) for p in pieces))
 
@@ -1085,7 +1085,10 @@ class MultiInterval:
 
 
 def _piece_args(item: Any) -> Tuple[Any, ...]:
-    """an item of `from_pieces` as `kernel.checked_piece`'s arguments"""
+    """
+    an item of `from_pieces` as `kernel.checked_piece`'s arguments. three fields are taken too, the third as
+    `lo_closed`: kept for callers, and left out of what is documented (IV-99)
+    """
     if isinstance(item, Iterable) and not isinstance(item, MultiInterval):  # a set would unpack into its pieces
         args = tuple(item)
         if 2 <= len(args) <= 4:
@@ -1094,7 +1097,7 @@ def _piece_args(item: Any) -> Tuple[Any, ...]:
         got = shortened(repr(item))
     except ValueError:  # an int past python's digit limit
         got = f'a {type(item).__name__}'
-    raise TypeError(f'a piece is (lo, hi), (lo, hi, lo_closed) or (lo, hi, lo_closed, hi_closed), got {got}')
+    raise TypeError(f'a piece is (lo, hi) or (lo, hi, lo_closed, hi_closed), got {got}')
 
 
 def _is_integral(v: Real) -> bool:

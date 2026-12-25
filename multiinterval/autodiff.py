@@ -93,7 +93,8 @@ that emptied it but not always (the second derivative of `(1 / t).atan()` at 1e-
 by hand; and results too small for the doubles, which lose digits or are 0.0
 
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
-numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this)
+numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this). `Dual.constant`
+takes a set or a number
 
 >>> from multiinterval import MultiInterval as M
 >>> x = Dual.variable(M(1, 2))
@@ -254,6 +255,15 @@ def _point(x: Any) -> Any:
     """the number x as a point, for a derivative at it"""
     inside = _NUMBERS.get()
     return MultiInterval(x) if inside is None else _constant(inside.like, x)
+
+
+def _set_or_point(x: Any, point: Callable[[Any], Any]) -> Any:
+    """the argument of `Dual.variable` and `Dual.constant`: a set as it is, a number (no bool) as `point` of it"""
+    if isinstance(x, Real) and not isinstance(x, bool):
+        return point(x)
+    if not isinstance(x, _PART):
+        raise TypeError(f'expected a MultiInterval, a DecoratedInterval or a number, got {type(x).__name__}')
+    return x
 
 
 class _Helper(threading.local):
@@ -668,19 +678,19 @@ class Dual:
     @classmethod
     def variable(cls, x: Any) -> 'Dual':
         """the independent variable at `x` (a set, or a number as its point): derivative `[1]`"""
-        if isinstance(x, Real) and not isinstance(x, bool):
-            x = MultiInterval(x)
-        if not isinstance(x, _PART):
-            raise TypeError(f'expected a MultiInterval, a DecoratedInterval or a number, got {type(x).__name__}')
+        x = _set_or_point(x, MultiInterval)
         y = object.__new__(cls)
         y._set_parts(x, _constant(x, 1), _owner_by_hand(variable=True))
         return y
 
     @classmethod
     def constant(cls, x: Any) -> 'Dual':
-        """a constant at `x` (a set): derivative `[0]`"""
-        if not isinstance(x, _PART):
-            raise TypeError(f'expected a MultiInterval or a DecoratedInterval, got {type(x).__name__}')
+        """
+        a constant at `x` (a set, or a number as its point): derivative `[0]`. inside a running derivative a
+        number's point is of the kind of what that runs in (class, and decorated or not); by itself it is a
+        `MultiInterval`, which a decorated `Dual` refuses. as an exponent it is a set, so pow, not pown (IV-99)
+        """
+        x = _set_or_point(x, _point)
         return _new(x, _constant(x, 0))
 
     @property
@@ -1597,6 +1607,19 @@ def _exponent_slope(u: Any, v: Any, value: Any) -> Any:
     return _scaled_power(u, v, value, lambda v: v, lambda u, v: u.log())
 
 
+def _in_class_of(value: Any, part: Any) -> Any:
+    """
+    `part`, a set of pow's base or exponent, as an `OutwardMultiInterval` where `value` is one: the chain rule takes
+    `log u` and `v - 1` of one alone, which a nearest set would round to nearest (IV-99). a Dual stays as it is
+    """
+    while isinstance(value, Dual):
+        value = value._value
+    if isinstance(part, Dual) or not isinstance(_set(value), OutwardMultiInterval):
+        return part
+    outward = OutwardMultiInterval.from_cuts(_set(part).cuts)
+    return DecoratedInterval(outward, part.decoration) if isinstance(part, DecoratedInterval) else outward
+
+
 def _pow(base: Dual, exponent: Dual) -> Dual:
     """
     `u ** v`, pow: `(u ** v)' = u ** v (v' log u + v u' / u)`, or the simpler `v u ** (v - 1) u'` for a constant v and
@@ -1604,6 +1627,7 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
     """
     u, du, v, dv = _pair(base, exponent)
     value = u ** v
+    u, v = _in_class_of(value, u), _in_class_of(value, v)
 
     @lru_cache(None)  # each once, for all the parts of a tangent
     def by_base() -> Any:
