@@ -159,9 +159,10 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
     some may be wider than `tol`, unproved, or hold no zero. a `max_steps` of the default (10000) or more
     then gives one `StepLimitWarning`; a smaller one is a budget the caller chose, and gives none.
     **a continuum of zeros** (`abs(x) - x` on `[0, 1]`, or `f` = 0) is covered by abutting `Root`s of width up to
-    `tol`, about width / `tol` of them or more, most unproved; a `unique` one among them is a single zero at its
-    own piece, often a point on a split, and says nothing of its neighbours. at the default `tol` such a
-    call runs out of `max_steps` first, leaving wide pieces: raise `tol`, or keep the continuum out of `x`
+    `tol`, about width / `tol` of them or more. where `f` is exactly 0 at a point, about half are unproved pieces
+    and the rest `unique` single points on the splits and ends between them (fewer where rounding hides the exact
+    0); a `unique` one says nothing of its neighbours. on a continuum much wider than the default `tol`, the call
+    runs out of `max_steps` first, leaving wide pieces: raise `tol`, or keep the continuum out of `x`
 
     >>> from multiinterval import MultiInterval as M
     >>> [str(r.interval) for r in newton(lambda x: x.sin(), M(-4, 4))]  # -pi, 0, pi

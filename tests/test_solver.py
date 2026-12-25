@@ -10,6 +10,7 @@ the derivative's set holds 0; the step is skipped where f is not C¹ (a function
 values would lose a zero there, `abs(x) + x / 2 - 1/4`); close zeros are not claimed unique; poles,
 unbounded input and multi-piece input
 """
+import functools
 import math
 import warnings
 from decimal import Decimal
@@ -596,6 +597,17 @@ def test_a_finished_call_does_not_warn(monkeypatch):
     with pytest.warns(StepLimitWarning):
         newton(abs, M(-1, 1), max_steps=pieces - 1)
     assert newton(abs, M(-1, 1), max_steps=pieces) == newton(abs, M(-1, 1), max_steps=math.inf)
+
+
+@pytest.mark.parametrize('f', [lambda x: abs(x) - x, _flat], ids=['abs(x) - x', 'f = 0'])
+def test_a_continuum_alternates_unique_points_and_unproved_pieces(f):
+    """what `newton`'s docstring says of a continuum: unproved pieces of width up to `tol`, with a unique single
+    point on every split and end between them, so about half of the `Root`s are `unique` (IV-100)"""
+    roots = newton(f, M(0, 1), tol=1e-2)
+    assert [r.unique for r in roots] == [True, False] * 128 + [True]
+    assert all(r.interval.inf == r.interval.sup for r in roots[::2])
+    assert all(0 < r.interval.sup - r.interval.inf <= 1e-2 for r in roots[1::2])
+    assert functools.reduce(lambda a, r: a | r.interval, roots, M()) == M(0, 1)
 
 
 def test_a_step_limit_inside_the_function_of_another_solver_is_silent(monkeypatch):
