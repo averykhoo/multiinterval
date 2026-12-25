@@ -13,8 +13,13 @@ from multiinterval import DomainClippedWarning
 from multiinterval import IndeterminateResultWarning
 from multiinterval import IntervalWarning
 from multiinterval import MultiInterval as M
+from multiinterval import OutwardMultiInterval as O
 from multiinterval import PowerLimitWarning
+from multiinterval import PrecisionLimitWarning
+from multiinterval import backend
 from multiinterval import derivative
+from multiinterval import elementary
+from multiinterval import functions
 from multiinterval import text_to_interval
 
 
@@ -93,3 +98,17 @@ def test_a_warning_names_what_the_caller_wrote(call, ops):
 def test_a_clip_names_the_function():
     caught = _seen(lambda: M(-4, 4).sqrt())
     assert [(w.category, w.message.op) for w in caught] == [(DomainClippedWarning, 'sqrt')]
+
+
+def test_a_hypot_that_gives_up_names_hypot(monkeypatch):
+    """IV-101: the square root inside it gives up; the warning is the caller's op's"""
+    monkeypatch.setattr(elementary, '_WORK_BUDGET', 1)
+    monkeypatch.setattr(backend, 'fast', None)
+    caught = _seen(lambda: functions.hypot(O(1.0).cuts, O(2.0 ** -300).cuts, outward=True))
+    assert [(w.category, w.message.op) for w in caught] == [(PrecisionLimitWarning, 'hypot')]
+
+
+def test_a_literal_that_was_not_built_is_the_operand():
+    text = '[1e1000000001, inf]'
+    message = _seen(lambda: text_to_interval(text))[0].message
+    assert (message.op, message.operands) == ('literal', (repr(text),))
