@@ -11,10 +11,19 @@ tripwire::
     warnings.simplefilter('error', EmptySetPropagationWarning)
 """
 import warnings
+from typing import Tuple
 
 
 class IntervalWarning(UserWarning):
-    """base class for every warning this package emits"""
+    """
+    base class for every warning this package emits. the text is the same for the same kind of warning from the
+    same operation, so python's default filter shows it once per line (IV-101). `op` is the operation as the
+    caller wrote it (IV-102); `operands` holds, as strings, the values a warning is about, where it is about
+    particular ones, and a traceback then shows them as a note
+    """
+
+    op: str = ''
+    operands: Tuple[str, ...] = ()
 
 
 class EmptySetPropagationWarning(IntervalWarning):

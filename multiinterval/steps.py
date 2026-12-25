@@ -112,7 +112,7 @@ def step(name: str, a: Cuts, ndigits: Optional[int] = None, outward: bool = Fals
             raise TypeError(f'ndigits must be an int, got {type(ndigits).__name__}')
         ndigits = int(ndigits)  # numpy's ints too
     if not a:
-        warn(EmptySetPropagationWarning, f'{name}: the operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'the operand is empty, so the result is empty', op=name)
         return kernel.EMPTY
     unit = Fraction(1) if ndigits is None else Fraction(10) ** -ndigits
     if name == 'trunc':  # floor above 0, ceil below
@@ -152,8 +152,8 @@ def step(name: str, a: Cuts, ndigits: Optional[int] = None, outward: bool = Fals
             v = _value(n, unit)
             out.append(round_piece((v, True, v, True), outward) if as_float else (v, True, v, True))
     if hulled:
-        warn(HullWarning, f'{name}: more than {ENUMERATION_CAP} values, or infinitely many, so their hull '
-                          f'was returned')
+        warn(HullWarning, f'more than {ENUMERATION_CAP} values, or infinitely many, so their hull '
+                          f'was returned', op=name)
     return kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
 
 

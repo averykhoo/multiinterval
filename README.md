@@ -410,7 +410,10 @@ Interval(float('-inf'), float('inf'))
   `'gmpy2'`
 * **warnings**: every lossy or surprising step warns with a subclass of `IntervalWarning`
   (`DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning`,
-  `EmptySetPropagationWarning`, `PowerLimitWarning`, `PrecisionLimitWarning`, `StepLimitWarning`)
+  `EmptySetPropagationWarning`, `PowerLimitWarning`, `PrecisionLimitWarning`, `StepLimitWarning`). the text
+  names the operation as you wrote it (`//`, `sqrt's derivative`), where it is about one operation, and holds no
+  values, so python's default filter shows one line's warning once; the values it is about, where it is about
+  particular ones, are strings in its `operands` (and, under an `error` filter, in a note of the traceback)
 * **text form**: `repr` evaluates back and `str` is what `MultiInterval.parse` reads. an int too long
   for python to write in decimal (past `sys.get_int_max_str_digits()`, 4300 digits by default) is
   written in hex (`0x...`), which `parse` reads, so neither `repr` nor `str` of a set, a time set or

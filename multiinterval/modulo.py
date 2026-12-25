@@ -82,6 +82,7 @@ from multiinterval import ops
 from multiinterval import periodic
 from multiinterval import steps
 from multiinterval.applicator import is_infinite
+from multiinterval.applicator import named_by
 from multiinterval.applicator import split_pieces
 from multiinterval.applicator import warn
 from multiinterval.cuts import Cut
@@ -118,6 +119,7 @@ _POSITIVE: Piece = (0, False, INF, False)
 
 # MOD
 
+@named_by('%')
 def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     """
     `{x mod y : x in a, y in b}`; see the module docstring
@@ -133,14 +135,14 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     '[inf]'
     """
     if not a or not b:
-        warn(EmptySetPropagationWarning, 'mod: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='%')
         return kernel.EMPTY
     dividend = kernel.restrict(a, _FINITE)
     divisor = kernel.restrict(b, _NONZERO)
     if dividend != a:
-        warn(DomainClippedWarning, 'mod: ±inf mod y has no value, so the dividend\'s infinite points were dropped')
+        warn(DomainClippedWarning, '±inf mod y has no value, so the dividend\'s infinite points were dropped', op='%')
     if divisor != b:
-        warn(DomainClippedWarning, 'mod: x mod 0 has no value, so 0 was dropped from the divisor')
+        warn(DomainClippedWarning, 'x mod 0 has no value, so 0 was dropped from the divisor', op='%')
     rounded = has_finite_float(a) or has_finite_float(b)
     per_end = rounded and ops.mixed(a, b)  # IV-62: only the ends a float end reached are rounded
     exact = _tagged if per_end else _exact
@@ -550,6 +552,7 @@ def floor(a: Cuts, outward: bool = False) -> Cuts:
     return steps.floor(a, outward)
 
 
+@named_by('//')
 def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     """
     `floor(div(a, b))` over the finite divisors; an infinite divisor gives the limit (module docstring)
@@ -561,7 +564,7 @@ def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     '{ [-1] , [0] }'
     """
     if not a or not b:
-        warn(EmptySetPropagationWarning, 'floordiv: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='//')
         return kernel.EMPTY
     # the quotient is taken exactly and only the integers are made float: a rounded quotient can
     # cross an integer, and the floor turns that ulp into a whole unit (`1 // 0.001` is 999, but the
@@ -593,8 +596,8 @@ def floordiv(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
             parts.append(float_cuts(limit, outward) if per_end and has_finite_float(typed_a) else limit)
     if _isolated_infinities(a) and _isolated_infinities(b):
         # the box `[±inf] // [±inf]` has no value, as in div
-        warn(IndeterminateResultWarning, 'floordiv(±inf, ±inf) has no value at any point (an indeterminate '
-                                         'form), so that part contributes nothing')
+        warn(IndeterminateResultWarning, '±inf // ±inf has no value at any point (an indeterminate form), so '
+                                         'that part contributes nothing', op='//')
     out = kernel.union(*parts) if parts else kernel.EMPTY
     return float_cuts(out, outward) if as_float and not per_end else out
 
@@ -660,9 +663,10 @@ def _isolated_infinities(cuts: Cuts) -> bool:
     return any(lo == hi and is_infinite(lo) for lo, _, hi, _ in kernel.pieces(cuts))
 
 
+@named_by('divmod')
 def divmod_(a: Cuts, b: Cuts, outward: bool = False) -> Tuple[Cuts, Cuts]:
     """`(floordiv(a, b), mod(a, b))`, with one EmptySetPropagationWarning for an empty operand"""
     if not a or not b:
-        warn(EmptySetPropagationWarning, 'divmod: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='divmod')
         return kernel.EMPTY, kernel.EMPTY
     return floordiv(a, b, outward), mod(a, b, outward)

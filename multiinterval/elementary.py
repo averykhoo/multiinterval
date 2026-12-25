@@ -1087,19 +1087,21 @@ def _give_up(last: Tuple[Fraction, Fraction], direction: int, op: str, subject: 
     if direction == NEAREST:
         a, b = round_rational(lo, NEAREST), round_rational(hi, NEAREST)
         assert math.nextafter(a, b) == b, (a, b)
-        warn(PrecisionLimitWarning, f'{op}: {subject} is too close to a midpoint between two doubles to tell which is '
+        warn(PrecisionLimitWarning,
+             f'{subject} is too close to a midpoint between two doubles to tell which is '
              f'nearer within the work budget{cause}; the double given is one of the two nearest, within one ulp of the '
              f'value and may not be the nearest. to fail instead: warnings.simplefilter("error", '
-             f'PrecisionLimitWarning){remedy}')
+             f'PrecisionLimitWarning){remedy}', op=op)
         picked = a if _even_mantissa(a) else b
         # the overflow midpoint (between the largest double and 2**1024) rounds to inf, but the value is finite
         return math.copysign(MAX, picked) if math.isinf(picked) else picked
     outward = round_rational(lo if direction == DOWN else hi, direction)
     tight = round_rational(hi if direction == DOWN else lo, direction)
     assert math.nextafter(outward, tight) == tight, (outward, tight)
-    warn(PrecisionLimitWarning, f'{op}: {subject} is too close to a rounding boundary to settle within the work '
+    warn(PrecisionLimitWarning,
+         f'{subject} is too close to a rounding boundary to settle within the work '
          f'budget{cause}; the bound given is the neighbouring double, at most one ulp wider than the tightest. to fail '
-         f'instead: warnings.simplefilter("error", PrecisionLimitWarning){remedy}')
+         f'instead: warnings.simplefilter("error", PrecisionLimitWarning){remedy}', op=op)
     return outward
 
 
@@ -1423,7 +1425,7 @@ def _settle_at_a_double(x: Fraction, y: Fraction, direction: int, enclosure: Any
     return None
 
 
-def rounded_pow(x: Any, y: Any, direction: int, name: str = 'pow') -> float:
+def rounded_pow(x: Any, y: Any, direction: int, name: str = '**') -> float:
     """
     `x ** y` rounded to a double, for the operands of `exact_pow`: exp(y ln x) enclosed, or known to
     round like a value past the float range. `name` is the operation the caller used, for the give-up warning
@@ -1659,10 +1661,11 @@ def compare(name: str, x: Any, y: Any, op: Optional[str] = None) -> int:
             if b[1] < a[0]:
                 return 1
             if work is not None and not work.can_double():
-                warn(PrecisionLimitWarning, f'{op}: the values at two ends of a piece are too close to order within '
+                warn(PrecisionLimitWarning,
+                     'the values at two ends of a piece are too close to order within '
                      'the work budget; the end given is the outer of their two doubles, closed: at most one ulp wider '
                      'than the tightest, and closed where the tightest may be open. to fail instead: '
-                     'warnings.simplefilter("error", PrecisionLimitWarning)')
+                     'warnings.simplefilter("error", PrecisionLimitWarning)', op=op or name)
                 return 0
             p *= 2
     raise ArithmeticError('the two values never separated: they are equal')

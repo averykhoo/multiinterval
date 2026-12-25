@@ -86,6 +86,7 @@ from multiinterval import kernel as _kernel
 from multiinterval import literals as _literals
 from multiinterval import reductions as _reductions
 from multiinterval import reverse as _reverse
+from multiinterval.applicator import naming as _naming
 from multiinterval.applicator import silenced as _silenced
 from multiinterval.cuts import is_numpy_time as _is_numpy_time
 from multiinterval.decorated import DecoratedInterval as _DecoratedInterval
@@ -345,7 +346,8 @@ def from_set(s: Any) -> Interval:
 def _lift(name: str, library: Callable[..., Any], doc: str = '') -> Callable[..., 'Interval']:
     """1788's op `name` as the library's: the operands' sets, the op, the output rule"""
     def op(*operands: Any) -> 'Interval':
-        return from_set(_call(library, *_sets(name, operands)[1]))
+        with _naming(name.rstrip('_')):
+            return from_set(_call(library, *_sets(name, operands)[1]))
     op.__name__ = op.__qualname__ = name
     op.__doc__ = doc or f"ieee 1788's `{name}`, the library's op through the input and output rules"
     return op
@@ -475,7 +477,8 @@ convex_hull: Callable[..., 'Interval'] = _lift('convex_hull', lambda a, b: (a | 
 def pown(x: Any, n: Any) -> Interval:
     """1788's `pown`: an int exponent (a float, even `2.0`, is a TypeError; `x ** 2.0` is pown by D11)"""
     n = _exponent('pown', n)
-    return from_set(_call(lambda a: a ** n, *_sets('pown', (x,))[1]))
+    with _naming('pown'):
+        return from_set(_call(lambda a: a ** n, *_sets('pown', (x,))[1]))
 
 
 def rootn(x: Any, n: Any) -> Interval:

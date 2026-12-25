@@ -467,10 +467,10 @@ def test_one_limit_for_pown_pow_exp2_exp10():
 
 
 @pytest.mark.parametrize('expr, match', [
-    ('M(2) ** 2 ** 60', 'pow<a 61-bit int>: .* tightest float enclosure'),
-    ('O(2, 3) ** -(2 ** 40)', 'pow-1099511627776: .* tightest float enclosure'),
-    ('M(2) ** M(2 ** 60)', 'pow: .* tightest float enclosure'),
-    ('O(Fraction(1, 3)) ** O(2 ** 40)', 'pow: '),
+    ('M(2) ** 2 ** 60', r'\*\*: .* tightest float enclosure'),
+    ('O(2, 3) ** -(2 ** 40)', r'\*\*: .* tightest float enclosure'),
+    ('M(2) ** M(2 ** 60)', r'\*\*: .* tightest float enclosure'),
+    ('O(Fraction(1, 3)) ** O(2 ** 40)', r'\*\*: '),
     ('M(2 ** 60).exp2()', 'exp2: '),
     ('O(-(2 ** 60)).exp10()', 'exp10: '),
 ])
@@ -607,8 +607,9 @@ def test_an_exponent_past_4300_digits():
         assert repr(M(0.5) ** n) == repr(M.parse('[0.0]'))
     y = Dual.variable(O(1.5)) ** 2 ** 20000
     assert y.value == y.derivative == O.parse(f'({big}, inf)')
-    with pytest.warns(IndeterminateResultWarning, match='pow-<a 20001-bit int>'):
+    with pytest.warns(IndeterminateResultWarning, match=r'^\*\*: ') as seen:
         assert O(0.0) ** -(2 ** 20000) == O()
+    assert seen[0].message.operands == ('[0.0]', '-<a 20001-bit int>')
 
 
 # POWN AGAINST 1788'S POW (D11): two routes to the same `rounded_pow`
@@ -939,11 +940,11 @@ def test_the_meter_gives_up_at_a_pinned_place(monkeypatch):
 
 
 def test_the_give_up_warning_names_the_operation_and_both_causes(monkeypatch):
-    """pow and pown say which they are; the text covers an irrational power as well as one too long to build"""
+    """pow and pown are both `**` to the caller (IV-102); the text covers an irrational power as well as one too long to build"""
     monkeypatch.setattr(elementary.backend, 'fast', None)
     _no_rational_root(monkeypatch)
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 27)
-    with pytest.warns(PrecisionLimitWarning, match=r'^pow: .*too long to build, or an irrational one') as w:
+    with pytest.warns(PrecisionLimitWarning, match=r'^\*\*: .*too long to build, or an irrational one') as w:
         elementary.rounded_pow(4 + Fraction(1, 2 ** 20000), Fraction(1, 2), DOWN)  # irrational: exact_pow is None
     assert 'too long to build and' not in str(w[0].message)
     monkeypatch.setattr(elementary, '_WORK_BUDGET', 1 << 30)
@@ -951,7 +952,7 @@ def test_the_give_up_warning_names_the_operation_and_both_causes(monkeypatch):
         warnings.simplefilter('always')  # the corner also says PowerLimitWarning
         O(3 + Fraction(1, 2 ** 2200000)) ** 32
     texts = [str(x.message) for x in got if issubclass(x.category, PrecisionLimitWarning)]
-    assert texts and all(re.match(r'pown: .*too long to build, or an irrational one', t) for t in texts), texts
+    assert texts and all(re.match(r'\*\*: .*too long to build, or an irrational one', t) for t in texts), texts
 
 
 def test_nearest_in_the_fallback_never_returns_inf_for_a_finite_value(monkeypatch):
