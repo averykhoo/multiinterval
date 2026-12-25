@@ -26,6 +26,7 @@ infinities are exact points: descriptors evaluate them symbolically, they never 
 rounding hook, and a pole's sign comes from the side of zero its piece lies on (`dirs` below),
 never from a sign bit.
 """
+import functools
 import math
 import os
 import sys
@@ -43,16 +44,19 @@ from typing import NamedTuple
 from typing import Optional
 from typing import Tuple
 from typing import Type
+from typing import TypeVar
 
 from multiinterval import fmt
 from multiinterval import kernel
 from multiinterval.cuts import Value
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
+from multiinterval.errors import IntervalWarning
 from multiinterval.kernel import Cuts
 
 Piece = Tuple[Value, bool, Value, bool]
 Box = Tuple[Piece, ...]
+_Fn = TypeVar('_Fn', bound=Callable[..., Any])
 
 
 class OpDescriptor(NamedTuple):
@@ -73,6 +77,8 @@ class OpDescriptor(NamedTuple):
     * `settle(desc, operands, split, empty_boxes, boxes, union)`: called when more than one box has a value,
       with the operands' split pieces, the boxes without a value, the others' cut pairs (in the order of the
       product of `split`) and their union; it returns the op's result
+    * `written`: the op as the caller writes it, for its warnings, where that is not `name`
+    * `given`: fixed operands that are not cuts (pown's exponent), for its warnings
     """
     name: str
     fn: Callable[..., Optional[Value]]
@@ -82,6 +88,8 @@ class OpDescriptor(NamedTuple):
     rounded: Optional[Tuple[Callable[..., Value], Callable[..., Value]]] = None
     pole: Optional[Callable[[tuple, tuple], Optional[Value]]] = None
     settle: Optional[Callable[..., Cuts]] = None
+    written: str = ''
+    given: Tuple[int, ...] = ()
 
 
 class Unbuilt:
@@ -101,6 +109,19 @@ def is_infinite(x: Any) -> bool:
 
 def sign(x: Any) -> int:
     return (x > 0) - (x < 0)
+
+
+def int_text(n: int) -> str:
+    """
+    `str(n)`, or the sign and bit length of an n past 18 digits: python refuses to write an int of more than
+    4300 digits as a string
+
+    >>> int_text(-3), int_text(-(2 ** 20000))
+    ('-3', '-<a 20001-bit int>')
+    """
+    if abs(n) < 10 ** 18:
+        return str(n)
+    return f"{'-' if n < 0 else ''}<a {abs(n).bit_length()}-bit int>"
 
 
 def signed_inf(s: int) -> float:
@@ -148,7 +169,7 @@ def note_overflow(poles: bool, operands: Tuple[Cuts, ...], result: Cuts) -> None
 
 def _apply(desc: OpDescriptor, operands: Tuple[Cuts, ...]) -> Cuts:
     if not all(operands):
-        warn(EmptySetPropagationWarning, f'{desc.name}: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op=desc.written or desc.name)
         return kernel.EMPTY
     split = [split_pieces(kernel.pieces(cuts), desc.split_points) for cuts in operands]
     out = []
@@ -161,10 +182,11 @@ def _apply(desc: OpDescriptor, operands: Tuple[Cuts, ...]) -> Cuts:
             lo, lo_closed, hi, hi_closed = result
             out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
     if empty_boxes:
-        shown = ', '.join(fmt.format_piece(*kernel.piece(lo, hi, lo_c, hi_c)) for lo, lo_c, hi, hi_c in empty_boxes[0])
+        shown = [fmt.format_piece(*kernel.piece(lo, hi, lo_c, hi_c)) for lo, lo_c, hi, hi_c in empty_boxes[0]]
         warn(IndeterminateResultWarning,
-             f'{desc.name}({shown}) has no value at any point (an indeterminate form, or a pole with '
-             f'no side), so that part contributes nothing')
+             'a part of the operands has no value at any point (an indeterminate form, or a pole with no side), so '
+             'that part contributes nothing', op=desc.written or desc.name,
+             operands=shown + [int_text(n) for n in desc.given])
     union = kernel.normalize(out)
     note_overflow(desc.pole is not None, operands, union)
     if desc.settle is not None and len(out) > 1:
@@ -329,18 +351,52 @@ def silenced(*categories: Type[Warning]) -> Iterator[None]:
         _SILENCED.reset(token)
 
 
+# the name the library's warnings are given in this thread or task, over their own ('': their own)
+_NAMED: ContextVar = ContextVar('multiinterval_warning_name', default='')
+
+
+@contextmanager
+def naming(op: str) -> Iterator[None]:
+    """
+    the library's warnings inside the block are about `op`, what the caller wrote, not the internal op that found
+    them (IV-102); blocks nest, the outermost naming
+    """
+    if _NAMED.get():
+        yield
+        return
+    token = _NAMED.set(op)
+    try:
+        yield
+    finally:
+        _NAMED.reset(token)
+
+
+def named_by(op: str) -> Callable[[_Fn], _Fn]:
+    """
+    the function run inside `naming(op)`. not `naming` as a decorator: contextlib's frame, outside the package,
+    would take the warning's line from the caller
+    """
+    def decorate(fn: _Fn) -> _Fn:
+        @functools.wraps(fn)
+        def call(*args: Any, **kwargs: Any) -> Any:
+            with naming(op):
+                return fn(*args, **kwargs)
+        return call  # type: ignore[return-value]  # the same signature as fn's
+    return decorate
+
+
 # the warnings `recorded` collects in this thread or task instead of issuing them (None: not recording)
 _RECORDED: ContextVar = ContextVar('multiinterval_recorded_warnings', default=None)
 
 
 @contextmanager
-def recorded() -> Iterator[List[Tuple[Type[Warning], str]]]:
+def recorded() -> Iterator[List[IntervalWarning]]:
     """
-    yields a list that collects `(category, message)` of the library's warnings instead of issuing them, in this thread
-    or task only, inside the block (no process-wide filter is touched, as with `silenced`); what `silenced` drops is not
-    recorded; blocks nest, the innermost collecting. the caller re-issues what it keeps with `warn`
+    yields a list that collects the library's warnings instead of issuing them, in this thread or task only, inside
+    the block (no process-wide filter is touched, as with `silenced`); what `silenced` drops is not recorded; blocks
+    nest, the innermost collecting. the caller re-issues what it keeps with `issue`
     """
-    seen: List[Tuple[Type[Warning], str]] = []
+    seen: List[IntervalWarning] = []
     token = _RECORDED.set(seen)
     try:
         yield seen
@@ -348,17 +404,37 @@ def recorded() -> Iterator[List[Tuple[Type[Warning], str]]]:
         _RECORDED.reset(token)
 
 
-def warn(category: Type[Warning], message: str) -> None:
-    """warnings.warn, attributed to the first caller outside this package; not issued inside `silenced`, collected inside `recorded`"""
+def warn(category: Type[IntervalWarning], message: str, op: str = '', operands: Iterable[str] = ()) -> None:
+    """
+    issues `category` with the text `op: message` (`naming` overrides op; no op, no prefix). `message` holds no operand
+    values, so one line's warnings have one text (IV-101): `operands` go on the warning, and in a note
+    """
     silenced_here = _SILENCED.get()
     if silenced_here and issubclass(category, silenced_here):
         return
+    op = _NAMED.get() or op
+    warning = category(f'{op}: {message}' if op else message)
+    warning.op = op
+    if operands:
+        warning.operands = tuple(operands)
+        warning.add_note(f"operands: {', '.join(warning.operands)}")
+    issue(warning)
+
+
+def issue(warning: IntervalWarning) -> None:
+    """
+    warnings.warn, attributed to the first caller outside this package; not issued inside `silenced`, collected
+    inside `recorded`
+    """
+    silenced_here = _SILENCED.get()
+    if silenced_here and isinstance(warning, silenced_here):
+        return
     collecting = _RECORDED.get()
     if collecting is not None:
-        collecting.append((category, message))
+        collecting.append(warning)
         return
     frame: Optional[FrameType] = sys._getframe(0)
     level = 1
     while frame is not None and os.path.normcase(frame.f_code.co_filename).startswith(_PACKAGE_DIR):
         frame, level = frame.f_back, level + 1
-    warnings.warn(message, category, stacklevel=level)
+    warnings.warn(warning, stacklevel=level)

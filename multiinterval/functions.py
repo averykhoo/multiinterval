@@ -64,6 +64,7 @@ from multiinterval import fmt
 from multiinterval import kernel
 from multiinterval import ops
 from multiinterval import periodic
+from multiinterval.applicator import named_by
 from multiinterval.applicator import note_overflow
 from multiinterval.applicator import silenced
 from multiinterval.applicator import split_pieces
@@ -180,12 +181,12 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
             raise TypeError(f'{name}() takes no base')
         base = _check_base(base)
     if not a:
-        warn(EmptySetPropagationWarning, f'{name}: the operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'the operand is empty, so the result is empty', op=name)
         return kernel.EMPTY
     where = domain(name, base)
     inside = kernel.restrict(a, where)  # an end the operand has keeps its type; a clip point is exact (D32)
     if inside != a:
-        warn(DomainClippedWarning, f'{name}: points outside its domain {fmt.format_cuts(where)} were dropped')
+        warn(DomainClippedWarning, f'points outside its domain {fmt.format_cuts(where)} were dropped', op=name)
     fn = _Function(name, outward, base)
     out: List[Piece] = []
     pieces: Sequence[Piece] = list(kernel.pieces(inside))
@@ -205,11 +206,11 @@ def apply(name: str, a: Cuts, outward: bool = False, base: Any = None) -> Cuts:
             images.append(fn.monotone(p))
         out.extend(images[-1])
     if fn.poles_hit:
-        warn(IndeterminateResultWarning, f'{name}([0]) has no value (a pole with a side each way), so that part '
-                                         f'contributes nothing')
+        warn(IndeterminateResultWarning, '[0] has no value (a pole with a side each way), so that part '
+                                         'contributes nothing', op=name)
     if fn.too_long:
-        warn(PowerLimitWarning, f'{name}: the power of an exact operand is longer than '
-                                f'{elementary.EXACT_RESULT_LIMIT} bits, so its tightest float enclosure was returned')
+        warn(PowerLimitWarning, f'the power of an exact operand is longer than {elementary.EXACT_RESULT_LIMIT} '
+                                f'bits, so its tightest float enclosure was returned', op=name)
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
     if held:
         periodic.emit_held(held, per_piece)
@@ -698,7 +699,7 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
     '[0, 0.7853981633974484)'
     """
     if not y or not x:
-        warn(EmptySetPropagationWarning, 'atan2: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='atan2')
         return kernel.EMPTY
     out, indeterminate = [], []
     boxes = []  # the sign parts each piece of `out` comes from
@@ -715,9 +716,10 @@ def atan2(y: Cuts, x: Cuts, outward: bool = False) -> Cuts:
         if not found:
             indeterminate.append(box)
     if indeterminate:
-        shown = ', '.join(fmt.format_piece(*kernel.piece(lo, hi, lo_closed, hi_closed))
-                          for lo, lo_closed, hi, hi_closed in indeterminate[0])
-        warn(IndeterminateResultWarning, f'atan2({shown}) has no value at any point, so that part contributes nothing')
+        shown = [fmt.format_piece(*kernel.piece(lo, hi, lo_closed, hi_closed))
+                 for lo, lo_closed, hi, hi_closed in indeterminate[0]]
+        warn(IndeterminateResultWarning, 'a part of the operands has no value at any point, so that part '
+                                         'contributes nothing', op='atan2', operands=shown)
     pairs = [kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out]
     result = kernel.normalize(pairs)
     if not outward and len(result) > 2 and (has_finite_float(y) or has_finite_float(x)) and ops.touching(result):
@@ -912,7 +914,7 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     '(1.414213562373095, 1.4142135623730951)'
     """
     if not a or not b:
-        warn(EmptySetPropagationWarning, 'pow: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='**')
         return kernel.EMPTY
     inside = kernel.restrict(a, _NON_NEGATIVE)
     clipped = inside != a
@@ -937,14 +939,15 @@ def pow_(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         if undefined and not found:
             indeterminate.append(box)
     if clipped:
-        warn(DomainClippedWarning, 'pow: pairs outside its domain (x > 0, or x = 0 with y > 0) were dropped')
+        warn(DomainClippedWarning, 'pairs outside its domain (x > 0, or x = 0 with y > 0) were dropped', op='**')
     if indeterminate:
-        shown = ', '.join(fmt.format_piece(*kernel.piece(lo, hi, lo_closed, hi_closed))
-                          for lo, lo_closed, hi, hi_closed in indeterminate[0])
-        warn(IndeterminateResultWarning, f'pow({shown}) has no value at any point, so that part contributes nothing')
+        shown = [fmt.format_piece(*kernel.piece(lo, hi, lo_closed, hi_closed))
+                 for lo, lo_closed, hi, hi_closed in indeterminate[0]]
+        warn(IndeterminateResultWarning, 'a part of the operands has no value at any point, so that part '
+                                         'contributes nothing', op='**', operands=shown)
     if too_long:
-        warn(PowerLimitWarning, f'pow: the power of exact operands is longer than {elementary.EXACT_RESULT_LIMIT} '
-                                f'bits, so its tightest float enclosure was returned')
+        warn(PowerLimitWarning, f'the power of exact operands is longer than {elementary.EXACT_RESULT_LIMIT} '
+                                f'bits, so its tightest float enclosure was returned', op='**')
     result = kernel.normalize(kernel.piece(lo, hi, lo_closed, hi_closed) for lo, lo_closed, hi, hi_closed in out)
     if not outward and len(result) > 2 and as_float:
         return without_false_gaps(result, out, parts)
@@ -1059,6 +1062,7 @@ def _exact_corner(x: Any, y: Any, sx: int, sy: int, limit: int) -> Any:
 
 # HYPOT
 
+@named_by('hypot')
 def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     """
     `{sqrt(x**2 + y**2) : x in a, y in b}`: the sums of squares as an exact set (a float operand as the
@@ -1075,7 +1079,7 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
     '[5/7, 1.605157503874588]'
     """
     if not a or not b:
-        warn(EmptySetPropagationWarning, 'hypot: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='hypot')
         return kernel.EMPTY
     squares = ops.add(ops.power(exact_cuts(a), 2), ops.power(exact_cuts(b), 2))
     float_operands = has_finite_float(a) or has_finite_float(b)

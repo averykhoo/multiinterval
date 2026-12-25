@@ -34,17 +34,17 @@ from typing import List
 from typing import Optional
 from typing import Sequence
 from typing import Tuple
-from typing import Type
 
 from multiinterval import kernel
 from multiinterval.applicator import is_infinite
+from multiinterval.applicator import issue
 from multiinterval.applicator import recorded
-from multiinterval.applicator import warn
 from multiinterval.cuts import Value
+from multiinterval.errors import IntervalWarning
 from multiinterval.errors import PrecisionLimitWarning
 
 Piece = Tuple[Value, bool, Value, bool]
-Held = Tuple[Type[Warning], str, int]  # a held warning: category, message, the index of its piece in `per_piece`
+Held = Tuple[IntervalWarning, int]  # a held warning, and the index of its piece in `per_piece`
 
 # `EARLY_EXIT = False` is the reference path: every piece mapped, in order. tests pin that both give the same result
 EARLY_EXIT = True
@@ -110,7 +110,7 @@ def sorted_early_exit(pieces: Sequence[Piece], map_piece: Callable[[Piece], List
                       ) -> Tuple[List[Piece], List[Held], List[List[Piece]]]:
     """
     `(out, held, per_piece)`: `out` the mapped pieces (to be normalized), `held` the `PrecisionLimitWarning`s of the
-    pieces mapped, `(category, message, index into per_piece)`, for `emit_held`. `full` is R as a piece (its ends'
+    pieces mapped, `(warning, index into per_piece)`, for `emit_held`. `full` is R as a piece (its ends'
     flags say which ends R holds); `prescan(pieces)` runs first, over every piece, for what a skipped piece must
     still set (the pole 0 of cot). a PrecisionLimitWarning covered by the other pieces is never raised, so under a
     filter of "error" it does not raise either (the pieces run inside `applicator.recorded`; see the module docstring)
@@ -133,7 +133,7 @@ def sorted_early_exit(pieces: Sequence[Piece], map_piece: Callable[[Piece], List
             mapped = map_piece(p)
             per_piece.append(mapped)
             out.extend(mapped)
-            held.extend((category, message, len(per_piece) - 1) for category, message in caught[seen:])
+            held.extend((warning, len(per_piece) - 1) for warning in caught[seen:])
             for q in mapped:
                 if q[3] == top_closed and reaches(q[2], top, exact_only):
                     low = _outer(low, (q[0], q[1]), -1)
@@ -145,12 +145,12 @@ def sorted_early_exit(pieces: Sequence[Piece], map_piece: Callable[[Piece], List
 
 
 def emit_held(held: Iterable[Held], per_piece: Sequence[Sequence[Piece]]) -> None:
-    """raise the held warnings, except a `PrecisionLimitWarning` whose end the other pieces cover (`end_is_covered`); the others unchanged (same text and category, attributed as `warn` does)"""
-    warned = {index for category, _, index in held if category is PrecisionLimitWarning}
-    for category, message, index in held:
-        if category is PrecisionLimitWarning and end_is_covered(per_piece, index, warned):
+    """raise the held warnings, except a `PrecisionLimitWarning` whose end the other pieces cover (`end_is_covered`)"""
+    warned = {index for warning, index in held if isinstance(warning, PrecisionLimitWarning)}
+    for warning, index in held:
+        if isinstance(warning, PrecisionLimitWarning) and end_is_covered(per_piece, index, warned):
             continue
-        warn(category, message)
+        issue(warning)
 
 
 def end_is_covered(per_piece: Sequence[Sequence[Piece]], index: int, warned: AbstractSet[int] = frozenset()) -> bool:

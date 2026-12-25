@@ -67,7 +67,10 @@ from multiinterval.applicator import Unbuilt
 from multiinterval.applicator import apply_binary
 from multiinterval.applicator import apply_unary
 from multiinterval.applicator import evaluate_box
+from multiinterval.applicator import int_text
 from multiinterval.applicator import is_infinite
+from multiinterval.applicator import issue
+from multiinterval.applicator import named_by
 from multiinterval.applicator import recorded
 from multiinterval.applicator import sign
 from multiinterval.applicator import signed_inf
@@ -81,7 +84,6 @@ from multiinterval.cuts import below
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import mirror
 from multiinterval.errors import EmptySetPropagationWarning
-from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import PowerLimitWarning
 from multiinterval.kernel import Cuts
 from multiinterval.kernel import Pair
@@ -331,19 +333,19 @@ def _exactly_valued(v: Value) -> Value:
     return Fraction(v) if is_float(v) else v
 
 
-ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest)  # mixed operands to nearest: `mixed_sum`
-SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest)
-MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest)
-DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest)
+ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest, written='+')  # mixed operands to nearest: `mixed_sum`
+SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest, written='-')
+MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest, written='*')
+DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest, written='/')
 RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole)
-NEG = OpDescriptor('neg', _neg)
-POS = OpDescriptor('pos', _pos)
+NEG = OpDescriptor('neg', _neg, written='-')
+POS = OpDescriptor('pos', _pos, written='+')
 ABS = OpDescriptor('abs', _abs, split_points=(0,))
 # min and max are flat where the other operand is out of reach (`min(1, y)` is 1 for every y >= 1), so they decide
 # attainment themselves. of a tie python's min and max take the first argument, so these give the right set but the type
 # of an end by the operands' order: `minimum` and `maximum` below use them only for the warning of an empty operand
-MIN = OpDescriptor('min', min, monotone=(1, 1), attained=_min_attained)
-MAX = OpDescriptor('max', max, monotone=(1, 1), attained=_max_attained)
+MIN = OpDescriptor('min', min, monotone=(1, 1), attained=_min_attained, written='minimum')
+MAX = OpDescriptor('max', max, monotone=(1, 1), attained=_max_attained, written='maximum')
 
 
 _FAST_OPS = ((ADD, 'add'), (SUB, 'sub'), (MUL, 'mul'), (DIV, 'div'), (RECIPROCAL, 'reciprocal'))
@@ -450,19 +452,6 @@ def _power_sign(x: Value, n: int) -> int:
     return -1 if x < 0 and n % 2 else 1
 
 
-def _power_name(n: int) -> str:
-    """
-    `pow{n}`, or its sign and bit length for an n past 18 digits: python refuses to write an int of
-    more than 4300 digits as a string, so `f'pow{n}'` raised ValueError for `A ** 2 ** 20000`
-
-    >>> _power_name(-3), _power_name(-(2 ** 20000))
-    ('pow-3', 'pow-<a 20001-bit int>')
-    """
-    if abs(n) < 10 ** 18:
-        return f'pow{n}'
-    return f"pow{'-' if n < 0 else ''}<a {abs(n).bit_length()}-bit int>"
-
-
 def _too_long(x: Value, n: int) -> bool:
     """is the power of a finite exact corner (int or Fraction) past `elementary.EXACT_RESULT_LIMIT`?"""
     return elementary.exact_power_bits(x, n) > elementary.EXACT_RESULT_LIMIT
@@ -479,7 +468,7 @@ def _exact_power_descriptor(n: int) -> OpDescriptor:
     sends it only ±inf and the exact corners short enough to build: it rounds every float corner itself
     """
     k = abs(n)
-    name = _power_name(n)
+    name = f'pow{int_text(n)}'
 
     def fn(x: Value) -> Any:
         if is_infinite(x):
@@ -490,7 +479,7 @@ def _exact_power_descriptor(n: int) -> OpDescriptor:
             return signed_inf(1 if x > 0 or k % 2 == 0 else -1)
 
     if n > 0:
-        return OpDescriptor(name, fn, split_points=(0,) if n % 2 == 0 else ())
+        return OpDescriptor(name, fn, split_points=(0,) if n % 2 == 0 else (), written='**', given=(n,))
 
     def fn_negative(x: Value) -> Any:
         if x == 0:
@@ -512,7 +501,7 @@ def _exact_power_descriptor(n: int) -> OpDescriptor:
     def pole(args: Tuple[Value, ...], dirs: Tuple[int, ...]) -> Optional[Value]:
         return signed_inf(dirs[0] ** k) if args[0] == 0 and dirs[0] else None
 
-    return OpDescriptor(name, fn_negative, split_points=(0,), pole=pole)
+    return OpDescriptor(name, fn_negative, split_points=(0,), pole=pole, written='**', given=(n,))
 
 
 @lru_cache(maxsize=64)
@@ -564,7 +553,7 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
         if v is not _NOT_A_DOUBLE:
             return round_rational(v, direction)
         s = _power_sign(x, n)  # round(s v, d) is s round(v, s d): negating swaps DOWN and UP
-        return s * elementary.rounded_pow(abs(Fraction(x)), n, direction * s, 'pown') + 0.0
+        return s * elementary.rounded_pow(abs(Fraction(x)), n, direction * s, '**') + 0.0
 
     if not rounds_outward:
         def nearest(x: Value) -> Any:
@@ -607,7 +596,7 @@ def pos(a: Cuts) -> Cuts:
 
 def _exactly(desc: OpDescriptor, a: Cuts, fn: Callable[[Cuts], Cuts]) -> Cuts:
     if not a:
-        warn(EmptySetPropagationWarning, f'{desc.name}: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op=desc.written or desc.name)
         return kernel.EMPTY
     return fn(a)
 
@@ -808,6 +797,7 @@ def maximum(a: Cuts, b: Cuts) -> Cuts:
     return kernel.union(kernel.intersection(a, (b[0], greatest)), kernel.intersection(b, (a[0], greatest)))
 
 
+@named_by('fma')
 def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     """
     `{x * y + z}`: `add(mul(a, b), c)` computed exactly, then each end a float operand produced rounded
@@ -824,13 +814,13 @@ def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
     '[1.8333333333333333, 7/3]'
     """
     if not a or not b or not c:
-        warn(EmptySetPropagationWarning, 'fma: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='fma')
         return kernel.EMPTY
     with recorded() as given:  # by the product and by the sum: one warning, fma's
         product = mul(exact_cuts(a), exact_cuts(b))
         result = add(product, exact_cuts(c)) if product else kernel.EMPTY
     if given:
-        warn(IndeterminateResultWarning, f'fma: {given[0][1]}')
+        issue(given[0])
     if not result:
         return kernel.EMPTY
     if not any(has_finite_float(x) for x in (a, b, c)):
@@ -1058,14 +1048,14 @@ def power(a: Cuts, n: int, outward: bool = False) -> Cuts:
         raise TypeError(f'the exponent must be an int, got {type(n).__name__}')
     n = int(n)
     if not a:
-        warn(EmptySetPropagationWarning, 'pow: an operand is empty, so the result is empty')
+        warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op='**')
         return kernel.EMPTY
     if n == 0:
         return below(1), above(1)
     if any(not is_float(c.value) and not is_infinite(c.value) and _too_long(c.value, n) for c in a):
-        warn(PowerLimitWarning, f'{_power_name(n)}: the power of an exact operand is longer than '
+        warn(PowerLimitWarning, f'the power of an exact operand is longer than '
                                 f'{elementary.EXACT_RESULT_LIMIT} bits, so its tightest float enclosure '
-                                f'was returned')
+                                f'was returned', op='**', operands=[int_text(n)])
     result = apply_unary(_power_descriptor(n, outward), a)
     if n > 0 and n % 2 == 0 and kernel.contains_point(a, 0):
         result = _exact_minimum(result)  # D35 (c): the 0 the operand reaches is the function's, an exact 0

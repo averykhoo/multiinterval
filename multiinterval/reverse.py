@@ -108,6 +108,8 @@ from multiinterval import elementary
 from multiinterval import functions
 from multiinterval import kernel
 from multiinterval import ops
+from multiinterval.applicator import issue
+from multiinterval.applicator import naming
 from multiinterval.applicator import recorded
 from multiinterval.applicator import warn
 from multiinterval.cuts import Value
@@ -258,19 +260,20 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: C
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
     b), or `x` itself for the `periodic` ops, which list their branches from it. `solves(*given, c, s)` says
     whether the exact preimage has a point in s, a set of exact numbers (`_keep_squeezed`)"""
-    if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
-        return _decorated(name, c, x, preimage, solves, given, periodic)
-    (*given, c, x), cls = _operands(name, *given, c, x)
-    if not c or not x or not all(given):
-        warn(EmptySetPropagationWarning, f'{name}: an operand is empty, so the result is empty')
-        return cls()
-    with recorded() as given_warnings:
-        result = _nearest_or_outward(name, c, x, preimage, solves, given, periodic, cls._outward)
-    undecided = PrecisionLimitWarning, _undecided(name)
-    for n, warning in enumerate(given_warnings):
-        if warning != undecided or n == given_warnings.index(undecided):  # that one once, however many ends it is about
-            warn(*warning)
-    return cls.from_cuts(result)
+    with naming(name):
+        if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
+            return _decorated(name, c, x, preimage, solves, given, periodic)
+        (*given, c, x), cls = _operands(name, *given, c, x)
+        if not c or not x or not all(given):
+            warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op=name)
+            return cls()
+        with recorded() as given_warnings:
+            result = _nearest_or_outward(name, c, x, preimage, solves, given, periodic, cls._outward)
+        undecided = [w for w in given_warnings if str(w) == f'{name}: {_UNDECIDED}']
+        for warning in given_warnings:
+            if warning not in undecided[1:]:  # that one once, however many ends it is about
+                issue(warning)
+        return cls.from_cuts(result)
 
 
 def _nearest_or_outward(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., Optional[bool]],
@@ -383,9 +386,9 @@ def _trig_solves(name: str, c: Cuts, s: Cuts) -> bool:
     with recorded() as given:
         image = functions.apply(name, s, outward=True)
     meets = _meets(image, c)
-    if meets and any(category is PrecisionLimitWarning for category, _ in given):
+    if meets and any(isinstance(w, PrecisionLimitWarning) for w in given):
         if not _meets(_without_given_up(name, s, image), c):
-            warn(PrecisionLimitWarning, _undecided(f'{name}_rev'))
+            warn(PrecisionLimitWarning, _UNDECIDED, op=f'{name}_rev')
     return meets
 
 
@@ -399,7 +402,7 @@ def _without_given_up(name: str, s: Cuts, image: Cuts) -> Cuts:
     for t in (Fraction(cut.value) for cut in s):
         with recorded() as given:
             down = elementary.rounded(name, t, DOWN)
-        if any(category is PrecisionLimitWarning for category, _ in given):
+        if any(isinstance(w, PrecisionLimitWarning) for w in given):
             given_up.append(elementary.rounded(name, t, NEAREST))  # d: far from a midpoint, so no work
         else:
             low.add(down)
@@ -446,17 +449,16 @@ def _any(answers: Iterable[Optional[bool]]) -> Optional[bool]:
     return False if known else None
 
 
-def _undecided(op: str) -> str:
-    """the warning's text, one for every such end of a call: `_reverse` gives it once"""
-    return (f'{op}: the value at an end of x, or at a rounding boundary beside it, is too close to an end of c, or to a '
-            'double, to order within the work budget, so the result may leave out a double that a solution in x rounds '
-            'to, or hold one that none does. to fail instead: warnings.simplefilter("error", PrecisionLimitWarning)')
+# the text of an undecided end, one for every such end of a call: `_reverse` gives it once
+_UNDECIDED = ('the value at an end of x, or at a rounding boundary beside it, is too close to an end of c, or to a '
+              'double, to order within the work budget, so the result may leave out a double that a solution in x rounds '
+              'to, or hold one that none does. to fail instead: warnings.simplefilter("error", PrecisionLimitWarning)')
 
 
 def _decided(op: str, answer: Optional[bool]) -> bool:
     """whether there is a solution: one not known counts as none, with a warning (IV-91)"""
     if answer is None:
-        warn(PrecisionLimitWarning, _undecided(op))
+        warn(PrecisionLimitWarning, _UNDECIDED, op=op)
     return bool(answer)
 
 
@@ -783,8 +785,8 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
         out.append(hull if outward else _to_own_ends(fn, c, part, hull))
         hulled = True
     if hulled:
-        warn(HullWarning, f'{fn.name}: more than {ENUMERATION_CAP} pieces, or infinitely many, so their hull '
-                          f'was returned')
+        warn(HullWarning, f'more than {ENUMERATION_CAP} pieces, or infinitely many, so their hull '
+                          f'was returned', op=fn.name)
     return kernel.union(*out)
 
 

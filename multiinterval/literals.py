@@ -386,8 +386,9 @@ def parse_literal(text: str) -> Literal:
         if decoration == 'com' and (_is_infinite(lo) or _is_infinite(hi)):
             decoration = 'dac'  # the enclosure of a far end reached infinity: as ieee1788's `[1e400]_com`
     if coerced:
-        warn(PowerLimitWarning, f'literal {text!r}: a power of ten or two longer than {elementary.EXACT_RESULT_LIMIT} '
-                                f'bits was not built, so its end is its tightest float enclosure')
+        warn(PowerLimitWarning, f'a power of ten or two longer than {elementary.EXACT_RESULT_LIMIT} '
+                                f'bits was not built, so its end is its tightest float enclosure',
+             op='literal', operands=[repr(text)])
     return Literal(lo, hi, decoration)
 
 

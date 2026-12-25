@@ -104,7 +104,7 @@ def test_empty_operand():
         assert ops.minimum(EMPTY, parse('[1]')) == EMPTY
 
 
-@pytest.mark.parametrize('op, name', [(ops.minimum, 'min'), (ops.maximum, 'max')])
+@pytest.mark.parametrize('op, name', [(ops.minimum, 'minimum'), (ops.maximum, 'maximum')])
 @pytest.mark.parametrize('a, b', [(EMPTY, parse('[1]')), (parse('[1]'), EMPTY), (EMPTY, EMPTY)])
 def test_an_empty_operand_warns_once(op, name, a, b):
     with warnings.catch_warnings(record=True) as seen:

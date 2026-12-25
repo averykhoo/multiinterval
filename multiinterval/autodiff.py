@@ -114,6 +114,7 @@ from itertools import repeat
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import ContextManager
 from typing import Iterator
 from typing import List
 from typing import Optional
@@ -121,6 +122,7 @@ from typing import Tuple
 
 from multiinterval import numpy_compat
 from multiinterval.applicator import WATCH
+from multiinterval.applicator import naming
 from multiinterval.applicator import silenced
 from multiinterval.applicator import warn
 from multiinterval.decorated import DecoratedInterval
@@ -623,6 +625,11 @@ def _worst(d: Any) -> Decoration:
     return d.decoration
 
 
+def _derivative_of(name: str) -> ContextManager[None]:
+    """the warnings of the arithmetic of a derivative rule are about `name`'s derivative (IV-102)"""
+    return naming(f"{name}'s derivative")
+
+
 class Dual:
     """
     a value and its derivative, each a `MultiInterval` (either class) or a `DecoratedInterval`, the
@@ -767,9 +774,10 @@ class Dual:
             return Dual.constant(other)
         return NotImplemented
 
-    def _chain(self, value: Any, factor: Any) -> 'Dual':
-        """a function of self: `value`, and the derivative `factor * self'`"""
-        return _new(value, _times(factor, self._derivative, self._value))
+    def _chain(self, name: str, value: Any, factor: Callable[[], Any]) -> 'Dual':
+        """a function of self: `value`, and the derivative `factor() * self'`, its warnings about `name`'s derivative"""
+        with _derivative_of(name):
+            return _new(value, _times(factor(), self._derivative, self._value))
 
     # ARITHMETIC
 
@@ -778,7 +786,9 @@ class Dual:
         if other is NotImplemented:
             return NotImplemented
         u, du, v, dv = _pair(self, other)
-        return _new(u + v, du + dv)
+        value = u + v
+        with _derivative_of('+'):
+            return _new(value, du + dv)
 
     __radd__ = __add__
 
@@ -787,7 +797,9 @@ class Dual:
         if other is NotImplemented:
             return NotImplemented
         u, du, v, dv = _pair(self, other)
-        return _new(u - v, du - dv)
+        value = u - v
+        with _derivative_of('-'):
+            return _new(value, du - dv)
 
     def __rsub__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -800,11 +812,13 @@ class Dual:
         if other is NotImplemented:
             return NotImplemented
         u, du, v, dv = _pair(self, other)
-        value, d = u * v, du * v + u * dv
-        if (_is_zero(du) and _is_zero(u)) or (_is_zero(dv) and _is_zero(v)):
-            value = _settled(value)
-            if not isinstance(value, Dual):
-                d = _times_zero(d)
+        value = u * v
+        with _derivative_of('*'):
+            d = du * v + u * dv
+            if (_is_zero(du) and _is_zero(u)) or (_is_zero(dv) and _is_zero(v)):
+                value = _settled(value)
+                if not isinstance(value, Dual):
+                    d = _times_zero(d)
         return _new(value, d)
 
     __rmul__ = __mul__
@@ -819,7 +833,8 @@ class Dual:
             return NotImplemented
         u, du, v, dv = _pair(self, other)
         q = u / v
-        return _new(q, _quotient_rule(u, v, q, du, dv))
+        with _derivative_of('/'):
+            return _new(q, _quotient_rule(u, v, q, du, dv))
 
     def __rtruediv__(self, other: Any) -> 'Dual':
         other = self._coerce(other)
@@ -831,19 +846,22 @@ class Dual:
         """`(1 / u)' = -u' / u ** 2`; where the square leaves the doubles, `-u' / u / u` on each side of 0"""
         u, r = self._value, self._value.reciprocal()
         if _in_range((u, u)):
-            return self._chain(r, -1 / u ** 2)
+            return self._chain('reciprocal', r, lambda: -1 / u ** 2)
         du = self._derivative
-        return _new(r, _by_sides(u, lambda u: -du / u / u))
+        with _derivative_of('reciprocal'):
+            return _new(r, _by_sides(u, lambda u: -du / u / u))
 
     def __neg__(self) -> 'Dual':
-        return _new(-self._value, -self._derivative)
+        value = -self._value
+        with _derivative_of('-'):
+            return _new(value, -self._derivative)
 
     def __pos__(self) -> 'Dual':
         return self
 
     def __abs__(self) -> 'Dual':
         """`abs(u)' = sign(u) u'`: at `u = 0` the value 0, which is no derivative (see the module)"""
-        return self._chain(abs(self._value), _sign(self._value))
+        return self._chain('abs', abs(self._value), lambda: _sign(self._value))
 
     def __pow__(self, exponent: Any, modulo: Any = None) -> 'Dual':
         """
@@ -863,8 +881,8 @@ class Dual:
                 n = int(exponent)  # type: ignore[call-overload]  # a foreign real, integral by `_is_integral`
                 if n == 0:
                     return _new(value, _constant(self._value, 0))
-                return self._chain(value, _power_slope(self._value, n))
-            return self._chain(value, _power_slope(self._value, _constant(self._value, exponent)))
+                return self._chain('**', value, lambda: _power_slope(self._value, n))
+            return self._chain('**', value, lambda: _power_slope(self._value, _constant(self._value, exponent)))
         exponent = self._coerce(exponent)
         if exponent is NotImplemented:
             return NotImplemented
@@ -880,11 +898,11 @@ class Dual:
 
     def sqrt(self) -> 'Dual':
         r = self._value.sqrt()
-        return self._chain(r, 1 / (2 * r))
+        return self._chain('sqrt', r, lambda: 1 / (2 * r))
 
     def cbrt(self) -> 'Dual':
         r = self._value.cbrt()
-        return self._chain(r, 1 / (3 * r ** 2))
+        return self._chain('cbrt', r, lambda: 1 / (3 * r ** 2))
 
     def rootn(self, n: int) -> 'Dual':
         u, r = self._value, self._value.rootn(n)  # the core checks n: any Integral but bool
@@ -896,19 +914,20 @@ class Dual:
 
             def slope(u: Any) -> Any:
                 return _times(u.rootn(n), du, u) / n / (0 if n % 2 == 0 and _set(u) and _set(u).sup <= 0 else u)
-            return _new(r, _by_sides(u, slope))
+            with _derivative_of('rootn'):
+                return _new(r, _by_sides(u, slope))
         if n <= 3:
-            return self._chain(r, 1 / (n * r ** (n - 1)))
+            return self._chain('rootn', r, lambda: 1 / (n * r ** (n - 1)))
         if n % 2:
-            return self._chain(r, _root_slope(abs(u), abs(r), n))
-        return self._chain(r, _within(u, 0, math.inf, lambda u: _root_slope(u, r, n)))
+            return self._chain('rootn', r, lambda: _root_slope(abs(u), abs(r), n))
+        return self._chain('rootn', r, lambda: _within(u, 0, math.inf, lambda u: _root_slope(u, r, n)))
 
     def exp(self) -> 'Dual':
         r = self._value.exp()
-        return self._chain(r, r)
+        return self._chain('exp', r, lambda: r)
 
     def expm1(self) -> 'Dual':
-        return self._chain(self._value.expm1(), self._value.exp())
+        return self._chain('expm1', self._value.expm1(), self._value.exp)
 
     def exp2(self) -> 'Dual':
         """`2 ** u log 2`; past 1000 as `2 ** (u / 2) log 2 * 2 ** (u / 2)`, since `2 ** u` overflows first"""
@@ -920,104 +939,110 @@ class Dual:
         def far(u: Any) -> Any:
             half = (u / 2).exp2()
             return half * log2 * half
-        return self._chain(r, _by_magnitude(self._value, 1000.0, near, far, exact=True))
+        return self._chain('exp2', r, lambda: _by_magnitude(self._value, 1000.0, near, far, exact=True))
 
     def exp10(self) -> 'Dual':
         r = self._value.exp10()
-        return self._chain(r, r * _constant(self._value, 10).log())
+        return self._chain('exp10', r, lambda: r * _constant(self._value, 10).log())
 
     def log(self, base: Any = None) -> 'Dual':
         """the natural log, or to a number `base`: `u' / (u log base)`"""
         u = self._value
         if base is None:
-            return self._chain(u.log(), _within(u, 0, math.inf, lambda u: 1 / u))
-        return self._chain(u.log(base), _within(u, 0, math.inf, lambda u: _over_log(u, base)))
+            return self._chain('log', u.log(), lambda: _within(u, 0, math.inf, lambda u: 1 / u))
+        return self._chain('log', u.log(base), lambda: _within(u, 0, math.inf, lambda u: _over_log(u, base)))
 
     def log2(self) -> 'Dual':
         u = self._value
-        return self._chain(u.log2(), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, 2).log())))
+        return self._chain('log2', u.log2(), lambda: _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, 2).log())))
 
     def log10(self) -> 'Dual':
         u = self._value
-        return self._chain(u.log10(), _within(u, 0, math.inf, lambda u: _over_log(u, 10)))
+        return self._chain('log10', u.log10(), lambda: _within(u, 0, math.inf, lambda u: _over_log(u, 10)))
 
     def log1p(self) -> 'Dual':
-        return self._chain(self._value.log1p(), _within(self._value, -1, math.inf, lambda u: 1 / (1 + u)))
+        return self._chain('log1p', self._value.log1p(),
+                           lambda: _within(self._value, -1, math.inf, lambda u: 1 / (1 + u)))
 
     def sin(self) -> 'Dual':
-        return self._chain(self._value.sin(), self._value.cos())
+        return self._chain('sin', self._value.sin(), self._value.cos)
 
     def cos(self) -> 'Dual':
-        return self._chain(self._value.cos(), -self._value.sin())
+        return self._chain('cos', self._value.cos(), lambda: -self._value.sin())
 
     def tan(self) -> 'Dual':
         r = self._value.tan()
-        return self._chain(r, 1 + r ** 2)
+        return self._chain('tan', r, lambda: 1 + r ** 2)
 
     def cot(self) -> 'Dual':
         r = self._value.cot()
-        return self._chain(r, -(1 + r ** 2))
+        return self._chain('cot', r, lambda: -(1 + r ** 2))
 
     def sec(self) -> 'Dual':
         r = self._value.sec()
-        return self._chain(r, r * self._value.tan())
+        return self._chain('sec', r, lambda: r * self._value.tan())
 
     def csc(self) -> 'Dual':
         r = self._value.csc()
-        return self._chain(r, -(r * self._value.cot()))
+        return self._chain('csc', r, lambda: -(r * self._value.cot()))
 
     def asin(self) -> 'Dual':
-        return self._chain(self._value.asin(), 1 / _one_minus_square(self._value).sqrt())
+        return self._chain('asin', self._value.asin(), lambda: 1 / _one_minus_square(self._value).sqrt())
 
     def acos(self) -> 'Dual':
-        return self._chain(self._value.acos(), -1 / _one_minus_square(self._value).sqrt())
+        return self._chain('acos', self._value.acos(), lambda: -1 / _one_minus_square(self._value).sqrt())
 
     def atan(self) -> 'Dual':
         """`u' / (1 + u ** 2)`; where that factor leaves the doubles, `1 / hypot(u, 1)` on each side of `u'`"""
         u = self._value
-        return _new(u.atan(), _times_far(_reciprocal_one_plus_square, _over_hypot_twice, self._derivative, u))
+        value = u.atan()
+        with _derivative_of('atan'):
+            return _new(value, _times_far(_reciprocal_one_plus_square, _over_hypot_twice, self._derivative, u))
 
     def acot(self) -> 'Dual':
         u = self._value
-        return _new(u.acot(), _times_far(lambda u: -_reciprocal_one_plus_square(u),
-                                         lambda du, u: -_over_hypot_twice(du, u), self._derivative, u))
+        value = u.acot()
+        with _derivative_of('acot'):
+            return _new(value, _times_far(lambda u: -_reciprocal_one_plus_square(u),
+                                          lambda du, u: -_over_hypot_twice(du, u), self._derivative, u))
 
     def sinh(self) -> 'Dual':
-        return self._chain(self._value.sinh(), self._value.cosh())
+        return self._chain('sinh', self._value.sinh(), self._value.cosh)
 
     def cosh(self) -> 'Dual':
-        return self._chain(self._value.cosh(), self._value.sinh())
+        return self._chain('cosh', self._value.cosh(), self._value.sinh)
 
     def tanh(self) -> 'Dual':
         """`sech(u) ** 2`: `1 - tanh(u) ** 2` cancels, to 0 from about 19 on"""
-        return self._chain(self._value.tanh(), self._value.sech() ** 2)
+        return self._chain('tanh', self._value.tanh(), lambda: self._value.sech() ** 2)
 
     def coth(self) -> 'Dual':
         """`-csch(u) ** 2`: `1 - coth(u) ** 2` cancels, as tanh's"""
-        return self._chain(self._value.coth(), -self._value.csch() ** 2)
+        return self._chain('coth', self._value.coth(), lambda: -self._value.csch() ** 2)
 
     def sech(self) -> 'Dual':
         r = self._value.sech()
-        return self._chain(r, -(r * self._value.tanh()))
+        return self._chain('sech', r, lambda: -(r * self._value.tanh()))
 
     def csch(self) -> 'Dual':
         r = self._value.csch()
-        return self._chain(r, -(r * self._value.coth()))
+        return self._chain('csch', r, lambda: -(r * self._value.coth()))
 
     def asinh(self) -> 'Dual':
         """`1 / sqrt(u ** 2 + 1)`; where the square leaves the doubles, `1 / hypot(u, 1)`"""
-        return self._chain(self._value.asinh(), _by_magnitude(self._value, _SQUARE, lambda u: 1 / (u ** 2 + 1).sqrt(),
-                                                              lambda u: 1 / _hypot_one(u)))
+        return self._chain('asinh', self._value.asinh(), lambda: _by_magnitude(
+            self._value, _SQUARE, lambda u: 1 / (u ** 2 + 1).sqrt(), lambda u: 1 / _hypot_one(u)))
 
     def acosh(self) -> 'Dual':
         """`1 / sqrt(u ** 2 - 1)`; where the square leaves the doubles, `1 / sqrt(u - 1) / sqrt(u + 1)`"""
         def factor(u: Any) -> Any:
             return _by_magnitude(u, _SQUARE, lambda u: 1 / (-_one_minus_square(u)).sqrt(),
                                  lambda u: 1 / (u - 1).sqrt() / (u + 1).sqrt())
-        return self._chain(self._value.acosh(), _within(self._value, 1, math.inf, factor))
+        return self._chain('acosh', self._value.acosh(), lambda: _within(self._value, 1, math.inf, factor))
 
     def atanh(self) -> 'Dual':
-        return self._chain(self._value.atanh(), _within(self._value, -1, 1, lambda u: 1 / _one_minus_square(u)))
+        return self._chain('atanh', self._value.atanh(),
+                           lambda: _within(self._value, -1, 1, lambda u: 1 / _one_minus_square(u)))
 
     def acoth(self) -> 'Dual':
         """`1 / (1 - u ** 2)`; where the square leaves the doubles, `1 / (1 - u) / (1 + u)`, and `u'` between the two
@@ -1025,7 +1050,9 @@ class Dual:
         def factor(u: Any) -> Any:
             return _by_magnitude(u, _SQUARE, lambda u: 1 / _one_minus_square(u), lambda u: 1 / (1 - u) / (1 + u))
         u = self._value
-        return _new(u.acoth(), _times_far(lambda u: _within(u, 1, -1, factor),
+        value = u.acoth()
+        with _derivative_of('acoth'):
+            return _new(value, _times_far(lambda u: _within(u, 1, -1, factor),
                                           lambda du, u: 1 / (1 - u) * du * (1 / (1 + u)), self._derivative, u))
 
 
@@ -1628,10 +1655,11 @@ def _pow(base: Dual, exponent: Dual) -> Dual:
         return _scaled_power(u, v, value, lambda v: v,
                              lambda x, v: dv * (log() if x is u else x.log()) + v * du / x)
 
-    if not isinstance(du, _Tangent) and not isinstance(dv, _Tangent):
-        return _new(value, rule(du, dv))
-    like = du if isinstance(du, _Tangent) else dv
-    return _new(value, like._made([rule(a, b) for a, b in _both(du, dv)], dv if like is du else du))
+    with _derivative_of('**'):
+        if not isinstance(du, _Tangent) and not isinstance(dv, _Tangent):
+            return _new(value, rule(du, dv))
+        like = du if isinstance(du, _Tangent) else dv
+        return _new(value, like._made([rule(a, b) for a, b in _both(du, dv)], dv if like is du else du))
 
 
 def _seeds(box: Tuple[Any, ...], run: _Pass, seeds: Any) -> List[Dual]:
