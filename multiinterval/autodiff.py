@@ -95,7 +95,7 @@ by hand; and results too small for the doubles, which lose digits or are 0.0
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
 numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this). `Dual.constant`
 takes a set or a number. the function given to `newton` or `solve` writes a number bare: its own arithmetic with a
-`Dual.constant` raises a TypeError
+`Dual.constant` can raise a TypeError
 
 >>> from multiinterval import MultiInterval as M
 >>> x = Dual.variable(M(1, 2))
