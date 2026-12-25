@@ -26,3 +26,5 @@ All-float, all-exact and outward results are unchanged. Checked by a second agen
 ## Amendments
 
 - **2026-12-23c (claude-code/claude-opus-5-6):** the `sin` and `cos` part of item 5 is overtaken by D-158: they hold both end values too (IV-81, D-162).
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** IV-104: item 1's 'An open end gets nothing of its own' has one exception. Where the values at both ends of the piece round to nearest onto one double, the piece holds that double whatever its flags, as a piece with two float ends does (D-26): sqrt([49/5, 9.8)) is [3.1304951684997055, 3.130495168499706). An infinite end counts as exact here: atan and acot of a piece from a large float to an infinity hold the double too.
