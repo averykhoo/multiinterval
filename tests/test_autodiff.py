@@ -45,6 +45,7 @@ from multiinterval import OutwardMultiInterval
 from multiinterval import kernel
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import _constant
+from multiinterval.autodiff import _in_class_of
 from multiinterval.autodiff import derivative
 from multiinterval.autodiff import gradient
 from multiinterval.errors import EmptySetPropagationWarning
@@ -1150,6 +1151,31 @@ def test_a_nearest_constant_in_a_power_keeps_an_outward_enclosure(number, op, de
     x = Dual.variable(DecoratedInterval(O(0.1, 0.7)) if decorate else O(0.1, 0.7))
     got, want = op(Dual.constant(of(MultiInterval)), x), op(Dual.constant(of(O)), x)
     assert got == want
+
+
+class _Subclass(O):
+    """a user's subclass of the outward class"""
+
+
+@pytest.mark.parametrize('op', [
+    lambda c, x: 0.5 ** x, lambda c, x: c ** x, lambda c, x: x ** c, lambda c, x: (c ** x) * (x ** c)])
+@pytest.mark.parametrize('constant', [_Subclass, MultiInterval])
+def test_a_power_keeps_a_users_subclass(op, constant):
+    """IV-99: beside a box of a user's subclass of the outward class, a power's derivative has that class"""
+    box = _Subclass(0.3, 0.7)
+    c = constant(0.5)
+    assert type(op(c, box)) is _Subclass
+    assert type(derivative(lambda x: op(c, x), box)) is _Subclass
+    decorated = derivative(lambda x: op(DecoratedInterval(c), x), DecoratedInterval(box))
+    assert type(decorated.interval) is _Subclass
+
+
+@pytest.mark.parametrize('cls', [O, _Subclass])
+def test_an_outward_part_of_a_power_is_left_as_it_is(cls):
+    """IV-99: only a nearest set changes class; an outward part keeps its own beside a value of another"""
+    part = cls(0.5)
+    assert _in_class_of(_Subclass(0.3, 0.7), part) is part
+    assert _in_class_of(O(0.3, 0.7), part) is part
 
 
 def test_kinds_do_not_mix():

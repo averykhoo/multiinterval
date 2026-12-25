@@ -94,7 +94,8 @@ by hand; and results too small for the doubles, which lose digits or are 0.0
 
 a number or a bare interval in an op is a constant, with derivative `[0]`; a decorated `Dual` takes
 numbers as constants (a `DecoratedInterval` refuses a bare `MultiInterval`, and so does this). `Dual.constant`
-takes a set or a number
+takes a set or a number. the function given to `newton` or `solve` writes a number bare: its own arithmetic with a
+`Dual.constant` raises a TypeError
 
 >>> from multiinterval import MultiInterval as M
 >>> x = Dual.variable(M(1, 2))
@@ -1609,14 +1610,17 @@ def _exponent_slope(u: Any, v: Any, value: Any) -> Any:
 
 def _in_class_of(value: Any, part: Any) -> Any:
     """
-    `part`, a set of pow's base or exponent, as an `OutwardMultiInterval` where `value` is one: the chain rule takes
-    `log u` and `v - 1` of one alone, which a nearest set would round to nearest (IV-99). a Dual stays as it is
+    `part`, a set of pow's base or exponent, in `value`'s class where `value` is an `OutwardMultiInterval` and `part`
+    is not: the chain rule takes `log u` and `v - 1` of one alone, which a nearest set would round to nearest
+    (IV-99). an outward part keeps its class, a user's subclass too, and a Dual stays as it is
     """
     while isinstance(value, Dual):
         value = value._value
     if isinstance(part, Dual) or not isinstance(_set(value), OutwardMultiInterval):
         return part
-    outward = OutwardMultiInterval.from_cuts(_set(part).cuts)
+    if isinstance(_set(part), OutwardMultiInterval):
+        return part
+    outward = type(_set(value)).from_cuts(_set(part).cuts)
     return DecoratedInterval(outward, part.decoration) if isinstance(part, DecoratedInterval) else outward
 
 

@@ -202,8 +202,9 @@ Interval(float('-inf'), float('inf'))
   the reverse ops take `DecoratedInterval` operands too and decorate the result trv, as 1788 does
 * **autodiff** (M15): `Dual.variable(X)` and the ops on it (`+ - * / **`, `abs`, `reciprocal`, the
   elementary functions of one argument) carry a derivative beside the value, each a set, by the chain rule over the
-  library's own ops (`Dual.constant(c)`, for a set or a number, is a constant); `derivative(f, X)` encloses `f'`
-  at the points of `X` where every op of `f` is differentiable at its argument. elsewhere `f'` can be missing, even where `f` itself is differentiable
+  library's own ops (`Dual.constant(c)`, for a set or a number, is a constant; in the function given to `newton` or
+  `solve`, write a number bare); `derivative(f, X)` encloses `f'` at the points of `X` where every op of `f` is
+  differentiable at its argument. elsewhere `f'` can be missing, even where `f` itself is differentiable
   (`x.cbrt() * x` at 0 gives `{}`, not 0). with `DecoratedInterval` parts the decorations prove `f` C¹ on
   `X` (dac or better on both), so nothing is missing, except at an isolated point of `X`, where every function
   is continuous (`abs` at `[0]` alone is dac); an enclosure of `f'` alone does not. points outside an op's domain give
