@@ -772,6 +772,7 @@ def test_package_exports_unchanged():
         'MultiInterval', 'OutwardMultiInterval', 'EMPTY', 'REALS', 'Size', 'Builder', 'TruthSet', 'Allen',
         'Cut', 'Side', 'IntervalWarning', 'EmptySetPropagationWarning', 'DomainClippedWarning',
         'IndeterminateResultWarning', 'HullWarning', 'PowerLimitWarning', 'PrecisionLimitWarning', 'sum_', 'sum_abs', 'sum_sqr', 'dot',
+        'StepLimitWarning',  # IV-100
         # M13e: the reverse ops (multiinterval/reverse.py)
         'sqr_rev', 'abs_rev', 'pown_rev', 'cosh_rev',
         'mul_rev',

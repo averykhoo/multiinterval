@@ -11,6 +11,7 @@ values would lose a zero there, `abs(x) + x / 2 - 1/4`); close zeros are not cla
 unbounded input and multi-piece input
 """
 import math
+import warnings
 from decimal import Decimal
 from fractions import Fraction
 
@@ -25,6 +26,7 @@ from multiinterval import DecoratedInterval
 from multiinterval import MultiInterval
 from multiinterval import OutwardMultiInterval
 from multiinterval import REALS
+from multiinterval import StepLimitWarning
 from multiinterval import solver
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import derivative
@@ -538,3 +540,69 @@ def _hull(root):
     """the first coordinate of a `Root` or a `RootBox`, both ends closed"""
     s = root.interval if isinstance(root, Root) else root.box[0]
     return M(s.inf, s.sup)
+
+
+# RUNNING OUT OF max_steps (IV-100)
+
+def _flat(x):
+    return x * 0  # zero everywhere: a continuum, never finished
+
+
+def _squares(x, y):
+    return x * 0, y * 0
+
+
+STEP_CALLS = {'newton': lambda **kw: newton(_flat, M(-1, 1), **kw),
+              'solve, one variable': lambda **kw: solve(lambda x: (_flat(x),), [M(-1, 1)], **kw),
+              'solve, two': lambda **kw: solve(_squares, [M(-1, 1)] * 2, **kw)}
+
+
+@pytest.mark.parametrize('call', STEP_CALLS.values(), ids=STEP_CALLS)
+def test_running_out_of_the_default_max_steps_warns_once_at_the_caller(call, monkeypatch):
+    """one `StepLimitWarning` a call, at the line that called, for the default limit or more. the default is
+    lowered for the test: the rule is read from `_MAX_STEPS` when the call stops"""
+    monkeypatch.setattr(solver, '_MAX_STEPS', 30)
+    with pytest.warns(StepLimitWarning, match='reached max_steps') as caught:
+        roots = call(max_steps=30)
+    assert [(w.category, w.filename) for w in caught] == [(StepLimitWarning, __file__)]
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', StepLimitWarning)
+        assert call(max_steps=30) == roots
+    with pytest.warns(StepLimitWarning):
+        call(max_steps=31)
+
+
+@pytest.mark.parametrize('call', STEP_CALLS.values(), ids=STEP_CALLS)
+def test_a_max_steps_below_the_default_is_silent(call):
+    """the caller's own budget (the gate makes the library's warnings errors, so one here fails)"""
+    assert call(max_steps=1) and call(max_steps=200)
+
+
+def test_the_default_max_steps_warns():
+    """the signature's own default, and `tol` = 0 so that nothing is narrow enough to output"""
+    with pytest.warns(StepLimitWarning) as caught:
+        roots = newton(_flat, M(-1, 1), tol=0)
+    assert len(caught) == 1 and caught[0].filename == __file__
+    assert _hull(roots[0]).inf == -1 and max(r.interval.sup for r in roots) == 1
+
+
+def test_a_finished_call_does_not_warn(monkeypatch):
+    """a call whose last piece is the limit's last has nothing left, so it says nothing (`abs(x)` on [-1, 1]: how
+    many pieces it takes is found first)"""
+    pieces = 1
+    while newton(abs, M(-1, 1), max_steps=pieces) != newton(abs, M(-1, 1)):
+        pieces += 1
+    monkeypatch.setattr(solver, '_MAX_STEPS', 1)
+    with pytest.warns(StepLimitWarning):
+        newton(abs, M(-1, 1), max_steps=pieces - 1)
+    assert newton(abs, M(-1, 1), max_steps=pieces) == newton(abs, M(-1, 1), max_steps=math.inf)
+
+
+def test_a_step_limit_inside_the_function_of_another_solver_is_silent(monkeypatch):
+    """the library's warnings inside f are not the caller's"""
+    monkeypatch.setattr(solver, '_MAX_STEPS', 5)
+
+    def f(x):
+        newton(_flat, M(-1, 1), max_steps=5)
+        return x - 1
+    assert newton(f, M(0, 3), max_steps=math.inf)
