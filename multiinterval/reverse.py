@@ -813,8 +813,8 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
     round onto
 
     where all ends of c round by one rule (floats to nearest, or every end outward), the first branch met has the hull's
-    end: the solutions of a later one are above it (walking up), so they round to no less. to nearest, with floats and
-    exact numbers mixed in c, a later branch m can start one double below it, where its low end is exact, so rounded
+    end value: the solutions of a later one are above it (walking up), so they round to no less. to nearest, with floats
+    and exact numbers mixed in c, a later branch m can start one double below it, where its low end is exact, so rounded
     down, and that of k, the first branch met, was rounded to nearest (IV-88). so the pieces of c that are not of floats
     alone take the union of k, k + 1 and k + 2, which has the hull's end. for let m' be the one of k + 1 and k + 2 with
     m's parity, and take the piece of c that gives m its low end:
@@ -826,9 +826,11 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
       high end is e, so is its low end, and the preimage is squeezed onto the point e, which x holds
 
     the pieces of floats are walked apart, so that they end as they do alone: where sin's exact 1 cuts one, the enclosure
-    of its solution in the next branch would move the end, with no solution beyond it. they are not walked from an end
-    where the hull of the others is already the piece's own: nothing in the piece is past that, and their walk is the
-    slow one (0.9 s at 1e300, as for the floats alone)
+    of its solution in the next branch would move the end, with no solution beyond it. its closedness is taken (IV-75):
+    that cut rounds the end of k outward, so open, where k + 1 or k + 2 (by the parity argument above) may hold the double
+    itself, as the union of the branches does. so for a c reaching an end of the image, an open end is closed if one of
+    the two holds it. they are not walked from an end where the hull of the others is already the piece's own: nothing in
+    the piece is past that, and their walk is the slow one (0.9 s at 1e300, as for the floats alone)
 
     the hull of the branches can still leave out an end of the piece itself: `_to_own_ends`
     """
@@ -844,6 +846,8 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
             by_floats = _periodic_hull(fn, kernel.normalize(floats), part, first, last, outward)
             return kernel.hull(kernel.union(found, kernel.intersection(by_floats, part)))
     more = 2 if not outward and ops.mixed(c) else 0  # branches to take after the first one met
+    # whether c reaches an end of the image, where the cut to it is exact and so rounds a branch's end outward
+    cut = not outward and (c[0].value <= fn.image[0].value or c[-1].value >= fn.image[-1].value)
     preimages = {}
 
     def preimage(k: int) -> Cuts:
@@ -856,8 +860,13 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
         while kernel.intersection(preimage(k), back) or kernel.intersection(preimage(k + step), back):
             found = kernel.intersection(preimage(k), part)
             if found:
-                return kernel.union(found, *(kernel.intersection(preimage(k + n * step), part)
-                                             for n in range(1, more + 1)))
+                found = kernel.union(found, *(kernel.intersection(preimage(k + n * step), part)
+                                              for n in range(1, more + 1)))
+                end = found[0 if step == 1 else -1].value
+                if cut and not kernel.contains_point(found, end) and any(
+                        kernel.contains_point(kernel.intersection(preimage(k + n * step), part), end) for n in (1, 2)):
+                    found = kernel.union(found, _one(end, end))  # held by a later branch: the flag alone
+                return found
             k += step
         return kernel.EMPTY
 
