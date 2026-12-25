@@ -23,14 +23,13 @@ write that heading by hand.
 - Release 2.2.0: the owner pushes the tag from their own machine, the cloud cannot.
 - No decision awaits review: D-166 was accepted with that change (D-168).
 - IV-93 (D-171) and the two derivative warnings (D-172; IV-98 closed, IV-92 keeps the real fix): built and verified,
-  on the branch, not on `master`: that merge needs the owner's go. ci, macos and fuzz x10 are green at `4f60cea`.
-- Left on the board: IV-75 (NOW only because NOW holds one; item 1, D-26's), IV-94 (after 2.2.0), IV-21 (the gmpy2 3
+  on the branch, not yet on `master` (ASK-16). ci, macos and fuzz x10 are green at `4f60cea`.
+- Left on the board: IV-75 (item 1, D-26's), IV-94 (after 2.2.0), IV-21 (the gmpy2 3
   check only), IV-66, IV-92.
-- Asked in chat, unanswered (the Fable behaviour review, nothing blocks 2.2.0). Before the release: (1) sum up and
-  group the CHANGELOG's Unreleased; (2) `Dual.constant(2.0)` raises TypeError; (3) stop documenting the 3-tuple
-  `from_pieces` form. Later, on the board: (4) `newton` on a continuum returns thousands of roots with no signal;
-  (5) operands in a warning's text defeat Python's dedupe; (6) warnings name internal ops (`div`, `floor`);
-  (7) for 3.0, `MI(1) == 1` is False (D-40).
+- ASK-15 / D-173 (the Fable behaviour review): IV-99 to IV-102, IV-104 (a regression on `master` since IV-87),
+  IV-105 and the wide-`x` hull end of IV-75 are built and verified, on the branch. ASK-16 lets them merge into
+  `master` once ci and fuzz are green on that code. 2.2.0 is not covered: ask first. For 3.0: IV-103.
+- Owner's choices, not urgent: IV-106 (the solving double at an open end), IV-75 item 1 (D-26).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
   lint (D-146).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the

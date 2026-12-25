@@ -926,7 +926,8 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     a branch's rounded preimage is `round(j pi + C)`, one constant C and one rounding direction per end
     (the branches: `_SIN`, `_COS`, `_TAN`), so it only moves inward as j does; and an end lying on the
     ray's own end that is closed stays closed while it lies there (its flag is constant, or its piece
-    is squeezed onto that one double, and stays squeezed). an end moved out to hold an exact end's solution (`reaching`)
+    is squeezed onto that one double, and stays squeezed; a squeezed piece may close an open end, never open
+    a closed one). an end moved out to hold an exact end's solution (`reaching`)
     is the outer of two such ends, so all of this holds for it. so per parity `misses` holds up to some j and
     never after it, and over all j so does "j and j + step both miss". the ray is closed at its
     infinite end: past the doubles a branch rounds onto that infinity, which must not count as missing

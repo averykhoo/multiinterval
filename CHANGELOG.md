@@ -88,7 +88,9 @@ where a bullet says otherwise.
   * the one-argument functions, `rootn` and `log` to a base of a piece with one float and one exact end:
     `MultiInterval(Fraction(49, 5), 9.8).sqrt()` is `[3.1304951684997055, 3.130495168499706)`, was
     `[3.1304951684997055]`; also past the doubles (`MultiInterval(1e18, 10**30).exp()` is `(1.7976931348623157e+308,
-    inf]`, was `[inf]`). `asin` and `acos` of a piece that reaches past ±1 can still miss it (IV-85).
+    inf]`, was `[inf]`). `asin` and `acos` of a piece that reaches past ±1 can still miss it.
+    a double that both ends round to is held whatever the flags, as for a piece with two float ends:
+    `MultiInterval(1e17, math.inf, start_closed=False).atan()` starts closed, was open (IV-85, IV-104).
   * `sin` and `cos` of such a piece with an extremum inside: `MultiInterval(-0.3, Fraction(3, 10)).cos()` is
     `[0.955336489125606, 1]`, was `(0.955336489125606, 1]`. an exact end with a very long denominator is now fast and
     warns no `PrecisionLimitWarning` (IV-81).
@@ -104,8 +106,8 @@ where a bullet says otherwise.
     second one from outside `x` (IV-74, IV-75).
   * the same ops, but for `mul_rev` and the two `pow_rev`, no longer lose the solution at a closed end of a piece with
     one float and one exact end: `sqr_rev(MultiInterval(Fraction(4, 5), 0.8), MultiInterval(0, 1))` is
-    `[0.8944271909999159, 0.894427190999916)`, was `[0.8944271909999159]`. a double that both ends
-    round to is held, as for a piece with two float ends (IV-87, IV-104).
+    `[0.8944271909999159, 0.894427190999916)`, was `[0.8944271909999159]`. a double that both ends round to is held
+    whatever the flags, as for a piece with two float ends (IV-87, IV-104).
   * the hull `sin_rev`, `cos_rev` and `tan_rev` give for a wide `x` (more than 1000 pieces), with a float operand, holds
     each closed end of `x` that is a solution and no longer ends short of one:
     `sin_rev(MultiInterval(0.5068854299491697, Fraction(9, 10), start_closed=False), MultiInterval(0, 7000))` ends at
