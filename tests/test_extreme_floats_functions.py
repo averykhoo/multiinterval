@@ -383,6 +383,13 @@ def _rounds_onto(sign, d) -> bool:
     return above_low and below_high
 
 
+def _rounds_only_onto(sign, d) -> bool:
+    """the nearest double to the value is d, and no other is as near"""
+    above_low = d == -INF or sign(_midpoint(_next_down(d), d)) < 0
+    below_high = d == INF or sign(_midpoint(d, _next_up(d))) > 0
+    return above_low and below_high
+
+
 def _nearest_holds(result, sign) -> bool:
     """the nearest double to the value is in the closure of a piece of the result (its ends are doubles)"""
     for lo, _, hi, _ in pieces(result.cuts):
@@ -416,9 +423,14 @@ def _check_mixed_end(own, other, end, closed, want, flags, where):
     """
     `_check_end` to nearest for a piece with one float and one exact end, each `(sign, x, closed)`, but where the end is
     what f at the other operand end gives (IV-85): the enclosure of a closed exact end, further out than the float end's
-    double, or the double of a closed float end, which closes the enclosure's bound it is equal to
+    double, or the double of a closed float end, which closes the enclosure's bound it is equal to. a double that f at
+    both operand ends rounds onto is held, so closed, whatever the operand's flags (IV-104)
     """
     (sign, x, x_closed), (other_sign, y, y_closed) = own, other
+    if isinstance(end, float) and _rounds_onto(sign, end) and _rounds_onto(other_sign, end):
+        if flags and _rounds_only_onto(sign, end) and _rounds_only_onto(other_sign, end):
+            assert closed, f'{where}: both ends round to {end!r}, which is left out'
+        flags = False
     if _finite_float(x):
         if not _rounds_onto(sign, end):
             assert y_closed, f'{where}: {end!r} is not the nearest double to f({x!r}), and the exact end is open'
@@ -536,6 +548,11 @@ def test_ends_are_sharp_where_monotone(case, rng):
     ('acos', normalize([piece(-1.0, -0.9999999999999999)])),
     ('acot', normalize([piece(-1.5e-323, 0, False, True)])),  # IV-85: reaches on to acot(0)'s enclosure
     ('atan', normalize([piece(2.3, Fraction(23, 10))])),
+    # IV-104: both ends round onto one double, inf or 0.0 too, and at -1075.0 as a tie: it is held
+    ('atan', normalize([piece(-1e154, -10**20, False, True)])),
+    ('exp10', normalize([piece(308.25471555991675, 10**20, False, True)])),
+    ('sinh', normalize([piece(-10**20, -9.999999999999997e+19, True, False)])),
+    ('exp2', normalize([piece(-10**20, -1075.0, True, False)])),
 ])
 def test_ends_are_sharp_where_the_fuzz_looked(name, a):
     _check_sharp(name, None, a)
