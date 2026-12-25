@@ -69,9 +69,9 @@ FAR = 10 ** 9
      '{ (-0.894427190999916, -0.8944271909999159] , [0.8944271909999159, 0.894427190999916) }'),
     (lambda: sqr_rev(_piece(F(4, 5), 0.8), M(0, 1)), '[0.8944271909999159, 0.894427190999916)'),
     (lambda: pown_rev(_piece(F(49, 5), 9.8), 2, M(0, 9)), '[3.1304951684997055, 3.130495168499706)'),
-    # an open exact end widens nothing; an open float end is not made closed
+    # an open exact end widens nothing; an open float end stays open unless both solutions round onto it (IV-104)
     (lambda: sqr_rev(_piece(F(49, 5), 9.8, False, True), M(0, 9)), '[3.1304951684997055]'),
-    (lambda: sqr_rev(_piece(F(49, 5), 9.8, True, False), M(0, 9)), '(3.1304951684997055, 3.130495168499706)'),
+    (lambda: sqr_rev(_piece(F(49, 5), 9.8, True, False), M(0, 9)), '[3.1304951684997055, 3.130495168499706)'),
     # a falling branch: the ends swap
     (lambda: pown_rev(_piece(F(1, 5), 0.2), -2, M(0, 9)), '(2.2360679774997894, 2.23606797749979]'),
     # a rational solution is exact, and ends that rounding crossed keep their flags
@@ -175,7 +175,7 @@ def _expected(name, n, c, x, among=lambda k: True):
     """
     the preimage to nearest, before x cuts it, from the solutions' values: each piece of c on each branch runs between
     the solutions at its two ends, each rounded by its own type, and in a piece with one float and one exact end out to
-    whatever a closed end gives alone. also the exact preimage in x's reach, as pieces of its true ends. `among`
+    whatever a closed end gives alone, and the double both solutions round to where they round to one (IV-104). also the exact preimage in x's reach, as pieces of its true ends. `among`
     picks the branches
     """
     rounded, true = [], []
@@ -195,6 +195,9 @@ def _expected(name, n, c, x, among=lambda k: True):
                         if closed:
                             start = _outer(start, image_alone[0], -1)
                             end = _outer(end, image_alone[1], 1)
+                nearest = {elementary.round_rational(t, 0) if abs(t) != INF else t for (t, _), _, _ in at}
+                if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):
+                    start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
                 if start[0] == end[0]:
                     rounded.append(kernel.piece(start[0], end[0]))
                 else:
@@ -538,3 +541,101 @@ def test_two_parts_of_x_with_one_enclosure_hold_one_solution():
     c = M(1, 1.0000000000000002, start_closed=False) | M(1.0000000000000004, F(9007199254740997, 9007199254740992),
                                                          start_closed=False)
     _check('pown', 2, c, M(1 + F(1, 10 ** 40), INF))
+
+
+# SQUEEZED ONTO ONE DOUBLE (IV-104, D-26): where both ends of a mixed piece round to nearest onto d, d is held
+
+def _nearest_in_the_branch_of(name, n, d, v):
+    """the double nearest the t with f(t) = v on the branch that holds d, by MPFR; None where it has none"""
+    gmpy2 = _gmpy2()
+    with gmpy2.context(precision=BITS):
+        w = gmpy2.mpq(v.numerator, v.denominator) if isinstance(v, F) else gmpy2.mpq(*v.as_integer_ratio())
+        sign = -1 if d < 0 else 1
+        if name == 'sqr':
+            return None if w < 0 else sign * float(gmpy2.sqrt(w))
+        if name == 'cosh':
+            return None if w < 1 else sign * float(gmpy2.acosh(w))
+        if name == 'pown':
+            if (w < 0) != (n % 2 == 1 and d < 0) or w == 0:
+                return None
+            root = gmpy2.rootn(abs(w), abs(n))
+            return sign * float(1 / root if n < 0 else root)
+        if name != 'tan' and abs(w) > 1:
+            return None
+        pi, t = gmpy2.const_pi(), gmpy2.mpfr(d)
+        if name == 'cos':
+            k = int(gmpy2.floor(t / pi))
+            return float(k * pi + gmpy2.acos(w) if k % 2 == 0 else (k + 1) * pi - gmpy2.acos(w))
+        k = int(gmpy2.rint(t / pi))
+        return float(k * pi + (-1) ** (k if name == 'sin' else 0) * (gmpy2.asin if name == 'sin' else gmpy2.atan)(w))
+
+
+def _steps(v, k):
+    for _ in range(abs(k)):
+        v = math.nextafter(v, INF if k > 0 else -INF)
+    return v
+
+
+def _mixed_near_of(v):
+    """the fallback: the double below v and the exact number above it"""
+    return math.nextafter(v, -INF), True, F(v) + F(1, 3) * F(math.ulp(v)), True
+
+
+@st.composite
+def _mixed_near(draw, v):
+    """a piece with one float and one exact end, both within a few doubles of v"""
+    near = _steps(v, draw(st.integers(-3, 3)))
+    exact = F(v) + F(draw(st.integers(-40, 40)), 10) * F(math.ulp(v))
+    lo, hi = sorted([near, exact], key=F)
+    if F(lo) == F(hi):  # one number is a point, not a mixed piece
+        return _mixed_near_of(v)
+    return lo, draw(st.booleans()), hi, draw(st.booleans())
+
+
+@pytest.mark.parametrize('name, n', [('sqr', None), ('cosh', None), ('pown', 2), ('pown', 3), ('pown', -2),
+                                     ('pown', -3), ('sin', None), ('cos', None), ('tan', None)])
+@settings(max_examples=100, deadline=None)
+@given(data=st.data())
+def test_a_branch_squeezed_onto_one_double_keeps_it(name, n, data):
+    d = data.draw(st.floats(0.05, 20)) * data.draw(st.sampled_from([1, -1]))
+    if name in PERIODIC and data.draw(st.booleans()):  # far out a whole branch is narrower than a gap of doubles
+        d *= data.draw(st.sampled_from([1e17, 1e18, 1e20, 1e300]))
+    f = {'sqr': lambda t: t * t, 'pown': lambda t: t ** n, 'cosh': math.cosh, 'sin': math.sin, 'cos': math.cos,
+         'tan': math.tan}[name]
+    lo, lo_closed, hi, hi_closed = data.draw(_mixed_near(f(d)))
+    if name in ('sin', 'cos') and abs(d) > 1e16 and data.draw(st.booleans()):  # any two ends squeeze out here
+        lo, hi = F(data.draw(st.integers(-99, -1)), 100), data.draw(st.floats(0.01, 0.99))
+    if not all(_nearest_in_the_branch_of(name, n, d, v) == d for v in (lo, hi)):
+        return
+    c = M(lo, hi, start_closed=lo_closed, end_closed=hi_closed)
+    got = _rev(name, n, c, M(math.nextafter(d, -INF), math.nextafter(d, INF)))
+    assert d in got, (str(c), got)
+
+
+FORWARD = ('sqrt', 'exp', 'log', 'atan', 'sinh', 'tanh', 'sin', 'cos', 'tan', 'sec')
+
+
+@pytest.mark.parametrize('name', FORWARD)
+@settings(max_examples=100, deadline=None)
+@given(data=st.data())
+def test_a_function_of_a_piece_squeezed_onto_one_double_keeps_it(name, data):
+    gmpy2 = _gmpy2()
+    lo, lo_closed, hi, hi_closed = data.draw(_mixed_near(data.draw(st.floats(0.05, 20))))
+    with gmpy2.context(precision=BITS):
+        values = {float(getattr(gmpy2, name)(gmpy2.mpq(*v.as_integer_ratio()))) for v in (lo, hi)}
+    if len(values) == 1:
+        got = getattr(M(lo, hi, start_closed=lo_closed, end_closed=hi_closed), name)()
+        assert all(d in got for d in values), got
+
+
+@pytest.mark.parametrize('hi', [0.3, 0.9])
+def test_narrow_far_x_keeps_its_solutions(hi):
+    """every double of x that solves: each branch near is narrower than the gap between two of them"""
+    gmpy2 = _gmpy2()
+    c, x = _piece(F(-4, 5), hi, True, False), M(1e17, 1.000000000000004e17)
+    got = _rev('cos', None, c, x)
+    with gmpy2.context(precision=200):
+        solving = [d for d in (1e17 + 16 * i for i in range(26))
+                   if gmpy2.mpq(-4, 5) <= gmpy2.cos(gmpy2.mpfr(d)) < gmpy2.mpq(hi)]
+    assert len(solving) == {0.3: 10, 0.9: 15}[hi]
+    assert [d for d in solving if d not in got] == []
