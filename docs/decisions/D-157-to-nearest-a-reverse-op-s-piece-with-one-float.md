@@ -27,3 +27,5 @@ Left: IV-88 (a periodic hull far out, with several pieces). All-float, all-exact
 - **2026-12-23c (claude-code/claude-opus-5-6):** "Left: IV-88" is done: a periodic hull of a mixed c holds the solutions at the closed ends of x (IV-88, D-158, D-163).
 
 - **2026-12-23c (claude-code/claude-opus-5-6):** IV-93 (D-171, 2026-12-24): 'all-float unchanged' no longer holds for the hulls of sin_rev, cos_rev and tan_rev: to nearest they hold each closed end of x that is a solution, with any c.
+
+- **2026-12-23c (claude-code/claude-opus-5-6):** IV-104: by the same exception to D-155 item 1, a branch whose two solutions round onto one double holds it whatever the flags. So a narrow far x keeps the solutions that sin_rev, cos_rev and tan_rev had lost since IV-87. Item 3 is unchanged, and it can now apply where the newly held double is that part's solution: the double at an open end of x is then no longer added.
