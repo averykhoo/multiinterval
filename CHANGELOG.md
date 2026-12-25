@@ -2,90 +2,298 @@
 
 ## Unreleased
 
-- results change: to nearest, `cos` and `sin` of a `MultiInterval` whose piece has float ends keep the value at a closed end, where it is the same double as at an open one: `MultiInterval(0.0, 2 * math.pi, start_closed=False).cos()` is `[-1, 1.0]`, was `[-1, 1.0)`. Only flags close; exact and mixed operands and `OutwardMultiInterval` give the same results (IV-93).
-- results change: to nearest, the hull `sin_rev`, `cos_rev` and `tan_rev` give for more than 1000 pieces holds each closed end of `x` that is a solution, with a float `c` too (as it did with float and exact ends mixed): `sin_rev(MultiInterval(-0.6040480919939414, -0.49765474743214544, start_closed=False, end_closed=False), MultiInterval(1119900303396504.0, 6213842508248906.0))` starts `[1119900303396504.0`, was `(1119900303396508.2`, 34 doubles further in. So too where `x` is exact and `c` is float. A result only grows, up to such an end; a wider `x` can still give a result without an end that a narrower `x` keeps as its own. An exact `c` and `OutwardMultiInterval` give the same results (IV-93).
-- docs: to nearest, `%` and `//` can leave out python's answer at a closed end, by the rounding of an open end; the README says so, with examples (IV-93).
-- `derivative`, `gradient` and `jacobian` of a `MultiInterval` may warn `IndeterminateResultWarning` in two cases where a result to nearest may be wrong: a derivative that is 0.0 met a factor that overflowed (`(1000 + x * 1e-200 * 1e-200).exp()` at 1.0 is `[0.0]`, the true value about 2e34; also some zeros that are exact), and a nested derivative came out infinite after a step overflowed (the second derivative of `(t * 1e200).atan()` at 1e-60 is `[-inf]`, the true value about -2e-20; also where the true value is past the doubles). Results are unchanged, and `OutwardMultiInterval` does not warn (IV-92, IV-98).
-- `sum_`, `sum_abs`, `sum_sqr`, `dot` and the 1788 layer's take a real wider than a double (`np.longdouble`, gmpy2's `mpfr`) at its exact value, as the constructors do; each was rounded to a double before the exact sum, so `sum_([np.longdouble(1) / 3], rounding='up')` could lie below its operand (IV-73).
-- the same reductions refuse a numpy `timedelta64` (TypeError), as every other place that takes a number; `np.timedelta64(3, 'ns')` was 3 (IV-73).
-- `ieee1788.sum_abs` and `sum_square` give `inf` for an infinity beside a nan whatever its real type: `[np.float32('nan'), np.float32('inf')]` was nan (IV-73).
-- a numpy array of `timedelta64` or `datetime64` meeting a `MultiInterval`, `DecoratedInterval` or `Dual` is a TypeError for every unit, empty or not, as its scalars are: `np.array([3], 'm8[ns]') + MultiInterval(1)` was `[4]`. `==` and `!=` still answer, nothing equal (IV-73).
-- `MultiInterval.expand` with floats and exact numbers mixed computes each end exactly and rounds it once: `MultiInterval(Fraction(5, 3)).expand(2.0)` is `[-0.3333333333333333, 3.6666666666666665]`, was `[-0.33333333333333326, 3.666666666666667]`; an exact number past the doubles no longer raises `OverflowError` (`MultiInterval(0.5).expand(10 ** 400)` is `[-inf, inf]`, as `+` gives), and open exact ends that round to one double keep that point instead of giving the empty set (IV-73).
-- `size` (and `Size + Size`) with floats and exact numbers mixed is the exact length rounded once, and no longer raises `OverflowError` for an exact end past the doubles: `MultiInterval(0.5, 10 ** 400).size` has length `inf` (IV-73).
-- `del` of an attribute of a `TruthSet`, `POS_INF` or `NEG_INF` is an `AttributeError`; `del TruthSet.TRUE.values` succeeded and broke the shared constant (IV-73).
-- `MultiInterval.parse` and `OutwardMultiInterval.parse` (and `fmt.parse`, `fmt.parse_value`) of a non-str raise `TypeError: expected a str, got int`, as the 1788 text functions do; was `object of type 'int' has no len()` or `re`'s own message. Still a `TypeError` (IV-71).
-- `solve` narrows a box by each row of `F` by itself where the preconditioned step does little, and bisects the coordinate that moves `F` most instead of the widest: n = 3 systems with two zeros and one quadratic row take 2 to 12 times fewer calls of `F` (one that took 90 s takes 12 s); systems with several quadratic rows gain less, and a few cost more, the worst measured 1.3x the calls. The enclosures `solve` returns can differ in their unproved boxes: a zero on a corner of the splits can have more, or fewer, slivers beside it. Where `max_steps` ends the search, or the zeros form a curve, which zeros are proved can differ too (IV-15).
-- `gradient`, `jacobian` and `solve` call `F` once per jacobian instead of once per variable, the partials carried side by side: the same results, a whole `solve` 1.2x to 2.0x faster on the systems measured (n = 2 to 8). An `F` that looks at a `Dual`'s derivative (its own chain rule, a print, a comparison) gets one call per variable as before, after a first one that is thrown away, so it can be slower than before by up to one call per jacobian (more when nested) (IV-65).
-- python 3.12.5 or later is required (was 3.12). On 3.12.0 to 3.12.4 python itself rounds the base of `Fraction ** interval` to a float before the library sees it, so `Fraction(1, 3) ** OutwardMultiInterval(2)` did not contain 1/9; the README's "python version" has the details and a workaround (IV-70).
-- with floats and exact numbers mixed, `%` and `divmod` of a `MultiInterval` have a gap only where the exact result has one: each part's result was rounded before the union, which could lose a point. `x % MultiInterval.parse('(-inf, -2)')` for `x = MultiInterval.parse('(-2, 4.244776083817099e-257)')` is `(-inf, 0]`, was `{ (-inf, -2.0) , (-2, 0] }`. `OutwardMultiInterval` never had it (IV-68).
-- the same for `+`, `-`, `*` and `/` of a `MultiInterval` with floats and exact numbers mixed: `MultiInterval.parse('(0.0, 1.0)') + (MultiInterval(0) | MultiInterval(1 - Fraction(1, 10**20)))` is `(0.0, 2.0)`, was `{ (0.0, 1.0) , (1.0, 2.0) }`. Only the pieces beside such a gap change: they become one, its outer ends as they were. `mul_rev` divides, so it changes the same way. One kind of value is left out that was in the result before: where the exact result has an isolated point that exact operands give as an exact number and floats give as its double, the result is that one exact point, and python's own float answer is then not a member. `(MultiInterval(Fraction(-1, 2)) | MultiInterval(0.5)) / (MultiInterval(-3.0) | MultiInterval(3))` is `{ [-1/6] , [0.16666666666666666] }`, without `0.5 / -3.0`; it was `{ [-1/6] , [-0.16666666666666666] , [0.16666666666666666] }`. `%` already did this. All-exact and `OutwardMultiInterval` results are unchanged (IV-72).
-- the same for all-float operands of every one of these: a `MultiInterval` result of `+`, `-`, `*`, `/`, `%`, `divmod`, `**`, `expand`, `cosh`, `sech`, `cos`, `sec` or `atan2` has a gap only where the exact result has one (but for the gaps named below that turn on pi or on an irrational power). Each pair of pieces is rounded as before; then the pieces that belong to one piece of the exact result are joined, their outer ends as they were. `MultiInterval.parse('(-1e-20, 1.0)') + (MultiInterval(0.0) | MultiInterval(1.0))` is `(-1e-20, 2.0)`, was `{ (-1e-20, 1.0) , (1.0, 2.0) }` without `1.0`; `MultiInterval.parse('[-3.2, 0.3)') + MultiInterval.parse('(-2.5, 4.4] | (7.9, 9.6]')` is `(-5.7, 9.9)`, was two pieces without `4.7`. `mul_rev` divides, so it changes the same way. A result only ever gains such single doubles: a gap the exact result has stays (`(0.0, 1.0) + {0.0, 1.0}` still lacks `1.0`), and `OutwardMultiInterval` never had a false one. `pow_rev1` of all-float operands is unchanged and can still show one (IV-72).
-- `sin_rev`, `cos_rev` and `tan_rev` with a float `c` in a `MultiInterval` no longer run for ever when `x` lies between two far-out neighbouring doubles or past the largest one: the solutions there round onto doubles, and those are the answer. `sin_rev(0.5, MultiInterval.parse('(1e+20, 1.0000000000000002e+20)'))` is `{ [1e+20] , [1.0000000000000002e+20] }`; `OutwardMultiInterval` was never affected (IV-74).
-- `sin_rev`, `cos_rev` and `tan_rev` with a float `c` in a `MultiInterval` no longer raise `OverflowError` when `x` has an int or Fraction end past the largest double: a solution there rounds to inf, so `sin_rev(0.5, MultiInterval(2**1024, 2**1024 + 50))` is `[inf]`. Where an int or Fraction end of `x` lies between two doubles and every solution in that part of `x` rounds out of it, the answer is the double they round to, and only if there is a solution: `sin_rev(0.5, 10**20 + 1)` is `{}`, was `[100000000000000000001]` (IV-74).
-- `atan2` of a `MultiInterval` rounds every part of a pair of pieces as float when either piece has a float end. A part with no float end of its own, such as `(0, inf)` beside x = 0, was treated as exact: `MultiInterval.parse('(0, inf)').atan2(MultiInterval(-1.0, 1.0))` is `(0.0, 3.141592653589793)`, was `{ (0.0, 1.5707963267948966) , (1.5707963267948966, 3.141592653589793) }`. All-exact pairs and `OutwardMultiInterval` are unchanged (IV-74).
-- the same for `**` with an even exponent and for `expand`: `x ** 2` for `x = MultiInterval.parse('(-1.1, 0]') | MultiInterval(Fraction(1.1) - Fraction(1, 10**20), 9, start_closed=False, end_closed=False)` is `[0, 81)`, was two pieces with a sliver just above `1.2100000000000002` missing; as for `/`, an exact point that floats give as its double is the exact point alone (`(MultiInterval(-0.1) | MultiInterval(Fraction(0.1))) ** 2`). For `**` with a set as the exponent, only a gap between rational powers is filled; one that turns on an irrational power (`MultiInterval.parse('(2.0, 4.0)') ** (MultiInterval(1) | MultiInterval(2 - Fraction(1, 10**20)))`) stays (IV-72).
-- an end of a mixed `%` or `divmod` that only rounds to an exact number inside the exact result is a float: `MultiInterval.parse('[-46/9, -2.5)') % (MultiInterval.parse('[0.49999999999999994, 1/2)') | MultiInterval(3, 3 + Fraction(1, 10**20), start_closed=False, end_closed=False))` has a first piece `[0.0, 0.5)`, was `[0.0, 1/2)`. An end that is an exact number of the exact result keeps that type in more cases than before. Values and flags are unchanged (IV-72).
-- `round` and `round_ties_away` of a `DecoratedInterval` take a numpy int `ndigits` as the python int it is: `round(np.int8(-3))` could give the decoration `com` for `dac`, and an unsigned one raised `ZeroDivisionError`, `OverflowError` or `ValueError` (IV-77).
-- an int past python's 4300-digit limit on `str` no longer breaks a time set or a `Size`: `str` of a `DateTimeInterval` or `TimeDeltaInterval` and `repr` of a `Size` write it in hex, as `MultiInterval` does, and `inf`, `sup`, `total_duration`, `total_seconds`, `degenerate_points` and `to_pandas` raise their documented error, which names the exact accessor. `str`, `repr` and those errors were python's `ValueError: Exceeds the limit (4300 digits)`; so were the errors for reversed ends, a half-open point, a bad `log` base and `nums_to_interval` (now its `UndefinedOperationError`). These messages shorten a number of more than 100 characters (IV-77).
-- docs: what `OutwardMultiInterval` promises for `A ⊆ B` was worded too strongly. `f(A)` lies within `f(B).rounded()`, and within `f(B)` itself when every finite end of every operand is a float or no end of `f(A)` was rounded; exact ends alone are not enough (`sqrt` of `[1/9 + 1/10**30, 1]` and of `[1/9, 1]`). A rounded end counts also where it does not show, because two parts of the image met over it and closed a gap: `10 ** x` of `(-inf, -2) ∪ (-2 + 1/10**30, -1)` is `(0, 1/10)`, and of `(-inf, -2) ∪ (-2, -1)` it is `(0, 1/100) ∪ (1/100, 1/10)`. No result changed (IV-77, IV-89).
-- `newton` and `solve` no longer run for ever on int or Fraction ends with no double between them where the zero is irrational or multiple, as `newton(lambda x: x * x - 2, X)` for a Fraction `X` of width 2e-18 around the root: every exact step multiplied the length of the ends, and `max_steps` could not stop it. An end longer than 256 bits is now rounded outward, within the piece, to 128 significant bits (more where `tol` needs them), so no zero is lost. Pieces with float ends, and shorter exact ends, are unchanged (IV-76).
-- `newton` and `solve` split a piece by its exponents also where an exact end is below the smallest double or past the largest one. `newton(lambda x: x - Fraction(3, 2), MultiInterval(Fraction(1, 10**400), 16))` gave up with one unproved piece `(1/10**400, 2]`, and now proves the zero (IV-76).
-- `newton` and `solve` bisect a piece whose width is past the largest double where a step does not narrow it: `newton(lambda x: x ** 3 - x, MultiInterval(-1.7e308, 1.7e308))` stepped the same piece until `max_steps` and gave it back whole (IV-76).
-- the derivative of `x / c`, `c / x`, `reciprocal()` and `rootn(-n)` is right where a square leaves the doubles: `derivative(lambda t: t / 1e-170, 1.0)` is `[1e+170]`, was the empty set; `t / 1e200` gives `[1e-200]`, was `[0.0]`; `1 / t` at 1e-170 gives `[-inf]`, was empty; `OutwardMultiInterval` was right but could be far too wide. A quotient by a constant is differentiated as `u' / c`, so its derivative is an ulp or so tighter, and more for a constant set (`x / MultiInterval(1, 2)` has `[1/2, 1]`, was `[1/4, 2]`); `rootn(-n)` is nearly always a few ulps tighter; other quotients are nearly all unchanged at ordinary magnitudes (IV-76).
-- docs: `derivative` encloses `f'` at the points where every op of `f` is differentiable at its argument. Elsewhere it can be missing though `f` is differentiable (`x.cbrt() * x` at 0 gives the empty set); decorations of dac or better on both parts rule that out, except at an isolated point of the input (IV-76).
-- `sqr_rev`, `pown_rev`, `cosh_rev`, `mul_rev`, `pow_rev1` and `pow_rev2` of a `MultiInterval` with a float operand keep a solution that lies in `x` beside an int or Fraction end that is no double: it is the double it rounds to, as in the periodic ones (IV-74). `sqr_rev(2.0, MultiInterval(Fraction('1.41421356237309504880'), Fraction('1.41421356237309504881')))` is `[1.4142135623730951]`, was `{}`; where `x` holds no solution it is still `{}`, and a part of `x` with another solution in the result gets no second one. All-float and all-exact operands and `OutwardMultiInterval` are unchanged (IV-75).
-- with floats and exact numbers mixed, `cosh`, `sech`, `cos` and `sec` of a `MultiInterval` have no one-double gap between pieces that overlap in `|x|` (for `sec`, pieces with no pole inside), `atan2` none at all between its pairs of pieces, and `pow_rev1` none between rational powers, as `+ - * /` and even powers since IV-72: `cosh` of `MultiInterval.parse('(-1.1, 0]') | MultiInterval(Fraction(1.1) - Fraction(1, 10**20), 9, start_closed=False, end_closed=False)` is one piece, was two with `1.6685185538222564` missing. A gap that turns on pi (pieces a period apart, or a piece of `sec` that holds a pole) or on an irrational power can still show. `OutwardMultiInterval` never had it (IV-75).
-- `sin_rev`, `cos_rev` and `tan_rev` no longer slow down with how far past the doubles `x` ends: `sin_rev(0.5, MultiInterval(0, 10**10000))` took over 20 s, now about 0.2 s. Same results (IV-75).
-- `union`, `intersection`, `difference` and `symmetric_difference` of a `DateTimeInterval` with no finite end (empty, `[-inf, inf]`) refuse a naive and an aware operand together (TypeError), as the operators and the constructor do: `DateTimeInterval().union(naive, aware)` read the second one's clock in the first one's kind, off by the utc offset, silently (IV-78).
-- `to_pandas()` of a `DateTimeInterval` never moves an end: pandas reads a datetime whose utc offset has a fraction of a second at times a microsecond off, and such an end is now a `ValueError` that names the way out, `astimezone(datetime.timezone.utc)`. No zone in use has such an offset (IV-78).
-- an object array of `TimeDeltaInterval`s times or divided by a `MultiInterval` is elementwise, in either order for `*`, as each element's own operator; was a TypeError (IV-78).
-- a piece written as a point of one exact and one float number (`[2, 2.0]`, the exact point 2) keeps the end it shares with another piece exact in `MultiInterval.parse` and `from_pieces`, as `|` does: `MultiInterval.parse('[-4, 2.0] | [2, 2.0]')` is `[-4, 2]`, was `[-4, 2.0]`. Values and flags are unchanged (IV-78).
-- `MultiInterval.parse` of text that is only white space is the empty set, as of the empty text; was a `ValueError` (IV-78).
-- a bound of a wrong type is a `TypeError` whichever side it is on: beside a nan lower bound, `nums_to_interval(nan, 'a')` and `nums_to_decorated_interval` raised `UndefinedOperationError`, and `MultiInterval(nan, 'a')`, `from_pieces` and a slice `ValueError`; `DateTimeInterval` and `TimeDeltaInterval` did the same beside a `NaT` start (IV-78).
-- `size` of a set with float ends has the exact length, rounded once to nearest, also with several pieces or two rays: a running sum rounded at every step, or overflowed. `MultiInterval.parse('[-8.9, 4.3] | [5.1, 5.8] | [7.0, 8.2]').size.length` is `15.1`, was `15.099999999999998`; that of `(-inf, -1e16] | [-9999999999999998.0, 1.0] | [2.0, inf)` is `-3.0`, as with int ends, was `-2.0`; and `(-inf, -1.7e308] | [-1.6e308, 1.6e308] | [1.7e308, inf)` was `inf`. One bounded piece, and exact ends, are unchanged (IV-80).
-- `x // 0` and `divmod(x, 0)` of a non-empty `x` no longer add an `EmptySetPropagationWarning` ("floor: the operand is empty") to the `IndeterminateResultWarning` that `/` gives, nor does a divisor that holds only 0 and infinities; an "error" filter for that category raised. Values are unchanged (IV-80).
-- `TruthSet` of 1, 0 or a numpy bool holds the python bool: it equalled `TruthSet.TRUE` or `FALSE`, but `bool()` of it was a `TypeError` (IV-80).
-- `minimum` and `maximum` give an end that an exact and a float number reach as the exact one, whichever operand comes first (D31): `MultiInterval(1.0).minimum(1)` is `[1]`, was `[1.0]`, while `MultiInterval(1).minimum(1.0)` was `[1]`. An exact end that is not reached lends no type: `[0, 1.0]` and `(1, 2]` give `[0, 1.0]`. The same in `OutwardMultiInterval`, `DecoratedInterval` and `np.minimum`, `maximum`, `fmin`, `fmax`. Values, flags and warnings are unchanged, and sets of many pieces are much faster (100 by 100 pieces: 0.2 ms, was 66 ms) (IV-79).
-- `cos` of a `MultiInterval` piece `[-x, x]` with x a float at one end and exact at the other no longer depends on which end is the float: it is the union of what the two halves give, as `cosh` has it. `MultiInterval(-1.0, 1).cos()` is `(0.5403023058681397, 1]`, was `[0.5403023058681398, 1]`, while `MultiInterval(-1, 1.0).cos()` was the former already (IV-79).
-- `sin` and `cos` of a piece with an open int or Fraction end where the value is exact (at 0), whose other end's value rounds to the same number, keep the exact type in either order: `cos` over `(0, b)`, b a Fraction just below 2 pi, is `[-1, 1)`, was `[-1, 1.0)`, as over `(-b, 0)` (IV-79).
-- with floats and exact numbers mixed, `fma` and `hypot` of a `MultiInterval` no longer leave out the value at a closed end by one double: each end is the outermost of the values at the operands' ends, each rounded by its own rule. `MultiInterval(-3.1, Fraction(-31, 10)).fma(MultiInterval(Fraction(-9, 2), Fraction(-23, 50)), Fraction(1, 10))` starts at `763/500`, was `1.526`, and `MultiInterval(Fraction(-29, 10), 2.9).hypot(Fraction(8, 5))` ends at `3.3120990323358392`, was `3.312099032335839`, which left out `hypot(29/10, 8/5)`. Such calls are also faster (IV-83). With a factor of 0 an `fma` end takes its type from the float operand too: `MultiInterval(0.2, 1).fma(0, MultiInterval(Fraction(-4, 5), 8))` starts at `-0.8`, just below -4/5, was `-4/5`; `a * b + c` still starts at `-4/5`.
-- the same for `%`, `//` and `divmod` (`//` only past 2**53, where an integer may be no double); as before, a single exact number stays that number alone beside python's double of it (`MultiInterval(Fraction(1, 7)) % MultiInterval(2.0, inf)` is `[1/7]`). Mixed `%` takes 10 to 40% longer. And an int or Fraction end of the dividend that is its own remainder stays exact beside an int or Fraction end of the divisor, whatever the other end is: `MultiInterval(Fraction(34, 25), 1.7) % MultiInterval(Fraction(5, 2), 3.0)` is `[34/25, 1.7]`, was `[1.36, 1.7]` (IV-83).
-- `cancel_minus`, `cancel_plus` and `//` of a `MultiInterval` with floats and exact numbers mixed keep an end that two exact ends give also where a float end lies within an ulp of it; it could come out as a float. `OutwardMultiInterval` and operands all float or all exact are unchanged in all of these (IV-83).
-- with floats and exact numbers mixed, `+`, `-` and `expand` of a `MultiInterval` no longer leave out the value at a closed end by one double, as `fma` and `hypot` above: `MultiInterval(2, 8.3) + MultiInterval(1.2, Fraction(6, 5))` starts at `16/5`, was `3.2`, which left out `2 + 6/5`; `MultiInterval(7, 7.8) - MultiInterval(1.4, Fraction(7, 5))` starts at `5.6`, was `28/5`; `MultiInterval(Fraction(1, 10), 0.1).expand(Fraction(1, 5))` ends at `3/10`, was `0.3`. An end that a float gives is a float also where another piece has an exact end of that same number, and an end is closed only if the exact result's is or a closed end gives it (a large float that absorbed the other operand could close it). A number the exact result leaves out between two pieces stays out unless a float end rounds past it, for `fma` and `hypot` too: `MultiInterval.parse('[-8/5, -3/5) | [0.0, 3.0]')` plus `(8/5, 11/5]` is `(0, 8/5) | (1.6, 5.2]`. Mixed `+` and `-` are up to 2.7 times faster, but up to 1.8 times slower where a float and an exact end lie within a rounding of each other, and mixed `expand` takes 1.1 to 1.5 times as long (2.6 times with such ends); `np.add` and `np.subtract` follow, time sets are always exact and unchanged. `OutwardMultiInterval` and operands all float or all exact are unchanged (IV-84).
-- the derivative of `u ** v` with a set or `Dual` exponent is right where the power or `u' / u` leaves the doubles: `derivative(lambda x: x ** MultiInterval(2.0), MultiInterval(1e-170))` is `[2e-170]`, was `[0.0]`, and at 1e-320 `[2e-320]`, was empty. A constant exponent is differentiated as `v u ** (v - 1) u'` and a constant base as `u ** v log u v'`, so `x ** MultiInterval(2)` at 3 has the exact `[6]`, was the float `[6.0]`, and sets are mostly tighter; at `u = 0` an exponent of 1 or more has its one-sided derivative (0, or 1 for the exponent 1), was empty (IV-82).
-- the derivative of `asinh`, `acosh`, `atan`, `acot` and `acoth` past about 1e154 no longer squares the argument out of the doubles: `asinh` and `acosh` at 1e200 have `[1e-200]`, was `[0]`, and `newton` proves a simple zero there (IV-82).
-- the derivatives of `tanh`, `coth`, `asin`, `acos`, `atanh`, `acoth` and `acosh` no longer cancel: `tanh` at 20.0 has `[1.6993417021166355e-17]`, was `[0.0]`, and `asin` next to 1 lost digits (a relative error of 1e-10 at 0.9999999992804505). `tanh` and `coth` over a set can be an ulp or two wider than before where nothing cancelled (IV-82).
-- derivatives of powers and roots at extreme arguments are right to a few ulps: `x ** 0.1` was up to some hundred ulps off (`r - 1` was rounded), `rootn(n)` up to about n ulps from n = 4 on, `x ** n` lost digits where `x ** (n - 1)` is subnormal and n times it is not, and `exp2` and `2 ** x` between 1024 and 1024.5 gave `[inf]` for a derivative below the largest double. `log10` and `log` to a base near the largest double no longer have the exact derivative `[0]`: `log10` at 1.7e308 has `[2.554673422960305e-309]` (IV-82).
-- a derivative of zero stays zero where the op's own derivative overflows: `gradient(lambda x, y: x.exp() + y, [MultiInterval(1000.0), MultiInterval(2)])` is `([inf], [1])`, was `([inf], {})` with an IndeterminateResultWarning. A product, quotient or further op of a value that has itself overflowed (`2 * x.exp() + y`) still gives `{}` there. A known limit of the `MultiInterval` class: a derivative that is zero only because it underflowed counts as zero too, so `(1000 + x * 1e-200 * 1e-200).exp()` at 1.0 has the derivative `[0.0]` with no warning, though it is about 2e34; `OutwardMultiInterval` encloses it (IV-82).
-- points outside the domain of `log`, `log2`, `log10`, `log1p`, `acosh`, `atanh` and `acoth` give no derivative, as they already did for `sqrt`: `log` at -1 has the empty set, was `[-1]`, and over `[-2, 1]` `[1, inf]`, was `{ [-inf, -1/2] , [1, inf] }`. Decorated, such a derivative is trv, as the value is (IV-82).
-- derivatives nest, to any depth: a `derivative`, `gradient` or `jacobian` whose function uses the `Dual` of an outer one is right, where the outer derivative counted as the inner's: `derivative(lambda x: x * derivative(lambda y: x + y, 1), 1)` is `[1]`, was `[2]`, and with `x * y` at 3 `[6]`, was `[4]`; `newton` and `solve` over such functions could lose zeros, as `newton` over the first function less 3 lost the one at 3. A derivative may be taken at an outer `Dual`, for second and higher derivatives, which was a `TypeError`: `derivative(lambda x: derivative(lambda y: y ** 3, x), 2)` is `[12]`. An inner derivative that uses an outer `Dual`, or is taken at one, returns a `Dual` of the outer derivative, not a set. One at a number is at a point of the outer one's class, decorated if that is, and in the function of `newton` or `solve` at an `OutwardMultiInterval`, so it encloses there: in `derivative(lambda x: x * derivative(lambda y: y.exp(), 1), OutwardMultiInterval(2))` the inner one was computed to nearest, and in a decorated outer one it was a `TypeError`. An inner derivative is trv where its function is undefined, so `newton` proves no zero there. What cannot be nested raises the new `NestedDerivativeError`, a `TypeError`: `newton` or `solve` whose function uses an outer `Dual`, a `Dual(value, derivative)` made by hand in an inner function where a derivative of the outer `Dual` was read too, and returning a `Dual` of a derivative still running in another thread. One use is wrong with no error: an outer `x.value` in the inner function, whose dependence on x is lost. A `Dual` made by hand outside a derivative is a constant in a later one, where it counted as its variable: with `u = Dual.variable(5)`, `derivative(lambda x: x * u, 2)` was `[7]` and is a `Dual` of value `[5]`. A `Dual` kept from a derivative that is over raises `NestedDerivativeError` in a later one, in `newton` or `solve`, and as the point of a derivative, where it counted as the later one's variable too: a cache of `Dual`s keyed by `x.value` gave the right `derivative` a second time, and now raises. (Such a cache is wrong for a `gradient`, `jacobian` or `solve` whose variables have equal values, now as before, with no error, and `solve` can lose a zero: `g(x) * g(y)` at `[2, 2]`, `g` a cube cached so, has the gradient `(96, 96)`; it was `(192, 192)` and is `(192, 0)`.) A function memoised with `functools.lru_cache` works, with two exceptions. One that serves both `MultiInterval` and `OutwardMultiInterval`, which compare equal, needs `typed=True`. One that makes its `Dual` by hand and is called with a constant `Dual` can raise when a later derivative, or the same `gradient`, `jacobian`, `newton` or `solve` calling the function again, gets that result again: where a part of a varying `Dual` had been read before it was made, or its derivative is not `[0]`, as outside the domain. Where no derivative runs, a kept `Dual` is computed with as before. `copy.copy` and `copy.deepcopy` of a `Dual` give the `Dual` itself (IV-82, IV-90, IV-95, IV-96).
-- an aware pandas `Timestamp` whose local year is outside 1 to 9999 is read exactly, as a naive or UTC one is: `DateTimeInterval(pd.Timestamp('9999-12-31 23:30', tz='UTC').tz_convert('Asia/Tokyo'))` is that instant, was pandas' `NotImplementedError`, also in `in`, the operators and `from_pandas()`. An error message that names such a `Timestamp` shows its UTC time, also where one is passed as a number or a flag (IV-86).
-- the `ValueError` of `to_pandas()` for an end past its range names the range it converts: years 1 to 9999 for a `Timestamp`, below 2**63 microseconds for a `Timedelta`, and for an end finer than a microsecond 1677 to 2262 and 2**63 nanoseconds. It said "past the range of a pandas Timestamp", which holds more in units `s` and `ms`. Which ends are refused is unchanged; an end at pandas' `NaT` count, -2**63, gives this message too, was an `AssertionError` or a `ValueError` about endpoints (IV-86).
-- docs: the README says what works between sets and a pandas `Series` or `DataFrame`, and what to write where an operator does not (IV-86).
-- the one-argument functions, `rootn` and `log` to a base of a `MultiInterval` piece with one float and one exact end no longer leave out the value at a closed end by one double: `MultiInterval(Fraction(49, 5), 9.8).sqrt()` is `[3.1304951684997055, 3.130495168499706)`, which holds the root of 49/5, was `[3.1304951684997055]`. It took ends whose results are within a few doubles of each other. One case can still miss it: `asin` and `acos` of a piece that reaches past ±1. Integer powers, `reciprocal` and `abs` never had it; all-float and all-exact operands and `OutwardMultiInterval` are unchanged. Also where the results overflow: `MultiInterval(1e18, 10**30).exp()` is `(1.7976931348623157e+308, inf]`, was `[inf]` (IV-85).
-- the same for `sin` and `cos` of a `MultiInterval` piece with one float and one exact end and an extremum inside: the end that is not the extremum's is the outer of the two ends' values. `MultiInterval(-0.3, Fraction(3, 10)).cos()` is `[0.955336489125606, 1]`, was `(0.955336489125606, 1]`; `MultiInterval(-1.0, 1 - Fraction(1, 10**30)).cos()` is `(0.5403023058681397, 1]`, was `[0.5403023058681398, 1]`. The two values are no longer compared, so an exact end with a very long denominator is fast and gives no `PrecisionLimitWarning`: `MultiInterval(-1.0, 1 + Fraction(1, 2**200000)).cos()`. All-float, all-exact and `OutwardMultiInterval` results are unchanged (IV-81).
-- the reverse ops `sqr_rev`, `pown_rev`, `cosh_rev`, `sin_rev`, `cos_rev` and `tan_rev` of a `MultiInterval` piece with one float and one exact end no longer leave out the solution at a closed end by one double: `sqr_rev(MultiInterval(Fraction(4, 5), 0.8), MultiInterval(0, 1))` is `[0.8944271909999159, 0.894427190999916)`, which holds the root of 4/5, was `[0.8944271909999159]`. It took ends whose solutions are within a few doubles of each other; such a call takes about 15 to 40% longer, others the same time. Where `x` ends beside a solution, a part of `x` that already has a solution in the result still gets no second one from outside `x`. `abs_rev`, `mul_rev` and `pown_rev` with the exponent -1 never had it, and `pow_rev1` and `pow_rev2` still round every end when an operand holds a float; all-float and all-exact operands and `OutwardMultiInterval` are unchanged (IV-87).
-- the hull that `sin_rev`, `cos_rev` and `tan_rev` give for a wide `x`, of a `MultiInterval` with floats and exact numbers mixed, no longer leaves out a closed end of `x` that is a solution, nor ends short of a solution by one double, or by up to a period where doubles are closer than that: `sin_rev(MultiInterval(Fraction(-1, 2), 0.8, start_closed=False, end_closed=False), MultiInterval(-1e17, 1e17))` is `[-1e+17, 1e+17]`, was `(-1e+17, 1e+17]`, and `sin_rev(MultiInterval(0.5068854299491697, Fraction(9, 10), start_closed=False), MultiInterval(0, 7000))` ends at `7000]`, was `6995.795271742529)`. Such a hull takes about 40% longer, at most twice as long in the cases timed; other calls the same time. All-float and all-exact operands and `OutwardMultiInterval` are unchanged. A far `x` too narrow for a hull can still lose a closed end that is a solution: `MultiInterval(6.719591337301443e17, int(6.719591337301443e17) + 3000)` with `cos_rev` and `MultiInterval(-0.6705087921317892, 0.5, start_closed=False) | MultiInterval(Fraction(1, 9), 1, start_closed=False)` (IV-88).
-- the reverse ops give one `PrecisionLimitWarning` where they cannot tell within the work budget whether `x` holds a solution; that was silent. Results are unchanged: such a solution counts as none, so the result may leave out the double it rounds to, or, where `sin_rev`, `cos_rev` and `tan_rev` ask about a part of `x` that the rounding lost, as one, so the result may hold a double with no solution in `x`. It takes an exact end of `x` or `c` of some tens of thousands of bits, placed next to a solution (IV-91).
-- `fma` of a `MultiInterval` with floats and exact numbers mixed no longer takes an end for exact because an operand also holds an infinity by itself: `MultiInterval.parse('[1.0] | [inf]').fma(0, Fraction(1, 10))` is `[0.1]`, as `x * y + z` gives, was `[1/10]` (IV-97).
-- `fma` gives one `IndeterminateResultWarning`, and it names `fma`: `MultiInterval.parse('[0] | [1]').fma(MultiInterval.parse('[inf] | [1]'), -inf)` gave two, named `mul` and `add`. Results are unchanged (IV-97).
-- `%` by a number, `sin`, `cos`, `tan` and `cot` of a set of hundreds of pieces that reach both ends of the range and never meet no longer take time cubic in the pieces: `x % 1` for 500 pieces `[2k + 9/10, 2k + 21/20]` takes 0.07 s, was 24 s; `sin` of 800 pieces 0.1 s, was 1.6 s. Same results and warnings (IV-97).
-- the reverse operations of a `MultiInterval` with a bounded `x` no longer take time quadratic in the pieces: `abs_rev(c, MultiInterval(-1, 10**6))` for a `c` of 2400 pieces takes 0.05 s, was 3.7 s. Same results (IV-97).
-- `newton` and `solve` take an int `tol` past the largest double, as they do a `Fraction`: `tol=10**400` raised `OverflowError` once a step left an int or Fraction end of more than 256 bits (IV-97).
-- `solve` calls `F` once at a box that is a point, was twice: `solve(F, [0, 0])` is one call (IV-97).
-- clearer errors, of the same types: a reverse operation with a `DecoratedInterval` and an operand of a wrong type asks for a `DecoratedInterval` (`mul_rev('a', DecoratedInterval(MultiInterval(1)))` asked for a `MultiInterval`, which it refuses); `sum_`, `sum_abs`, `sum_sqr` and `dot` report a wrong `rounding` before anything about the operands (`sum_([nan], rounding='x')` named the nan); `TruthSet([2])` is `a TruthSet holds only True and False, got 2`, was `frozenset({2})`, and `TruthSet(True)` says that it takes an iterable (IV-97).
-- `MultiInterval.from_pieces` of an item that is no `(lo, hi)`, `(lo, hi, lo_closed)` or `(lo, hi, lo_closed, hi_closed)` raises a `TypeError` that names these shapes; it was `checked_piece() missing 1 required positional argument: 'hi'` or the like. The three-field form was accepted before and is now documented (IV-97).
-- type checkers see the class of a computed value: the constructors, operators, methods and parts of an `OutwardMultiInterval` are typed as one, so `(OutwardMultiInterval(1) + 1).rounded()` passes; they were typed `MultiInterval`. Nothing changes at runtime (IV-97).
-- type checkers and editors see the 29 elementary functions of `DecoratedInterval` (`sin`, `sqrt`, ...), and accept `ieee1788.Interval(1, 2, 'com')`, a decoration by its name (IV-97).
-- every error of `MultiInterval.parse` shortens a long text, and a stray closing bracket after an item is `unexpected '}'` instead of a missing separator (IV-97).
-- the `OverflowError` for an end past `timedelta`'s or a naive `datetime`'s range no longer mentions a display zone, which neither has (IV-97).
-- the docs say which functions a `Dual` does not have (`atan2`, `hypot`, `fma`, `minimum`, `maximum`, ...) and what the third field of `size` counts; the package has the `Typing :: Typed` classifier (IV-97).
-- `acot` and `acoth` of a huge exact number answer at once: `OutwardMultiInterval(2**3000000).acot()` is `(0.0, 5e-324)`, was `(-5e-324, 5e-324)` with a `PrecisionLimitWarning`, and `acoth` of it took half a minute (IV-97).
-- the sizes of two sets whose lengths overflow to opposite infinities add up to the finite length: with `a = MultiInterval(-1.7e308, 1.7e308)`, `a.size + (~a).size` is `Size(rays=2, length=0.0, points=1)`; the length was `nan` (IV-97).
-- `cos`, `sec` and `sech` of a set with a closed end at the float 0.0 reach the exact 1 there, as `cosh` does: `MultiInterval(0.0, 1.0).cos()` is `[0.5403023058681398, 1]`, was `[0.5403023058681398, 1.0]` (IV-97).
-- the derivative of `atan`, `acot` and `acoth` underflows to 0 far less often before a huge inner derivative multiplies it: `derivative(lambda x: (x * 1e200).atan(), MultiInterval(0.3))` is `[1.1111111111111114e-199]`, was `[0.0]`; an outward one is usually tighter (IV-97).
-- the second derivative of `rootn(n)` for n >= 4 and of a fractional power overflows, or underflows to 0, far less often before a tiny or huge inner derivative multiplies it: that of `(x * 1e-300).rootn(5)` at `MultiInterval(0.3)` is `[-1.3973388188384403e-60]`, was `[-inf]`; an outward one is usually tighter. At more extreme arguments it still can: that of `(x * 1e-200).rootn(5)` at 1e-90 is `[-inf]` (IV-97).
-- `newton` and `solve` refuse a `tol` or `max_steps` that is nan or negative with a `ValueError`, and one that is a bool or no real number with a `TypeError`, before they call the function; any other number is taken as before, also `max_steps=math.inf` (no limit), `1e6` and a `Decimal`: `max_steps=-1` gave the whole box back as unproved, and `tol=nan` ran as if it were 0 (IV-97).
+* **python 3.12.5 or later** (was 3.12): older 3.12 computes `Fraction ** interval` from a rounded base, so an outward
+  result could miss the true value (IV-70).
+* **derivatives nest** (second and higher derivatives, `derivative` inside `newton` or `solve`); nested calls used to
+  raise `TypeError` or give wrong numbers with no error.
+* **`solve` is faster**, and so are `gradient` and `jacobian`; several hangs and many wrong derivatives are fixed.
+* **more warnings, fewer repeats**: a derivative that may be wrong to nearest, a reverse op that cannot decide, and
+  `newton` or `solve` out of steps now say so; a warning names the operation you wrote and shows once per line.
+* **results to nearest change** where floats are involved: most false one-double gaps and missing closed ends are gone.
+* **can it break code?** it can. no public name is removed, but a few inputs that were accepted now raise, a kept or
+  hand-made `Dual` behaves differently, a test that compares exact floats may see other values, and a filter that turns
+  warnings into errors may raise on the new ones: read the first two groups.
+
+### needs attention when upgrading
+
+* python 3.12.5 or later is required. on 3.12.0 to 3.12.4 python itself rounds the base of `Fraction ** interval` to a
+  float before the library sees it, so `Fraction(1, 3) ** OutwardMultiInterval(2)` did not contain 1/9; the README's
+  "python version" has the details and a workaround (IV-70).
+* a `Dual` is now tied to the derivative that made it. one kept from a derivative that is over raises the new
+  `NestedDerivativeError` (a `TypeError`) in a later one, in `newton` or `solve`, and as the point of a derivative: a
+  cache of `Dual`s keyed by `x.value` gave the right `derivative` a second time, and now raises. a `Dual` made by hand
+  outside a derivative is a constant in a later one: with `u = Dual.variable(5)`, `derivative(lambda x: x * u, 2)` was
+  `[7]` and is a `Dual` of value `[5]`. "new" has the rest of the rules (IV-82, IV-90, IV-95, IV-96).
+* numpy `timedelta64` and `datetime64` are refused (TypeError) where they were read as plain numbers: in `sum_`,
+  `sum_abs`, `sum_sqr`, `dot` and the 1788 reductions (`np.timedelta64(3, 'ns')` was 3), and as arrays of any unit
+  meeting a `MultiInterval`, `DecoratedInterval` or `Dual` (`np.array([3], 'm8[ns]') + MultiInterval(1)` was `[4]`).
+  `==` and `!=` still answer, nothing equal (IV-73).
+* `union`, `intersection`, `difference` and `symmetric_difference` of a `DateTimeInterval` with no finite end (empty,
+  `[-inf, inf]`) refuse a naive and an aware operand together (TypeError), as the operators do; the second was read in
+  the first one's kind, off by the utc offset, silently (IV-78).
+* `to_pandas()` of a `DateTimeInterval` never moves an end: where the utc offset has a fraction of a second and pandas
+  reads the end a microsecond off, it is now a `ValueError` that names the way out, `astimezone(datetime.timezone.utc)`.
+  no zone in use has such an offset (IV-78).
+* `newton` and `solve` refuse a `tol` or `max_steps` that is nan or negative (`ValueError`), a bool or no real number
+  (`TypeError`): `max_steps=-1` gave the whole box back as unproved, `tol=nan` ran as 0. `math.inf`, `1e6` and a
+  `Decimal` are still taken (IV-97).
+* a bound of a wrong type is a `TypeError` whichever side it is on: beside a nan lower bound, `nums_to_interval(nan,
+  'a')` and `nums_to_decorated_interval` raised `UndefinedOperationError`, and `MultiInterval(nan, 'a')`, `from_pieces`,
+  a slice and the time sets (beside a `NaT` start) `ValueError` (IV-78).
+* `del` of an attribute of a `TruthSet`, `POS_INF` or `NEG_INF` is an `AttributeError`; `del TruthSet.TRUE.values` broke
+  the shared constant (IV-73).
+* new warnings, which matter under an "error" filter. values are what they would be without the warning:
+  * `derivative`, `gradient` and `jacobian` of a `MultiInterval` warn `IndeterminateResultWarning` where a result to
+    nearest may be wrong: a derivative that is 0.0 met a factor that overflowed (`(1000 + x * 1e-200 * 1e-200).exp()` at
+    1.0 gives `[0.0]`, the true value about 2e34; also some zeros that are exact), or a nested derivative came out
+    infinite after a step overflowed (the second derivative of `(t * 1e200).atan()` at 1e-60 is `[-inf]`, the true value
+    about -2e-20). `OutwardMultiInterval` encloses and does not warn (IV-92, IV-98).
+  * a reverse op warns `PrecisionLimitWarning`, once, where it cannot tell within the work budget whether `x` holds a
+    solution; that was silent. such a solution counts as none, so the result may leave out the double it rounds to (or,
+    asked about a part of `x` that rounding lost, counts as one). it takes an exact end of `x` or `c` of tens of
+    thousands of bits placed next to a solution (IV-91).
+  * `newton` and `solve` give the new `StepLimitWarning` when they reach `max_steps` with work left: every zero is still
+    enclosed, but not narrowed to `tol`. only a `max_steps` of the default (10000) or more warns; a smaller one is a
+    budget you chose (IV-100).
+* the text of a warning is new: it names the operation as you wrote it (`//`, `**`, `minimum`, `sqrt's derivative`, not
+  `floor`, `pow2`, `min`, `div`) and holds no values, so python's default filter shows one line's warning once, not once
+  per value. the values are strings in the warning's `operands`, the operation is its `op`, and a warning raised as an
+  error shows them in a note. a filter that matches the old text needs updating (IV-101, IV-102).
+
+### results that change
+
+most of these are a `MultiInterval` (to nearest) with float ends, or floats and exact numbers mixed. all-exact interval
+arithmetic is unchanged, and `OutwardMultiInterval`'s arithmetic, functions and reverse ops give the same sets except
+where a bullet says otherwise.
+
+* a result has a gap only where the exact result has one (but for the cases below). each part was rounded before the
+  union, which could leave out single doubles:
+  * mixed or all-float `+`, `-`, `*`, `/`, `%`, `divmod`, `**`, `expand`, `cosh`, `sech`, `cos`, `sec`, `atan2` and
+    `mul_rev`; mixed `pow_rev1` between rational powers. `MultiInterval.parse('[-3.2, 0.3)') +
+    MultiInterval.parse('(-2.5, 4.4] | (7.9, 9.6]')` is `(-5.7, 9.9)`, was two pieces without `4.7`. a gap the exact
+    result has stays (IV-68, IV-72, IV-74, IV-75).
+  * a gap that turns on pi (pieces a period apart, a piece of `sec` that holds a pole) or on an irrational power can
+    still show, and `pow_rev1` of all-float operands is unchanged (IV-72, IV-75).
+  * where the exact result has an isolated point that exact operands give as an exact number and floats give as its
+    double, the result is now that exact point alone, so python's own float answer is no longer a member:
+    `(MultiInterval(Fraction(-1, 2)) | MultiInterval(0.5)) / (MultiInterval(-3.0) | MultiInterval(3))` is `{ [-1/6] ,
+    [0.16666666666666666] }`, without `0.5 / -3.0` (IV-72).
+* mixed float and exact ends no longer lose the value at a closed end by one double. each end is the outermost of the
+  values at the operands' ends, each rounded by its own rule:
+  * `+`, `-`, `expand`, `fma`, `hypot`, `%`, `divmod` and `//` (past 2**53): `MultiInterval(2, 8.3) + MultiInterval(1.2,
+    Fraction(6, 5))` starts at `16/5`, was `3.2`, which left out `2 + 6/5`; `MultiInterval(Fraction(1, 10),
+    0.1).expand(Fraction(1, 5))` ends at `3/10`, was `0.30000000000000004`. `np.add` and `np.subtract` follow. an end a
+    float gives is a float, and is closed only if the exact result's is or a closed end gives it. a number the exact
+    result leaves out stays out unless a float end rounds past it (IV-83, IV-84).
+  * the one-argument functions, `rootn` and `log` to a base of a piece with one float and one exact end:
+    `MultiInterval(Fraction(49, 5), 9.8).sqrt()` is `[3.1304951684997055, 3.130495168499706)`, was
+    `[3.1304951684997055]`; also past the doubles (`MultiInterval(1e18, 10**30).exp()` is `(1.7976931348623157e+308,
+    inf]`, was `[inf]`). `asin` and `acos` of a piece that reaches past ±1 can still miss it (IV-85).
+  * `sin` and `cos` of such a piece with an extremum inside: `MultiInterval(-0.3, Fraction(3, 10)).cos()` is
+    `[0.955336489125606, 1]`, was `(0.955336489125606, 1]`. an exact end with a very long denominator is now fast and
+    warns no `PrecisionLimitWarning` (IV-81).
+* `atan2` rounds every end to nearest where either piece has a float end; a part with no float end of its own was
+  treated as exact: `MultiInterval(-0.5, 0.2).atan2(MultiInterval(-math.inf, 6))` ends at `3.141592653589793]`, was
+  `3.1415926535897936)`, and `MultiInterval(0.0, 2).atan2(MultiInterval(-3.0, Fraction(21, 5)))` starts at `0.0`, was
+  `0` (IV-74).
+* reverse ops keep solutions they lost:
+  * `sqr_rev`, `pown_rev`, `cosh_rev`, `mul_rev`, `pow_rev1`, `pow_rev2`, `sin_rev`, `cos_rev` and `tan_rev` keep a
+    solution in `x` beside an int or Fraction end that is no double, as the double it rounds to: `sqr_rev(2.0,
+    MultiInterval(Fraction('1.41421356237309504880'), Fraction('1.41421356237309504881')))` is `[1.4142135623730951]`,
+    was `{}`. where `x` holds no solution it is still `{}`, and a part of `x` with a solution in the result gets no
+    second one from outside `x` (IV-74, IV-75).
+  * the same ops, but for `mul_rev` and the two `pow_rev`, no longer lose the solution at a closed end of a piece with
+    one float and one exact end: `sqr_rev(MultiInterval(Fraction(4, 5), 0.8), MultiInterval(0, 1))` is
+    `[0.8944271909999159, 0.894427190999916)`, was `[0.8944271909999159]`. a double that both ends
+    round to is held, as for a piece with two float ends (IV-87, IV-104).
+  * the hull `sin_rev`, `cos_rev` and `tan_rev` give for a wide `x` (more than 1000 pieces), with a float operand, holds
+    each closed end of `x` that is a solution and no longer ends short of one:
+    `sin_rev(MultiInterval(0.5068854299491697, Fraction(9, 10), start_closed=False), MultiInterval(0, 7000))` ends at
+    `7000]`, was `6995.795271742529)`. such a hull loses no solution; an end that is none can go. a wider `x` can still
+    give a result without an end that a narrower one keeps (IV-75, IV-88, IV-93).
+  * with a float `c`, where every solution in a part of `x` with an exact end rounds out of it, the answer is the double
+    they round to, and only if there is a solution: `sin_rev(0.5, 10**20 + 1)` is `{}`, was `[100000000000000000001]`
+    (IV-74).
+* `cos`, `sin`, `sec` and `sech` ends:
+  * to nearest, `cos` and `sin` of a piece with float ends keep the value at a closed end, where it is the same double
+    as at an open one: `MultiInterval(0.0, 2 * math.pi, start_closed=False).cos()` is `[-1, 1.0]`, was `[-1, 1.0)`
+    (IV-93).
+  * `cos`, `sec` and `sech` with a closed end at the float 0.0 reach the exact 1: `MultiInterval(0.0, 1.0).cos()` is
+    `[0.5403023058681398, 1]`, was `[0.5403023058681398, 1.0]` (IV-97).
+  * `cos` of a mixed `[-x, x]` no longer depends on which end is the float: `MultiInterval(-1.0, 1).cos()` is
+    `(0.5403023058681397, 1]`, was `[0.5403023058681398, 1]` (IV-79).
+  * `sin` and `cos` keep the exact type in either order: `cos` over `(0, b)`, `b` a Fraction just below 2 pi, is `[-1,
+    1)`, was `[-1, 1.0)` (IV-79).
+* `minimum` and `maximum` give an end that an exact and a float number reach as the exact one, whichever operand comes
+  first: `MultiInterval(1.0).minimum(1)` is `[1]`, was `[1.0]`. also in `OutwardMultiInterval`, `DecoratedInterval` and
+  `np.minimum`, `maximum`, `fmin`, `fmax`. values, flags and warnings are unchanged. an exact end that is open, so not
+  reached, lends no type: `MultiInterval(0, 5, end_closed=False).maximum(MultiInterval(-1.0, 5.0))` is `[0, 5.0]`, was
+  `[0, 5]` (IV-79).
+* mixed operands keep, or drop, the exact type of an end more consistently; a value changes at most from an exact number
+  to its double, or back:
+  * an int or Fraction end of a dividend that is its own remainder is the outer one of the exact number and its double,
+    so it can become exact or a float: `MultiInterval(Fraction(34, 25), 1.7) % MultiInterval(Fraction(5, 2), 3.0)` is
+    `[34/25, 1.7]`, was `[1.36, 1.7]`, and `MultiInterval(1, Fraction(13, 5)) % MultiInterval(3, 4.0)` is `[1, 2.6]`,
+    was `[1.0, 13/5]`. an exact end of the divisor is kept more often: `MultiInterval(1, 1e200) %
+    MultiInterval(Fraction(1, 5), Fraction(1, 2))` ends at `1/2`, was `0.5` (IV-72, IV-83).
+  * `cancel_minus`, `cancel_plus` and `//` keep an end that two exact ends give also where a float end lies within an
+    ulp of it (IV-83).
+  * an end of `%` or `divmod` that only rounds to an exact number inside the exact result is a float: `[0.0, 0.5)`, was
+    `[0.0, 1/2)` (IV-72).
+  * `MultiInterval.parse` and `from_pieces` keep a shared end exact beside a point written as one exact and one float
+    number: `MultiInterval.parse('[-4, 2.0] | [2, 2.0]')` is `[-4, 2]`, was `[-4, 2.0]` (IV-78).
+* `expand` with mixed operands computes each end exactly and rounds it once: `MultiInterval(Fraction(5, 3)).expand(2.0)`
+  is `[-0.3333333333333333, 3.6666666666666665]`, was `[-0.33333333333333326, 3.666666666666667]`; an exact number past
+  the doubles no longer raises `OverflowError`, and open exact ends that round to one double keep that point instead of
+  giving the empty set (IV-73).
+* `size` is the exact length rounded once, for float and for mixed ends, also with several pieces or two rays:
+  `MultiInterval.parse('[-8.9, 4.3] | [5.1, 5.8] | [7.0, 8.2]').size.length` is `15.1`, was `15.099999999999998`. a
+  running sum could overflow (`inf`) or raise `OverflowError` (`MultiInterval(0.5, 10 ** 400).size`), and two sizes of
+  opposite infinite lengths added to `nan` (IV-73, IV-80, IV-97).
+* `fma` with a factor of 0 takes the type of an end from the float operand too: `MultiInterval(0.2, 1).fma(0,
+  MultiInterval(Fraction(-4, 5), 8))` starts at `-0.8`, was `-4/5` (IV-83).
+* points outside the domain of `log`, `log2`, `log10`, `log1p`, `acosh`, `atanh` and `acoth` give no derivative, as for
+  `sqrt`: `log` at -1 has the empty set, was `[-1]`. decorated, such a derivative is trv, and an
+  `EmptySetPropagationWarning` is given where nothing is left (IV-82).
+
+### new
+
+* derivatives nest, to any depth: a `derivative`, `gradient` or `jacobian` whose function uses the `Dual` of an outer
+  one is right, where the outer derivative counted as the inner's: `derivative(lambda x: x * derivative(lambda y: x + y,
+  1), 1)` is `[1]`, was `[2]`, and `newton` and `solve` over such functions could lose zeros. a derivative may be taken
+  at an outer `Dual`, which was a `TypeError`: `derivative(lambda x: derivative(lambda y: y ** 3, x), 2)` is `[12]`
+  (IV-82, IV-90, IV-95, IV-96). the rules:
+  * an inner derivative that uses an outer `Dual`, or is taken at one, returns a `Dual` of the outer derivative, not a
+    set. one at a number has a point of the outer one's class (outward or decorated, so it encloses there). it is trv
+    where its function is undefined, so `newton` proves no zero there.
+  * `NestedDerivativeError` is raised for what cannot be nested: `newton` or `solve` whose function uses an outer
+    `Dual`; a `Dual(value, derivative)` made by hand in an inner function where a derivative of the outer `Dual` was
+    read too; a `Dual` of a derivative still running in another thread.
+  * one use is wrong with no error: an outer `x.value` in the inner function, whose dependence on `x` is lost.
+  * a cache of `Dual`s keyed by `x.value` is wrong with no error for a `gradient`, `jacobian` or `solve` whose variables
+    have equal values, as before, and `solve` can lose a zero.
+  * `functools.lru_cache` works, but for two cases: a function that serves both `MultiInterval` and
+    `OutwardMultiInterval` (which compare equal) needs `typed=True`; one that makes its `Dual` by hand and is called
+    with a constant `Dual` can raise when a later call gets that result again.
+  * with no derivative running, a kept `Dual` computes as before. `copy.copy` and `copy.deepcopy` of a `Dual` give the
+    `Dual` itself.
+* `Dual.constant` takes a number, as `Dual.variable` does; was a `TypeError`. inside a running derivative the number's
+  point is of the kind the derivative runs in, outward or decorated (IV-99).
+* type checkers and editors see more: an `OutwardMultiInterval`'s constructors, operators, methods and parts are typed
+  as one, not as `MultiInterval`; the 29 elementary functions of `DecoratedInterval` are visible; `ieee1788.Interval(1,
+  2, 'com')` is accepted; the package has the `Typing :: Typed` classifier (IV-97).
+* an object array of `TimeDeltaInterval`s times or divided by a `MultiInterval` is elementwise; was a TypeError (IV-78).
+* `MultiInterval.parse` of only white space is the empty set, as of the empty text; was a `ValueError` (IV-78).
+
+### faster
+
+* `solve` narrows a box by each row of `F` where the preconditioned step does little, and bisects the coordinate that
+  moves `F` most: n = 3 systems with two zeros and one quadratic row take 2 to 12 times fewer calls of `F` (90 s to 12
+  s). a few systems with several quadratic rows cost more, at worst 1.3x the calls measured. unproved boxes in the
+  result can differ (slivers beside a zero on a corner of the splits), and so can which zeros are proved where
+  `max_steps` ends the search or the zeros form a curve (IV-15).
+* `gradient`, `jacobian` and `solve` call `F` once per jacobian instead of once per variable: the same results, a whole
+  `solve` 1.2x to 2.0x faster (n = 2 to 8). an `F` that looks at a `Dual`'s derivative (its own chain rule, a print, a
+  comparison) is called as before, after one call that is thrown away (IV-65).
+* `%` by a number, `sin`, `cos`, `tan` and `cot` of hundreds of pieces that reach both ends of the range and never meet:
+  `x % 1` for 500 pieces takes 0.07 s, was 24 s (IV-97).
+* reverse ops: quadratic in the pieces for a bounded `x` no more (`abs_rev` with 2400 pieces 0.05 s, was 3.7 s; IV-97),
+  and `sin_rev`, `cos_rev` and `tan_rev` no longer slow down with how far past the doubles `x` ends (`sin_rev(0.5,
+  MultiInterval(0, 10**10000))` took over 20 s, now about 0.2 s; IV-75).
+* `minimum` and `maximum` of sets of many pieces: 100 by 100 pieces 0.2 ms, was 66 ms (IV-79).
+* `acot` and `acoth` of a huge exact number answer at once: `OutwardMultiInterval(2**3000000).acot()` is `(0.0,
+  5e-324)`, was `(-5e-324, 5e-324)` with a `PrecisionLimitWarning`, and `acoth` took half a minute (IV-97).
+* the price of the closed ends above, with mixed operands: `%` takes 10 to 40% longer; `+` and `-` are up to 2.7 times
+  faster, or up to 1.8 times slower where a float and an exact end lie within a rounding of each other; `expand` 1.1 to
+  2.6 times as long; reverse ops up to twice as long in the cases that changed, and up to some ten seconds where an int
+  or Fraction end of `x` of tens of thousands of bits lies next to a solution (2.1.1 answered at once, without the
+  solution) (IV-83, IV-84, IV-87, IV-88).
+
+### fixed
+
+hangs and crashes:
+
+* `sin_rev`, `cos_rev` and `tan_rev` with a float `c` ran for ever where `x` lies between two far-out neighbouring
+  doubles or past the largest one, and raised `OverflowError` for an exact end past it: `sin_rev(0.5,
+  MultiInterval(2**1024, 2**1024 + 50))` is `[inf]` (IV-74).
+* `newton` and `solve`:
+  * no longer run for ever on int or Fraction ends with no double between them around an irrational or multiple zero; an
+    end longer than 256 bits is rounded outward to 128 significant bits (more where `tol` needs them), so no zero is
+    lost (IV-76).
+  * split by exponents also where an exact end is below the smallest double or past the largest, and bisect a piece
+    wider than the largest double: `newton(lambda x: x ** 3 - x, MultiInterval(-1.7e308, 1.7e308))` gave the whole box
+    back (IV-76).
+  
+
+derivatives of an `OutwardMultiInterval` that could miss the true value by an ulp or so, where a nearest `MultiInterval`
+met it:
+
+* a quotient: `derivative(lambda x: OutwardMultiInterval(2.3322894908147522) / x, MultiInterval(1.4044386091364718))` is
+  `(-1.1824340713781927, -1.1824340713781922)`, was `(-1.1824340713781925, -1.1824340713781922)` (IV-105).
+* a power with a `MultiInterval` constant as base or exponent (IV-99).
+
+derivatives at extreme arguments:
+
+* `x / c`, `c / x`, `reciprocal()` and `rootn(-n)` where a square leaves the doubles: `derivative(lambda t: t / 1e-170,
+  1.0)` is `[1e+170]`, was the empty set. a quotient by a constant is also tighter (`x / MultiInterval(1, 2)` has `[1/2,
+  1]`, was `[1/4, 2]`), and `rootn(-n)` nearly always by a few ulps (IV-76).
+* `u ** v` with a set or `Dual` exponent: `derivative(lambda x: x ** MultiInterval(2.0), MultiInterval(1e-170))` is
+  `[2e-170]`, was `[0.0]`. `x ** MultiInterval(2)` at 3 has the exact `[6]`, was `[6.0]`, and at 0 an exponent of 1 or
+  more has its one-sided derivative, was empty (IV-82).
+* `asinh`, `acosh`, `atan`, `acot` and `acoth` past about 1e154: `asinh` at 1e200 has `[1e-200]`, was `[0]`, and
+  `newton` proves a simple zero there (IV-82).
+* `tanh`, `coth`, `asin`, `acos`, `atanh`, `acoth` and `acosh` no longer cancel: `tanh` at 20.0 has
+  `[1.6993417021166355e-17]`, was `[0.0]`. `tanh` and `coth` over a set can be an ulp or two wider (IV-82).
+* powers and roots are right to a few ulps (`x ** 0.1` was up to some hundred off), and `exp2`, `2 ** x`, `log10` and
+  `log` near the top of the doubles no longer give `[inf]` or `[0]` (IV-82).
+* a derivative of zero stays zero where the op's own derivative overflows: `gradient(lambda x, y: x.exp() + y,
+  [MultiInterval(1000.0), MultiInterval(2)])` is `([inf], [1])`, was `([inf], {})`. a further product of an overflowed
+  value (`2 * x.exp() + y`) still gives `{}` there. a zero that is only underflow is kept too, with the warning above
+  (IV-82, IV-92).
+* `atan`, `acot` and `acoth` underflow to 0 far less often before a huge inner derivative multiplies it:
+  `derivative(lambda x: (x * 1e200).atan(), MultiInterval(0.3))` is about `[1.11e-199]`, was `[0.0]`. a second
+  derivative of `rootn(n)` or a fractional power can still overflow or underflow at the far extremes (`(x *
+  1e-200).rootn(5)` at 1e-90 is `[-inf]`) (IV-97).
+
+time sets:
+
+* an int past python's 4300-digit limit on `str` no longer breaks a time set or a `Size`: they are written in hex, as
+  `MultiInterval` does, and the methods and constructors raise their documented errors, with a long number shortened,
+  not python's `ValueError: Exceeds the limit` (`nums_to_interval` raises `UndefinedOperationError`) (IV-77).
+* an aware pandas `Timestamp` whose local year is outside 1 to 9999 is read exactly; was pandas' `NotImplementedError`;
+  an error message that names one shows its UTC time (IV-86).
+* the `ValueError` of `to_pandas()` for an end past its range names the range it converts; an end at pandas' `NaT` count
+  gives it too, was an `AssertionError` or another `ValueError` (IV-86). the `OverflowError` past `timedelta`'s or a
+  naive `datetime`'s range no longer mentions a display zone (IV-97).
+
+other:
+
+* `sum_`, `sum_abs`, `sum_sqr`, `dot` and the 1788 layer's take `np.longdouble` and gmpy2's `mpfr` at their exact value,
+  not rounded to a double first, which could put an upward sum below its operand; `ieee1788.sum_abs` and `sum_square`
+  give `inf` for an infinity beside a nan of any type (IV-73).
+* `round` and `round_ties_away` of a `DecoratedInterval` with a numpy int `ndigits` could give the decoration `com` for
+  `dac`, or raise (IV-77).
+* `x // 0` and `divmod(x, 0)` no longer add an `EmptySetPropagationWarning` to the `IndeterminateResultWarning` (IV-80).
+  `fma` gives one `IndeterminateResultWarning`, naming `fma`, not one each for `mul` and `add` (IV-97).
+* `TruthSet` of 1, 0 or a numpy bool holds the python bool: `bool()` of it was a `TypeError` (IV-80).
+* clearer errors, of the same types:
+  * `MultiInterval.parse`, `OutwardMultiInterval.parse`, `fmt.parse` and `fmt.parse_value` of a non-str say `expected a
+    str, got int` (IV-71). parse errors shorten a long text and name a stray closing bracket (IV-97).
+  * `MultiInterval.from_pieces` of a wrong item names the documented shapes, `(lo, hi)` and `(lo, hi, lo_closed,
+    hi_closed)` (IV-97, IV-99).
+  * reverse ops with a `DecoratedInterval`, the reductions' `rounding` and `TruthSet` name what is wrong (IV-97).
+
+### docs
+
+* to nearest, `%` and `//` can leave out python's answer at a closed end, by the rounding of an open end; the README
+  says so, with examples (IV-93).
+* `derivative` encloses `f'` at the points where every op of `f` is differentiable at its argument. elsewhere it can be
+  missing though `f` is differentiable (`x.cbrt() * x` at 0 gives the empty set) (IV-76).
+* what `OutwardMultiInterval` promises for `A ⊆ B` was worded too strongly: `f(A)` lies within `f(B).rounded()`, and
+  within `f(B)` itself when every finite end of every operand is a float or no end of `f(A)` was rounded. no result
+  changed (IV-77, IV-89).
+* the README says what works between sets and a pandas `Series` or `DataFrame` (IV-86), and which functions a `Dual`
+  does not have and what the third field of `size` counts (IV-97).
 
 ## 2.1.1 (2026-12-13)
 
