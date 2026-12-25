@@ -501,7 +501,9 @@ def test_a_bound_that_is_no_number_is_a_type_error_beside_a_nan(cls):
 
 @pytest.mark.parametrize('cls', [MultiInterval, OutwardMultiInterval])
 def test_from_pieces_takes_two_to_four_fields(cls):
-    assert cls.from_pieces([(1, 2, False)]) == cls.parse('(1, 2]')  # an end without a flag is closed
+    # IV-99: the three-field form is not documented, and is still taken; its flag is the lower end's
+    assert cls.from_pieces([(1, 2, False)]) == cls.parse('(1, 2]')
+    assert cls.from_pieces([(1, 2, True)]) == cls.parse('[1, 2]')
     assert cls.from_pieces([[1, 2], iter((3, 4, True, False))]) == cls.parse('{ [1, 2] , [3, 4) }')
 
 
@@ -512,7 +514,8 @@ def test_from_pieces_takes_two_to_four_fields(cls):
 ])
 def test_from_pieces_names_the_shapes_it_takes(item, got):
     """IV-97: was `checked_piece() missing 1 required positional argument: 'hi'`, and its like"""
-    with pytest.raises(TypeError, match=r'^a piece is \(lo, hi\), .*, got ' + got):
+    shapes = r'^a piece is \(lo, hi\) or \(lo, hi, lo_closed, hi_closed\), got '  # IV-99: two shapes named
+    with pytest.raises(TypeError, match=shapes + got):
         MultiInterval.from_pieces([(0, 1), item])
 
 
