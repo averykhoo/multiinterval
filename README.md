@@ -231,7 +231,10 @@ Interval(float('-inf'), float('inf'))
   step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one step cuts the piece in
   two, where a connected interval type would get the hull; the step runs only where the
   decorations prove `f` C¹, elsewhere the pieces are pruned by range and bisected. it computes in
-  `OutwardMultiInterval`, so every root encloses
+  `OutwardMultiInterval`, so every root encloses. where `f` is zero on a whole interval (`abs(x) - x` on
+  `[0, 1]`) the zeros are covered by many abutting roots of width up to `tol`. `newton` and `solve` stop at
+  `max_steps` (10000 pieces or boxes) with every zero still enclosed but not narrowed to `tol`, and give a
+  `StepLimitWarning` (not for a `max_steps` below the default, which is a budget you chose)
 * **several variables** (M16a): `gradient(f, xs)` and `jacobian(F, xs)` are one pass of forward-mode
   autodiff, the n partials carried side by side. `solve(F, xs)` returns `RootBox(box, unique)`es (frozen dataclasses, unpacking as `box, unique = root_box`) holding every
   zero of a square system `F` in the box `xs`: gauss-seidel with `mul_rev` narrows (a partial holding
@@ -407,7 +410,7 @@ Interval(float('-inf'), float('inf'))
   `'gmpy2'`
 * **warnings**: every lossy or surprising step warns with a subclass of `IntervalWarning`
   (`DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning`,
-  `EmptySetPropagationWarning`, `PowerLimitWarning`, `PrecisionLimitWarning`)
+  `EmptySetPropagationWarning`, `PowerLimitWarning`, `PrecisionLimitWarning`, `StepLimitWarning`)
 * **text form**: `repr` evaluates back and `str` is what `MultiInterval.parse` reads. an int too long
   for python to write in decimal (past `sys.get_int_max_str_digits()`, 4300 digits by default) is
   written in hex (`0x...`), which `parse` reads, so neither `repr` nor `str` of a set, a time set or
@@ -475,7 +478,7 @@ adapter compares closed hulls in binary64 (`docs/archive/v2/v2-plan.md` "ieee 17
 | numbers of the empty set | NaN | `ValueError`; `mig`/`mag` of the set, not the hull; `ieee1788`'s are NaN | "1788's numeric ops on a multi-interval"; the layer: "the 1788 layer (M16b)" (b) (the owner's answer, 2026-10-03) |
 | reductions | NaN for nan, `inf + -inf`, `0 * inf` | `ValueError`; `ieee1788`'s are 1788's: NaN, but `inf` for an infinity operand of sumAbs and sumSquare, and `-0.0` for an exact zero rounded down | "2026-09-26 revision: owner answers to the open questions"; the layer: "the 1788 layer (M16b)" (b) |
 | zero | signed | one zero (but the layer's reductions give 1788's signed zero); the scalar functions never return `-0.0`, in any direction (`sin(-0.0)` is `0.0`) | "2026-09-22 revision: signed zero dropped" |
-| warnings | none | `EmptySetPropagationWarning`, `DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning`, `PowerLimitWarning`, `PrecisionLimitWarning` | "empties and warnings" |
+| warnings | none | `EmptySetPropagationWarning`, `DomainClippedWarning`, `IndeterminateResultWarning`, `HullWarning`, `PowerLimitWarning`, `PrecisionLimitWarning`, `StepLimitWarning` | "empties and warnings" |
 
 not departures but additions with no 1788 counterpart: `%`, `//`, `divmod`, `round(ndigits)`, the
 Allen relations and matrices, `TruthSet` comparisons.

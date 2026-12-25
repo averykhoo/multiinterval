@@ -19,7 +19,8 @@ def _run(code: str) -> subprocess.CompletedProcess:
 
 def test_hierarchy():
     for cls in (errors.EmptySetPropagationWarning, errors.DomainClippedWarning,
-                errors.IndeterminateResultWarning, errors.HullWarning):
+                errors.IndeterminateResultWarning, errors.HullWarning,
+                errors.StepLimitWarning):
         assert issubclass(cls, errors.IntervalWarning)
     assert issubclass(errors.IntervalWarning, UserWarning)
 

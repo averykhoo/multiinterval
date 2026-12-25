@@ -94,6 +94,14 @@ class PrecisionLimitWarning(IntervalWarning):
     """
 
 
+class StepLimitWarning(IntervalWarning):
+    """
+    `newton` or `solve` reached `max_steps` and stopped early: every zero is still in a returned root, but a root may
+    be wider than `tol`, unproved, or hold no zero. given once per call, and only for a `max_steps` of the default
+    (10000) or more: a smaller one is a budget the caller chose (IV-100). not ignored by default
+    """
+
+
 # ieee 1788's signals (M13g, D16). in 1788 each is a flag and the result is returned; here, by the
 # owner's choice (2026-09-26), invalid input raises and a possibly-invalid one warns
 

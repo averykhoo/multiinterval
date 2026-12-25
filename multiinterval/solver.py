@@ -24,9 +24,10 @@ a branch and prune over the pieces of `x`, each a connected set, kept on a stack
 a piece is output as a `Root` once its width is at most `tol` (newton may go on past it for a few
 steps while it halves the piece, to prove a zero unique), or its zero is proved unique and a step no
 longer narrows it, or it cannot be split (no float strictly inside), or after `max_steps` pieces
-(then every piece left is output as it is). before a piece is output unproved, a closed end where
-`f` is exactly 0 is output alone, as a unique zero: a zero on a split point is a closed end of its
-piece, and no newton set fits inside the interior there.
+(then every piece left is output as it is, with a `StepLimitWarning` at the default limit or more).
+before a piece is output unproved, a closed end where `f` is exactly 0 is output alone, as a unique
+zero: a zero on a split point is a closed end of its piece, and no newton set fits inside the
+interior there.
 
 **exact ends are kept short.** on a piece with int or Fraction ends and no float inside, a step is
 exact arithmetic, and its ends are several times longer than the last step's: without a limit an
@@ -73,6 +74,7 @@ from typing import Tuple
 
 from multiinterval import kernel
 from multiinterval.applicator import silenced
+from multiinterval.applicator import warn
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import _at_points
 from multiinterval.autodiff import _closed
@@ -86,12 +88,14 @@ from multiinterval.cuts import shown
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import Decoration
 from multiinterval.errors import IntervalWarning
+from multiinterval.errors import StepLimitWarning
 from multiinterval.multi_interval import MultiInterval
 from multiinterval.multi_interval import OutwardMultiInterval
 from multiinterval.reverse import mul_rev
 
 
 _MAX = 1.7976931348623157e308  # the largest float
+_MAX_STEPS = 10_000  # the default `max_steps`; running out of it, or of more, warns (`_warn_step_limit`)
 _SPAN = 16  # a piece wider than this factor in magnitude is split in the middle of its exponents
 _PAST_TOL = 8  # newton steps on a piece already narrower than tol, to prove its zero unique
 _LONG = 256  # an exact end with more bits (numerator and denominator) is rounded outward by `_shorten`
@@ -121,7 +125,18 @@ def _check_limits(tol: Any, max_steps: Any) -> None:
             raise ValueError(f'{name} must be a number >= 0, got {shown(limit)}')
 
 
-def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: float = 10_000) -> Tuple[Root, ...]:
+def _warn_step_limit(max_steps: Any) -> None:
+    """
+    the warning of a solver that stopped at `max_steps` with work left, at the caller's line. a limit below the
+    default is a budget the caller chose, so it says nothing (IV-100). the text is constant
+    """
+    if max_steps >= _MAX_STEPS:
+        warn(StepLimitWarning, 'the solver reached max_steps and stopped early: every zero is still in a returned '
+                               'root, but a root may be wider than tol, unproved, or hold no zero. raise max_steps '
+                               'or narrow x; where the function is zero on a whole interval, raise tol')
+
+
+def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: float = _MAX_STEPS) -> Tuple[Root, ...]:
     """
     the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order: every zero
     of `f` in `x` is in one of them (see the module docstring for the method and what `f` may use). `f`
@@ -139,6 +154,14 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
     (at its closed ends). a zero at a point can be one call more, to confirm that `f` is defined there.
     a `tol` or `max_steps` that is nan or negative is a ValueError and one that is no real number (a bool, a str) a
     TypeError, before `f` is called. `tol=0`, `tol=math.inf` and `max_steps=math.inf` (no limit) are allowed
+
+    **running out of `max_steps`** outputs the pieces left as they are: every zero is still in a `Root`, but
+    some may be wider than `tol`, unproved, or hold no zero. a `max_steps` of the default (10000) or more
+    then gives one `StepLimitWarning`; a smaller one is a budget the caller chose, and gives none.
+    **a continuum of zeros** (`abs(x) - x` on `[0, 1]`, or `f` = 0) is covered by abutting `Root`s of width up to
+    `tol`, about width / `tol` of them or more, most unproved; a `unique` one among them is a single zero at its
+    own piece, often a point on a split, and says nothing of its neighbours. at the default `tol` such a
+    call runs out of `max_steps` first, leaving wide pieces: raise `tol`, or keep the continuum out of `x`
 
     >>> from multiinterval import MultiInterval as M
     >>> [str(r.interval) for r in newton(lambda x: x.sin(), M(-4, 4))]  # -pi, 0, pi
@@ -158,6 +181,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
     work: list[Tuple[MultiInterval, bool, int]] = [(piece, False, 0) for piece in reversed(x.pieces)]
     roots = []
     steps = 0
+    stopped = False
     with silenced(IntervalWarning):
         while work:
             piece, unique, past = work.pop()
@@ -165,6 +189,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
             if steps > max_steps:
                 roots.append(Root(piece, unique))
                 roots.extend(Root(p, u) for p, u, _ in work)
+                stopped = True
                 break
             value, slope, smooth = _evaluate(f, piece)
             if 0 not in value:
@@ -207,6 +232,8 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
                 _finish(f, piece, unique, roots, work)
                 continue
             work.extend((half, False, 0) for half in reversed(halves))
+    if stopped:
+        _warn_step_limit(max_steps)
     return tuple(sorted(roots, key=lambda root: root.interval.sort_key))
 
 
@@ -410,7 +437,7 @@ class RootBox:
         return iter((self.box, self.unique))
 
 
-def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: float = 10_000) -> Tuple[RootBox, ...]:
+def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: float = _MAX_STEPS) -> Tuple[RootBox, ...]:
     """
     the zeros of `F` in the box `xs` (a list or a tuple of n sets or numbers, not decorated), as
     `RootBox`es, pairwise disjoint (in some coordinate), each inside `xs`, sorted by their
@@ -424,7 +451,8 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: floa
     below it can come out unproved. `max_steps` counts **boxes** taken off the stack, not calls of
     `F`: a box costs 3 calls (on the box, a decorated pass, at a point; n more where `F` looks at a
     `Dual`'s derivative), one if it is pruned, and one output unproved up to 3 more
-    (its simplest point, the inflated krawczyk test). what `newton` refuses as `tol` or `max_steps`, so does `solve`
+    (its simplest point, the inflated krawczyk test). what `newton` refuses as `tol` or `max_steps`, so does `solve`,
+    and running out of `max_steps` warns as `newton`'s does (`StepLimitWarning`, at the default limit or more)
 
     a branch and prune like `newton`'s, per box: **prune by range** (`F` on the box; a component of
     the value without 0 drops it); **a point** is unique iff `F` is exactly `[0]` there; **the step**,
@@ -463,8 +491,9 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: floa
     known limits: a zero on a split face that is not a simple rational in every coordinate, or a
     singular zero, is enclosed by unproved boxes of width `tol`, often with unproved slivers beside
     it (sound, not proved). a continuum of zeros is bisected to `tol` everywhere, each box of it
-    giving its simplest point and up to 2n rest boxes. an exact end beyond the doubles makes the
-    float preconditioner overflow `b`, so such a box is bisected, not stepped
+    giving its simplest point and up to 2n rest boxes, so the output has very many boxes and at the default
+    `tol` runs out of `max_steps` first, leaving wide ones: raise `tol`, or keep the continuum out of `xs`. an
+    exact end beyond the doubles makes the float preconditioner overflow `b`, so such a box is bisected, not stepped
 
     >>> from multiinterval import MultiInterval as M
     >>> for root in solve(lambda x, y: (x ** 2 + y ** 2 - 1, x - y), [M(-10, 10), M(-10, 10)]):
@@ -491,6 +520,7 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: floa
     work = [(b, False, 0, 0, b) for b in reversed(list(itertools.product(*(c.pieces for c in box))))]
     roots = []
     steps = 0
+    stopped = False
     with silenced(IntervalWarning):
         while work:
             box, unique, past, turn, region = work.pop()
@@ -498,6 +528,7 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: floa
             if steps > max_steps:
                 roots.append(RootBox(box, unique))
                 roots.extend(RootBox(b, u) for b, u, *_ in work)
+                stopped = True
                 break
             values, derived = _box_values(F, box)
             if any(0 not in v for v in values):
@@ -546,6 +577,8 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: floa
             k, halves = choice
             halves = [box[:k] + (half,) + box[k + 1:] for half in halves]
             work.extend((h, False, 0, k + 1, r) for h, r in reversed(list(zip(halves, _regions(region, halves)))))
+    if stopped:
+        _warn_step_limit(max_steps)
     return tuple(sorted(roots, key=lambda root: tuple(c.sort_key for c in root.box)))
 
 
