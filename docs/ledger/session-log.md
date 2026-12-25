@@ -4,13 +4,38 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-23c · kind: open
+## 2026-12-23c · kind: close
 
-- **opened:** 2026-12-23T10:23:02+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-23b
-- **start head:** 9e4d0cc89602dca83f4397a74c46d7e5bb70d4c2
 - **tasks:** IV-88, IV-72, IV-81, IV-75, IV-15, IV-90, IV-91, IV-95, IV-96
-- **granted:** ASK-12, ASK-16
+- **rows:** IV-15 (closed); IV-72 (closed); IV-81 (closed); IV-88 (closed); IV-90 (closed); IV-91
+  (closed); IV-93 (closed); IV-95 (closed); IV-96 (closed); IV-97 (closed); IV-98 (closed); IV-99
+  (closed); IV-100 (closed); IV-101 (closed); IV-102 (closed); IV-104 (closed); IV-105 (closed);
+  IV-75 (open: item 1 only, the owner's choice); IV-92, IV-94, IV-103, IV-106, IV-107 (new, open);
+  D-158 to D-173 (recorded); ASK-4 to ASK-16 (answered)
+- **receipts:**
+  - guards: not run whole locally (D-146); CI on a6f0374 (same code as ebd8c89): ci, macos, fuzz x10
+    green; on master at ebd8c89: ci and fuzz green, macos no runner; context-engine lint clean
+  - read: HANDOFF, orient, procedures.md, the task and decision records
+  - granted: ASK-12, ASK-16
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-22a
+- **summary** (the owner digest):
+  - ASK-12 granted ("Okay push"): IV-96 and IV-97 merged to master at the owner's go
+  - ASK-16 granted ("Okay to merge"), used up: master is ebd8c89; its ci, fuzz x10 and docs are
+    green, macos got no runner (0 steps)
+  - The Fable behaviour review (D-173) is built and independently checked: IV-99 to IV-102, IV-104,
+    IV-105 and the wide-x hull end of IV-75
+  - The changelog's Unreleased part is rewritten and checked against 2.1.1; 2.2.0 is ready to
+    prepare
+  - Open, none urgent: IV-75 item 1 and IV-106 are the owner's choices; IV-94 after 2.2.0; IV-103
+    for 3.0; NEXT is empty, so a rerank is due
+- **Still owed:**
+  - the owner's go to prepare 2.2.0 (the owner pushes the tag); tools/coremath.py check before the
+    tag
+  - rerank: NEXT is empty
+  - reconcile the Dependabot commits 13cdd48 and 9c4b001
+- **start head:** 9e4d0cc89602dca83f4397a74c46d7e5bb70d4c2
 
 ---
 
