@@ -57,9 +57,9 @@ def _piece(lo, hi, lo_closed=True, hi_closed=True):
     ('sqrt', None, _piece(F(49, 5), 9.8), '[3.1304951684997055, 3.130495168499706)'),
     ('rootn', 2, _piece(F(49, 5), 9.8), '[3.1304951684997055, 3.130495168499706)'),
     ('atan', None, _piece(2.3, F(23, 10)), '(1.1606689862534054, 1.1606689862534056]'),
-    # an open end widens nothing, and is not made closed
+    # an open exact end widens nothing; an open float end stays open unless both values round onto it (IV-104)
     ('sqrt', None, _piece(F(49, 5), 9.8, False, True), '[3.1304951684997055]'),
-    ('sqrt', None, _piece(F(49, 5), 9.8, True, False), '(3.1304951684997055, 3.130495168499706)'),
+    ('sqrt', None, _piece(F(49, 5), 9.8, True, False), '[3.1304951684997055, 3.130495168499706)'),
     # a rational value is its own enclosure, and ends that rounding crossed keep their flags
     ('rootn', 5, _piece(F(1, 10 ** 30), 1.0000000000000003e-30, False, True), '[1e-06, 1/1000000)'),
     # past the largest double, below the smallest
@@ -299,6 +299,9 @@ def _check_ends(name, base, a):
         if closed:
             start = min(start, image[0], key=lambda e: (e[0], not e[1]))
             end = max(end, image[1], key=lambda e: (e[0], e[1]))
+    nearest = {elementary.round_rational(image[2], 0) for image in images}
+    if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+        start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
     if start[0] == end[0]:
         wanted = [(start[0], True, end[0], True)]
     else:

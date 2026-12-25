@@ -87,6 +87,7 @@ from multiinterval.rounding import has_finite_float
 from multiinterval.rounding import is_float
 from multiinterval.rounding import is_infinite
 from multiinterval.rounding import round_rational
+from multiinterval.rounding import round_value
 
 INF = math.inf
 
@@ -655,17 +656,31 @@ def reaching(end: Callable[[Any, bool, int], Tuple[Value, bool]], low_end: Tuple
     it is
 
     a rational f(q) is exact, its own enclosure: the two ends hold it already, crossed or not (`_settled`)
+
+    where f(q) rounds to nearest onto r as well, the piece holds r whatever the flags, as two float ends that round to
+    one double do (IV-104, D-26)
     """
+    piece = None
     if is_float(low_end[0]):
+        float_value, exact_end, exact_value = low[0], high_end, high[0]
         if high_end[1] and not high[1] and low[0] > math.nextafter(high[0], -INF, steps=2):
             below, _ = end(*high_end, DOWN)
             if below < low[0]:
-                return below, False, high[0], low[1] and low[0] == high[0]
-    elif low_end[1] and not low[1] and high[0] < math.nextafter(low[0], INF, steps=2):
-        above, _ = end(*low_end, UP)
-        if above > high[0]:
-            return low[0], high[1] and low[0] == high[0], above, False
-    return _settled(*low, *high)
+                piece = below, False, high[0], low[1] and low[0] == high[0]
+    else:
+        float_value, exact_end, exact_value = high[0], low_end, low[0]
+        if low_end[1] and not low[1] and high[0] < math.nextafter(low[0], INF, steps=2):
+            above, _ = end(*low_end, UP)
+            if above > high[0]:
+                piece = low[0], high[1] and low[0] == high[0], above, False
+    lo, lo_closed, hi, hi_closed = piece or _settled(*low, *high)
+    at_open_end = (lo == float_value and not lo_closed) or (hi == float_value and not hi_closed)
+    # f(q) rounds onto r only from within one double of it, two where its rounding gave up
+    near = at_open_end and math.nextafter(float_value, -INF, steps=2) <= exact_value \
+        <= math.nextafter(float_value, INF, steps=2)
+    if near and round_value(end(*exact_end, NEAREST)[0], NEAREST) == float_value:
+        lo_closed, hi_closed = lo_closed or lo == float_value, hi_closed or hi == float_value
+    return lo, lo_closed, hi, hi_closed
 
 
 # ATAN2
