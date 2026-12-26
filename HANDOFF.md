@@ -57,7 +57,8 @@ write that heading by hand.
 
 - 2.2.0 is on PyPI (2026-12-26, tag `v2.2.0` at `9f09e2a`, IV-108): the installed trial and the fresh-user trial are
   in `docs/evidence/IV-108-release-2.2.0-2026-12-26.md`. The cloud cannot push a tag: the owner's desktop did.
-- IV-106 is 2.3.0's main change (D-175); IV-109 is to be decided with it.
+- 2.3.0 (IV-113) holds IV-106 (D-175) and IV-109 (D-176): built, and green in ci, macos and fuzz x10 at `a28fc25`. what
+  is left waits for the owner's go: `master`, the tag `v2.3.0` (from the desktop), then the installed trial (D-93).
 
 ## Where things live
 
