@@ -1,6 +1,6 @@
 # changelog
 
-## Unreleased
+## 2.3.0 (2026-12-27)
 
 ### upgrade note: some reverse op calls that returned a point now return `{}`
 

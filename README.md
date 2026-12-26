@@ -577,7 +577,7 @@ showed on 3.12.3 (2026-12-22); those versions are not tested otherwise.
 
 ## status
 
-`2.2.0`, on the `master` branch. the time layer is back on the v2 class (M8, 2026-10-04).
+`2.3.0`, on the `master` branch. the time layer is back on the v2 class (M8, 2026-10-04).
 
 ## tests
 
