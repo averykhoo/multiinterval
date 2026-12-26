@@ -4,12 +4,14 @@ id: IV-75
 title: 'Reverse ops and atan2 to nearest: solutions beside an end of x, a one-double gap, a slow far x'
 brief: small corners left by IV-74; item 1 would change D-26
 pri: NOW
-state: open
+state: closed
 deps: []
 source: session 2026-12-22a
 created: 2026-12-22
-moved: 2026-12-23c
-updated: 2026-12-23c
+moved: 2026-12-26a
+updated: 2026-12-26a
+status: deprecated
+closed: 2026-12-26a
 ---
 
 All to nearest, all there before IV-74, found while building and checking it (2026-12-22a).
@@ -27,3 +29,5 @@ All to nearest, all there before IV-74, found while building and checking it (20
 - 2026-12-23c (claude-code/claude-opus-5-6): Seen in IV-97: over x wider than the branch limit (about 2008 branches) the hull of sin_rev, cos_rev and tan_rev takes the first branch met from each end; a neighbour can reach one double further, be closed there, or hold the exact 0 (type of the end). Below the limit the union of all branches has it right. A likely fix: the hull of the first and last five branches, cut to x.
 - 2026-12-23c (claude-code/claude-opus-5-6): Items 2, 3 and 4 are done (checked 2026-12-24): sqr_rev(2.0, x) with exact ends around sqrt 2 gives [1.4142135623730951]; the atan2 gap is pinned gapless in tests/test_functions.py; sin_rev(0.5, M(0, 10**10000)) takes 0.27 s. The branch-limit hull note: 270 random calls, 0 mismatches. Left: item 1 only, which would change D-26.
 - 2026-12-23c (claude-code/claude-opus-5-6): The wide-x note is done (2026-12-25): for a float c reaching 1 or -1 the far hull was open at a double a later branch holds; closed now, values unchanged; checked by another agent (0 of 55 left). Left: item 1 only (D-26).
+- 2026-12-26a (claude-code/claude-opus-5-6): closed: Closed unchanged (D-174): items 2 to 4 done; item 1 loses no solution inside x, the double left out is one x excludes (2607 of 5215 solutions of the example round to it), and adding it always would put back ends x excludes. A larger x can still give fewer doubles.
+  residual risk: none
