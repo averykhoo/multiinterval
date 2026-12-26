@@ -4,10 +4,26 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-26c · kind: open
+## 2026-12-26c · kind: close
 
-- **opened:** 2026-12-26T08:01:49+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-26a
+- **rows:** IV-108 (closed); IV-106 (NOW, not started); IV-109 (LATER, new: decide with IV-106);
+  IV-110 (LATER, new); IV-111 (SOMEDAY, new)
+- **receipts:**
+  - guards: 38 passed (test_prepush, test_typed); tools/lint.sh green; context-engine lint clean;
+    38061 passed on the installed package
+  - read: HANDOFF.md, orient, docs/runbooks/release.md, IV-108
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+  - pushed: 9e1d1e1: records only (the close of 2026-12-26a), engine lint clean before it
+- **summary** (the owner digest):
+  - 2.2.0 is on PyPI; the tag v2.2.0 at 9f09e2a was pushed from the owner's desktop
+  - Installed suite: 38061 passed; the 10 failures were tests of tools/prepush.sh, absent from the
+    trial folder, now left out
+  - The trial script picked the old 2.1.1 tests at first (stale egg-info); fixed
+  - Fresh-user trial: nothing broken; IV-109, IV-110, IV-111 filed
+- **Still owed:**
+  - the owner's decision on IV-109, with IV-106
 - **start head:** 9e1d1e1e4520d39806929242483d532009c1ae6a
 
 ---
