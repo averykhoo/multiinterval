@@ -51,10 +51,9 @@ write that heading by hand.
 
 ## Release
 
-- 2.2.0 is prepared (2026-12-26, IV-108; go: ASK-19): the version, the changelog and the package contents are done.
-  The owner pushes the tag `v2.2.0` from their own machine (the cloud cannot), and `publish.yml` uploads it. Until
-  then 2.1.1 (2026-12-13) is the newest on PyPI.
-- After it is live: the installed trial (D-93), `docs/runbooks/release.md`. Then IV-106 is 2.3.0's main change (D-175).
+- 2.2.0 is on PyPI (2026-12-26, tag `v2.2.0` at `9f09e2a`, IV-108): the installed trial and the fresh-user trial are
+  in `docs/evidence/IV-108-release-2.2.0-2026-12-26.md`. The cloud cannot push a tag: the owner's desktop did.
+- IV-106 is 2.3.0's main change (D-175); IV-109 is to be decided with it.
 
 ## Where things live
 

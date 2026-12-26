@@ -5,7 +5,7 @@
 #   pytest args given: they REPLACE the default targets (e.g. tests/test_fmt.py -k something).
 # the run dir holds tests/, README.md, pyproject.toml (its pytest config, and two tests read its extras) and
 # tools/coremath.py (test_coremath loads it) and tools/ci_watch.sh (test_ci_watch runs it); NO multiinterval/ dir. tests/test_gate_ledger.py and
-# tests/test_sabotage_tool.py (and tests/test_check_test_count.py, the CI test-count guard) test the repo's own tooling (they read tools/, .github/, the source tree) and are
+# tests/test_sabotage_tool.py (and tests/test_check_test_count.py, the CI test-count guard, and tests/test_prepush.py, tools/prepush.sh) test the repo's own tooling (they read tools/, .github/, the source tree) and are
 # ignored: they are not about the published package. test_coremath.py::test_the_scalar_closure_is_read_from_the_source
 # reads multiinterval/ source through tools/coremath.py::closure(), so it is deselected (IV-28). the run aborts if multiinterval does not come from site-packages.
 #
@@ -15,7 +15,9 @@
 # exit 3: the import check refused (multiinterval does not come from site-packages).
 set -u -o pipefail
 PY=${1:?python path}; REPO=${2:?repo path}; shift 2
-VER=$("$PY" -c "import importlib.metadata as m; print(m.version('multiinterval'))" 2>/dev/null || true)
+# -I: without it python looks in the current directory first, where a source tree's stale multiinterval.egg-info names
+# an older version, and that version's tests would be run (2026-12-26: 2.1.1's tests on 2.2.0, 67 false failures)
+VER=$("$PY" -I -c "import importlib.metadata as m; print(m.version('multiinterval'))" 2>/dev/null || true)
 REF=${MI_TRIAL_REF:-}
 if [ -z "$REF" ]; then
   if [ -n "$VER" ] && git -C "$REPO" rev-parse -q --verify "refs/tags/v$VER^{commit}" >/dev/null; then REF="v$VER"; else REF=HEAD; fi
@@ -45,6 +47,7 @@ if [ "${MI_TRIAL_DRY_RUN:-}" = 1 ]; then
 fi
 PYTHONPATH="$RUNP" "$PY" -m pytest -p _installed_check -p no:cacheprovider -q \
   --ignore=tests/test_gate_ledger.py --ignore=tests/test_sabotage_tool.py --ignore=tests/test_check_test_count.py \
+  --ignore=tests/test_prepush.py \
   --deselect tests/test_coremath.py::test_the_scalar_closure_is_read_from_the_source "$@"
 rc=$?
 echo "installed-trial: pytest exit $rc"
