@@ -6,7 +6,8 @@ a later branch can lie one double further out (floats and exact numbers mixed in
 
 * examples: the wrong ones, with value, type and flag
 * a far-out x, against MPFR (gmpy2) at 4000 bits: the hull runs from the least to the greatest end of the rounded
-  preimages of every branch that can reach an end of x and of each closed end of x that is a solution. those
+  preimages of every branch that can reach an end of x and of each closed end of x that is a solution, a double at an
+  end of x that no solution in x rounds to left out of each (D-176). those
   branches lie around the points where a rounding changes, which far out are up to 2**900 branches apart
 * the same results, asked only what holds whatever the rounding rules: no closed end of x that is a solution is left
   out, a closed end of the result has a solution that rounds to it, and nothing lies outside the outward result of an x
@@ -36,6 +37,8 @@ from tests.test_mixed_reverse_ends import _fraction
 from tests.test_mixed_reverse_ends import _gmpy2
 from tests.test_mixed_reverse_ends import _mixed_sets
 from tests.test_mixed_reverse_ends import _plain
+from tests.test_mixed_reverse_ends import _rounds
+from tests.test_mixed_reverse_ends import _unreached
 
 M = MultiInterval
 INF = math.inf
@@ -123,23 +126,27 @@ def _near(name, c, x, end, side):
     pieces = list(kernel.pairs(c.cuts))
     floats = [p for p in pieces if all(isinstance(cut.value, float) for cut in p)]
     rounded, true, later, met = [], [], [], None
+    found = []
     for k in sorted(k for k in branches if min(reach) <= k * side <= max(reach)):
         for group in (floats, [p for p in pieces if p not in floats]):
             if group:
                 r, t = _expected(name, None, M.from_cuts(kernel.normalize(group)), branches[k], lambda j: j == k * side)
-                r = kernel.intersection(r, x.cuts)
                 true.append(t)
-                if group is not floats or met is None:
-                    rounded.append(r)
-                if group is floats and r and met is None:
-                    met = k
+                found.append((k, group, kernel.intersection(r, x.cuts)))
+    lost = _unreached(kernel.union(*true), x) if _rounds(c) else ()
+    for k, group, r in found:
+        r = kernel.difference(r, lost)
+        if group is not floats or met is None:
+            rounded.append(r)
+        if group is floats and r and met is None:
+            met = k
     if met is not None:
         with _gmpy2().context(precision=BITS):
             pi = _fraction(_gmpy2().const_pi())
         for j in ((met + 1) * side, (met + 2) * side):
             window = M(j * pi - 1, j * pi + 1)
             r, _ = _expected(name, None, M.from_cuts(kernel.normalize(floats)), window, lambda i, j=j: i == j)
-            later.append(kernel.intersection(r, x.cuts))
+            later.append(kernel.difference(kernel.intersection(r, x.cuts), lost))
     return kernel.union(*rounded), kernel.union(*true), kernel.union(*later)
 
 

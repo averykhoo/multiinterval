@@ -67,6 +67,8 @@ from tests.oracles import sample
 from tests.strategies import cut_tuples
 from tests.strategies import exact_cut_tuples
 from tests.strategies import midpoint
+from tests.test_mixed_reverse_ends import _rounds_to
+from tests.test_mixed_reverse_ends import _unreached
 
 M, O = MultiInterval, OutwardMultiInterval
 INF = math.inf
@@ -199,16 +201,33 @@ def meets_x_as_d26(result: MultiInterval, nearest_all: MultiInterval, x: MultiIn
     wholly onto one double is that double, as a point (D26, fuzz-rev-inf), in x or on an end x does not
     hold: anything more than `nearest_all & x` is such a point, each within one double of a true point
     in x; and nothing the outward class finds in x vanishes: the result meets the closure of each
-    piece of `outward` (the outward result in x)"""
+    piece of `outward` (the outward result in x)
+
+    D-176: less than `nearest_all & x` only a double at an end of x that no solution in x rounds to. `exact` holds
+    every solution, so it says what must be gone; `inner`, its open ends moved in one double past any enclosure,
+    holds only solutions, so it says what may be"""
     near_x = nearest_all & x
-    assert near_x.issubset(result), (near_x, result)
+    inner = M.from_cuts(normalize([
+        piece(a, b, a_closed or a == -INF, b_closed or b == INF)
+        for lo, lo_closed, hi, hi_closed in pieces(exact.cuts)
+        for a, a_closed, b, b_closed in [(lo if lo_closed or lo == -INF else _first_double_above(lo), True,
+                                          hi if hi_closed or hi == INF else -_first_double_above(-hi), True)]
+        if a <= b]))
+    assert near_x.difference(M.from_cuts(_unreached(inner.cuts, x))).issubset(result), (near_x, result)
+    assert not result & M.from_cuts(_unreached(exact.cuts, x)), (result, exact)
     x_closure = M.from_pieces((lo, hi) for lo, _, hi, _ in pieces(x.cuts))
+    # and the double an int or Fraction end of x rounds to: D-26's point there can lie just beyond that end
+    beside = {float(cut.value) for cut in x.cuts if abs(cut.value) <= MAX}
     for lo, lo_closed, hi, hi_closed in pieces(result.difference(near_x).cuts):
-        assert lo == hi and lo_closed and hi_closed and lo in x_closure, (lo, hi, result)
-        assert exact & _widened(M(lo)), (lo, exact)
+        assert lo == hi and lo_closed and hi_closed and (lo in x_closure or lo in beside), (lo, hi, result)
+        assert exact & M.from_cuts(_rounds_to(float(lo))), (lo, exact)
     if exact:
         assert result, exact
-    no_piece_vanishes(result, outward)
+    # D-176: a piece of `outward` with no solution in it (the slack of an end beside an end of x) need keep nothing
+    # an end that is no double reaches to the double it rounds to, as above
+    held = [(lo, hi) for lo, _, hi, _ in pieces(outward.cuts) if exact & M(lo, hi)]
+    no_piece_vanishes(result, M.from_pieces((min(lo, float(lo)) if abs(lo) <= MAX else lo,
+                                             max(hi, float(hi)) if abs(hi) <= MAX else hi) for lo, hi in held))
 
 
 def no_piece_vanishes(nearest: MultiInterval, outward: MultiInterval):
@@ -768,6 +787,10 @@ nonzero_values = st.one_of(st.integers(-20, 20), st.fractions(-20, 20, max_denom
 @example(y=10, c=one(1.0, 2.0, False, False), x=ALL, cls=M)  # to nearest (0.1, 0.2), 1/10 rounded up
 # fuzz run 37187049245 (2026-10-04): the exact (-inf, -2 / 5e-324) in x rounds wholly onto -inf: [-inf] (D26)
 @example(y=5e-324, c=one(-INF, -2, False, False), x=one(-INF, -2, False, False), cls=M)
+# D-176: x ends at 1/3, and no solution of (1/3, 1/2) is below it, though the outward result in x is not empty
+@example(y=1.0, c=one(Fraction(1, 3), Fraction(1, 2), False, False), x=one(-INF, Fraction(1, 3), False, False), cls=M)
+# the one solution -7/3 rounds beyond x, onto the point D-26 keeps there
+@example(y=1.0, c=one(-INF, Fraction(-7, 3), False, True), x=one(Fraction(-7, 3), -2, True, False), cls=M)
 def test_mul_rev_by_a_point(y, c, x, cls):
     """a finite point `b = [y]`, y != 0, is division, `t * y ∈ c` iff `t ∈ c / y` (±inf included), in
     both classes; `b = [0]` is every finite t where 0 is in c, else nothing. to nearest, x meets the

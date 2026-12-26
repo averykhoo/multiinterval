@@ -7,8 +7,8 @@ IV-85 (`test_mixed_function_ends.py`)
 * examples: value, type and flag, the wrong ones among them, and true gaps
 * every op of `branch_preimage` over sets of up to three pieces, against MPFR (gmpy2) at 4000 bits (`_expected`, from
   the solutions' values alone): the ends exactly, on the default x (the periodic ops: a wide one); for an x with ends
-  next to a solution, the same set cut by x, and besides it only the doubles of D-26, where a part of x would be left
-  empty
+  next to a solution, the same set cut by x, without a double at an end of x that no solution in x rounds to (D-176),
+  and besides it only the doubles of D-26, where a part of x would be left empty
 * `mul_rev` with both operands mixed: every quotient of two closed ends, exactly
 * what does not change: all-float and all-exact c (but that a hull, D12, holds the solving ends of x: IV-93,
   `test_far_hull_ends.py`), `OutwardMultiInterval`, the decorated op
@@ -16,6 +16,7 @@ IV-85 (`test_mixed_function_ends.py`)
 `pow_rev1` and `pow_rev2` round every end when an operand has a float (D-62), so they are not here
 """
 import math
+import struct
 import warnings
 from fractions import Fraction as F
 from itertools import product
@@ -214,6 +215,41 @@ def _expected(name, n, c, x, among=lambda k: True):
     return kernel.normalize(closed), true
 
 
+def _rounds_to(d):
+    """the reals that round to `d` to nearest, ties to even; past MAX + half an ulp is ±inf"""
+    edge = F(2) ** 1024 - F(2) ** 970
+    if abs(d) == INF:
+        return kernel.normalize([kernel.piece(edge, INF) if d > 0 else kernel.piece(-INF, -edge)])
+    lo, hi = ((F(d) + (F(v) if abs(v) != INF else F(2) ** 1024 * (1 if v > 0 else -1))) / 2
+              for v in (math.nextafter(d, -INF), math.nextafter(d, INF)))
+    even = struct.unpack('<Q', struct.pack('<d', d))[0] % 2 == 0
+    return kernel.normalize([kernel.piece(lo, hi, even, even)])
+
+
+def _rounds(c):
+    """D-176 is about rounding: a c with no finite float end has an exact result, which this leaves alone"""
+    return any(isinstance(cut.value, float) and abs(cut.value) != INF for cut in c.cuts)
+
+
+def _unreached(true, x):
+    """
+    D-176, what a result may not hold: the double of x that an end of x rounds to, where no solution in x (`true` cut by
+    x) rounds to it; and the part of x between the doubles about an end that is no double, where no solution is in it
+    """
+    solutions = kernel.intersection(true, x.cuts)
+    gaps = []
+    for v in (cut.value for cut in x.cuts):
+        if abs(v) != INF and v != _double(v):
+            lo, hi = _down(F(v)), _up(F(v))
+            gap = kernel.intersection(x.cuts, kernel.normalize([kernel.piece(lo, hi, False, False)]))
+            if not kernel.intersection(solutions, gap):
+                gaps.append(gap)
+    ends = {elementary.round_rational(cut.value, 0) if abs(cut.value) != INF else cut.value for cut in x.cuts}
+    points = [kernel.normalize([kernel.piece(d, d)]) for d in ends
+              if kernel.contains_point(x.cuts, d) and not kernel.intersection(solutions, _rounds_to(d))]
+    return kernel.union(*points, *gaps)
+
+
 def _outer(end, other, side):
     """the outer of two ends, closed if either of two equal ones is"""
     if end[0] == other[0]:
@@ -232,17 +268,20 @@ def _check(name, n, c, x=None):
         # types and all: an exact number exactly where an exact end has a rational solution
         assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
         return
+    # D-176: and no double at an end of x that no solution in x rounds to
+    lost = _unreached(true, window) if _rounds(c) else ()
+    inside = kernel.difference(inside, lost)
     assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
-    # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+    extra = kernel.intersection(result.cuts, lost)
+    assert not extra, f'{where} holds {M.from_cuts(extra)!r}, with no solution in x behind it'
+    # D-26: besides, only a double that a solution in a part of the exact answer rounds to, where nothing else holds
+    # that part
     parts = kernel.intersection(true, window.cuts)
     for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
         assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
-        if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
-            # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
-            assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
-            continue
-        assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
-                   for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+        assert any(kernel.intersection(part, _rounds_to(lo))
+                   and not kernel.intersection(inside, _closed(part[0].value, part[1].value))
+                   for part in kernel.pairs(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
     # and no part of the exact answer is lost, but one whose enclosure runs into another's (D-152 item 3)
     grown = kernel.normalize([kernel.piece(_down(a), _up(b), a_closed and _down(a) == a, b_closed and _up(b) == b)
                               for a, a_closed, b, b_closed in kernel.pieces(true)])
@@ -550,6 +589,20 @@ def test_two_parts_of_x_with_one_enclosure_hold_one_solution():
     c = M(1, 1.0000000000000002, start_closed=False) | M(1.0000000000000004, F(9007199254740997, 9007199254740992),
                                                          start_closed=False)
     _check('pown', 2, c, M(1 + F(1, 10 ** 40), INF))
+
+
+def test_a_part_of_x_adds_only_the_double_it_rounds_to():
+    """
+    x starts in the first piece's solutions: what is left of them, [7.737796263485003, asin 0.99..694], rounds to
+    7.737796263485003 alone. the next double was added too, because the second piece's enclosure starts there: it solves
+    nothing, and an exact end's enclosure is open (D-155)
+    """
+    c = _piece(F(2476099, 2492906), 0.9932580690968694, True, False) \
+        | _piece(F(559154583733425, 562949953421312), 0.9932580690968696)
+    x = M(7.737796263485003, 12.737796263485002)
+    result = sin_rev(c, x)
+    assert 7.737796263485003 in result and 7.737796263485004 not in result and 7.737796263485005 in result
+    _check('sin', None, c, x)
 
 
 # SQUEEZED ONTO ONE DOUBLE (IV-104, D-26): where both ends of a mixed piece round to nearest onto d, d is held

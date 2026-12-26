@@ -39,16 +39,20 @@ operands is an ordinary answer (no solution there), with no warning
   `multiinterval.elementary`'s correctly rounded functions (`sqrt`, `rootn`, `acosh` here; `asin`,
   `acos`, `atan` shifted by k pi for the periodic ones are written the same way, with their own
   `exact` and `rounded`: `_trig_branch`)
-* an op is the union of its branches' preimages, **then** the intersection with `x`, after the
-  rounding: an end of `x` inside an enclosure's slack is kept as it is, so the result never leaves `x`
-  and is never looser than rounding then intersecting would make it. one exception, to nearest only
-  (D26, `_keep_squeezed`): a part of the preimage inside `x` that rounds wholly onto one double is
-  that double, as a point, as 1788's order (`x` first, then the rounding) gives it, where
-  intersecting after the rounding lost the part; when the double is one `x` does not hold, the
-  result leaves `x` by that point. where such a part ends at an int or Fraction that is no double, the
+* an op is the union of its branches' preimages, **then** the intersection with `x`: an end of `x`
+  inside an enclosure's slack is kept as it is, so the result never leaves `x`. to nearest, with a float
+  operand, the result is 1788's order, the rounding of the solutions that lie in `x` (D-26, D-176),
+  and it is corrected at the ends of `x`:
+  - a double at an end of `x` stays only if a solution in `x` rounds to it, and what lies between an end
+    that is no double and the doubles beside it only with a solution there (`_reached_ends`, IV-109)
+  - `_keep_squeezed`: where the result holds nothing of a part of the preimage inside `x`, because the part
+    rounds onto a double that was cut off or left open, that double is added as a point; when it is one `x`
+    does not hold, the result leaves `x` by that point. a double at a closed end of `x` that is itself a
+    solution is held. where such a part ends at an int or Fraction that is no double, the
   op itself, exact on the exact part, says which doubles have a solution that rounds to them (`solves`: IV-74 for
   the periodic ops, IV-75 for the others). where it cannot tell within the work budget, that counts as no solution, or
-  as one where sin, cos or tan of a part of `x` is asked (`_trig_solves`), with a `PrecisionLimitWarning` (IV-91)
+  as one where sin, cos or tan of a part of `x` is asked (`_trig_solves`), with a `PrecisionLimitWarning` (IV-91).
+  a double already in the result is kept where it cannot tell, with the same warning
 * the four ops here are even or odd functions of one monotone branch on `[0, inf]`: an even one's
   preimage is `P ∪ -P` and an odd one's `P(c) ∪ -P(-c)`, P being the branch's (`_even`, `_odd`)
 * D12's cap (1000 pieces, then the hull and a `HullWarning`) is for the periodic ones, which have
@@ -87,6 +91,7 @@ MultiInterval.parse('[1, 2]')
 MultiInterval.parse('{ [-inf] , [inf] }')
 """
 import math
+from bisect import bisect_left
 from bisect import bisect_right
 from fractions import Fraction
 from functools import partial
@@ -275,11 +280,17 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: C
             warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op=name)
             return cls()
         with recorded() as given_warnings:
-            with unclosed():  # D-26 is read off the ends as rounding left them; `_close_solutions` follows (D-175)
-                result = _nearest_or_outward(name, c, x, preimage, solves, given, periodic, cls._outward)
             rounded_from = (c,) if periodic else (c, *given)  # the operands a solution is computed from
-            if holds is not None and not cls._outward and any(has_finite_float(a.cuts) for a in rounded_from):
-                result = _close_solutions(name, result, x.cuts, partial(holds, *(g.cuts for g in given), c.cuts))
+            rounds = not cls._outward and any(has_finite_float(a.cuts) for a in rounded_from)
+            operands = (*(g.cuts for g in given), c.cuts)
+            at = None if holds is None else partial(holds, *operands)
+            trim: Callable[[Cuts], Cuts] = _as_it_is
+            if rounds and x.cuts != kernel.REALS:
+                trim = _reached_ends(name, x.cuts, partial(solves, *operands), at)
+            with unclosed():  # D-26 is read off the ends as rounding left them; `_close_solutions` follows (D-175)
+                result = _nearest_or_outward(name, c, x, preimage, solves, given, periodic, cls._outward, trim, at)
+            if rounds and at is not None:
+                result = _close_solutions(name, result, x.cuts, at)
         undecided = [w for w in given_warnings if str(w) == f'{name}: {_UNDECIDED}']
         for warning in given_warnings:
             if warning not in undecided[1:]:  # that one once, however many ends it is about
@@ -288,24 +299,105 @@ def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: C
 
 
 def _nearest_or_outward(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., Optional[bool]],
-                        given: Sequence[Any], periodic: bool, outward: bool) -> Cuts:
-    """`_reverse`'s result, for operands of its class"""
-    raw = preimage(*(g.cuts for g in given), c.cuts, outward)
-    result = kernel.intersection(raw, x.cuts)
+                        given: Sequence[Any], periodic: bool, outward: bool, trim: Callable[[Cuts], Cuts],
+                        at: Optional[Callable[[Cuts], Optional[bool]]]) -> Cuts:
+    """
+    `_reverse`'s result, for operands of its class; `trim` is `_reached_ends`, or nothing, and `at(s)` says whether
+    the point s is a solution (None where nothing is rounded)
+    """
+    # a periodic preimage takes `trim` too: a hull must be taken of what it leaves
+    raw = preimage(*(g.cuts for g in given), c.cuts, outward, *((trim,) if periodic else ()))
+    result = trim(kernel.intersection(raw, x.cuts))  # before `_keep_squeezed`, so it sees what is left
     if not outward and x.cuts != kernel.REALS:
         def rounded() -> Cuts:  # the rounded preimage, not cut to x, around every point of x
             if not periodic:
                 return raw
             return preimage(*(g.cuts for g in given[:-1]), _around(x.cuts), c.cuts, False)
         result = _keep_squeezed(result, x.cuts, lambda: preimage(*(g.cuts for g in given), c.cuts, True), rounded,
-                                lambda s: _decided(name, solves(*(g.cuts for g in given), c.cuts, exact_cuts(s))))
+                                lambda s: _decided(name, solves(*(g.cuts for g in given), c.cuts, exact_cuts(s))),
+                                _nowhere if at is None else _solution_at(name, x.cuts, at))
+        result = trim(result)
     return result
 
 
-def _close_solutions(name: str, result: Cuts, x: Cuts, solves: Callable[[Cuts], Optional[bool]]) -> Cuts:
+def _nowhere(d: float) -> bool:
+    return False  # nothing is rounded, so no solution is missing
+
+
+def _as_it_is(cuts: Cuts) -> Cuts:
+    return cuts
+
+
+def _cut_to(cuts: Cuts, part: Cuts) -> Cuts:
+    """`cuts ∩ part` for one piece `part`, sweeping only the cuts inside it, found by bisection (IV-97)"""
+    low, high = bisect_right(cuts, part[0]), bisect_right(cuts, part[1])
+    return kernel.intersection(cuts[low - low % 2:high + high % 2], part)
+
+
+def _reached_ends(name: str, x: Cuts, solves: Callable[[Cuts], Optional[bool]],
+                  holds: Optional[Callable[[Cuts], Optional[bool]]]) -> Callable[[Cuts], Cuts]:
     """
-    D-175: a nearest result with each open float end closed where its double is in x and is a solution. it is asked
-    at the one double, exactly; where that is not known the end stays open, with a warning
+    D-176: a function that takes out of a nearest result the double at an end of x, and the part of a piece of x beside
+    an end that is no double, up to the doubles about it, where no solution in x is behind it. it adds nothing; where
+    that is not known the result keeps what it had, with a warning. its work is by the ends within the cuts it is given
+    """
+    ends = sorted({round_value(cut.value, NEAREST) for cut in x})
+    found = set()  # each piece of x has its own gaps: a solution in another piece of x is not one in this
+    for part in kernel.pairs(x):
+        for v in {cut.value for cut in part if not _is_double(cut.value)}:
+            d = round_value(v, NEAREST)
+            lo, hi = (math.nextafter(d, -INF), d) if d > v else (d, math.nextafter(d, INF))
+            found.add(kernel.intersection(part, _one(lo, hi, False, False)))
+    gaps = sorted(found)  # disjoint, so sorted by their starts and by their stops alike
+    starts, stops = [gap[0].value for gap in gaps], [gap[-1].value for gap in gaps]
+    answers: Dict[Cuts, bool] = {}
+
+    def solved(s: Cuts) -> bool:
+        if s not in answers:
+            answer = solves(exact_cuts(s))
+            if answer is None:
+                warn(PrecisionLimitWarning, _UNDECIDED, op=name)
+            answers[s] = answer is None or answer
+        return answers[s]
+
+    def plain(t: Value) -> bool:  # the cheap question, asked first: whether the one point t of x is a solution
+        if holds is None or is_infinite(t):
+            return solved(_one(t, t))
+        with recorded() as given:  # holds' own warnings are not the caller's
+            answer = holds(_one(Fraction(t), Fraction(t)))
+        return bool(answer) and not any(isinstance(w, PrecisionLimitWarning) for w in given)
+
+    def reached(d: float) -> bool:
+        return plain(d) or solved(_cut_to(x, _rounding_to(d)))
+
+    def in_gap(gap: Cuts) -> bool:
+        lo, lo_closed, hi, hi_closed = next(kernel.pieces(gap))
+        t = lo if lo_closed else hi if hi_closed else None  # an end of x, mostly
+        if t is None and not is_infinite(lo) and not is_infinite(hi):
+            t = (Fraction(lo) + Fraction(hi)) / 2
+        return t is not None and plain(t) or solved(gap)
+
+    def trim(cuts: Cuts) -> Cuts:
+        if not cuts:
+            return cuts
+        low, high = cuts[0].value, cuts[-1].value
+        lost = [_one(d, d) for d in ends[bisect_left(ends, low):bisect_right(ends, high)]
+                if kernel.contains_point(cuts, d) and kernel.contains_point(x, d) and not reached(d)]
+        lost += [gap for gap in gaps[bisect_left(stops, low):bisect_right(starts, high)]
+                 if any(_cut_to(cuts, piece) for piece in kernel.pairs(gap)) and not in_gap(gap)]
+        return kernel.difference(cuts, kernel.union(*lost)) if lost else cuts
+    return trim
+
+
+def _close_solutions(name: str, result: Cuts, x: Cuts, solves: Callable[[Cuts], Optional[bool]]) -> Cuts:
+    """D-175: a nearest result with each open float end closed where its double is in x and is a solution"""
+    return close_ends(result, _solution_at(name, x, solves))
+
+
+def _solution_at(name: str, x: Cuts, solves: Callable[[Cuts], Optional[bool]]) -> Callable[[float], bool]:
+    """
+    whether a double is in x and is itself a solution, asked at that one point, exactly; where that is not known the
+    answer is no, with a warning
     """
     def holds(d: float) -> bool:
         if not kernel.contains_point(x, d):
@@ -314,7 +406,7 @@ def _close_solutions(name: str, result: Cuts, x: Cuts, solves: Callable[[Cuts], 
             answer = solves(_one(Fraction(d), Fraction(d)))
         gave_up = any(isinstance(w, PrecisionLimitWarning) for w in given)
         return _decided(name, None if gave_up else answer)
-    return close_ends(result, holds)
+    return holds
 
 
 def _around(x: Cuts) -> Cuts:
@@ -328,7 +420,7 @@ def _around(x: Cuts) -> Cuts:
 
 
 def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded: Callable[[], Cuts],
-                   solves: Callable[[Cuts], bool]) -> Cuts:
+                   solves: Callable[[Cuts], bool], solution: Callable[[float], bool]) -> Cuts:
     """
     to nearest, `x` meets the exact preimage before it is rounded (D26, owner 2026-09-30, found as
     fuzz-rev-inf): a part of the preimage inside x that rounds wholly onto one double `d` is the point
@@ -342,9 +434,13 @@ def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded
     found from the outward preimage in x, an enclosure whose ends are doubles or ends of x: a piece of
     it the rounded result does not meet holds a part of the exact preimage that rounds only onto that
     piece's ends (every double inside the piece is in x, where the result would hold it), and an end
-    it rounds onto is in the closure of the rounded preimage (`rounded`, before x cuts it). exact for x
-    with double or infinite ends, but that when both ends of such a piece are in that closure, both are
-    kept, one of them possibly a double no point of it rounds to (still within one double of it). the
+    it rounds onto is in the closure of the rounded preimage (`rounded`, before x cuts it). when both ends
+    are, one of them can be there for a neighbouring piece alone, so `solves` says which of them a point of this
+    piece rounds to (both are kept where it finds neither: it gave up)
+
+    a double at a closed end of x that is itself a solution is added where the result lacks it: rounding can leave a
+    piece ending open there, which the cut to x then drops whole. such a double is in the enclosure, so only those
+    are asked (`solution(d)`, D-176). the
     default x, `[-inf, inf]`, loses nothing to the rounding, so it costs nothing
 
     beside any other end of x (an int or Fraction that is no double, IV-74, IV-75) `solves(s)` decides, whether the
@@ -365,7 +461,17 @@ def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded
                 points.append(_one(d, d))
     if between_doubles:
         reach = kernel.normalize([kernel.piece(lo, hi) for lo, _, hi, _ in kernel.pieces(_quietly(rounded))])
-        points += [_one(d, d) for lo, _, hi, _ in between_doubles for d in {lo, hi} if kernel.contains_point(reach, d)]
+        for lo, lo_closed, hi, hi_closed in between_doubles:
+            kept = {d for d in (lo, hi) if kernel.contains_point(reach, d)}
+            if len(kept) == 2:  # one of them can be there for another piece of the preimage only
+                part = _one(lo, hi, lo_closed, hi_closed)
+                kept = {d for d in kept if solves(kernel.intersection(part, _rounding_to(float(d))))} or kept
+            points += [_one(d, d) for d in kept]
+    for v in {cut.value for cut in x if not is_infinite(cut.value) and _is_double(cut.value)}:
+        if kernel.contains_point(inside, v) and not kernel.contains_point(result, v):
+            d = round_value(v, NEAREST)
+            if solution(d):
+                points.append(_one(d, d))
     return kernel.union(result, *points)
 
 
@@ -402,7 +508,8 @@ def _trig_solves(name: str, c: Cuts, s: Cuts) -> bool:
     whether `f(t) in c` for some t of a set s of exact numbers, f being sin, cos or tan by `name`: whether f's outward
     image meets c (only its finite values: a pole is no solution). f is irrational but at 0 and at an extremum, which
     the image holds exactly, so its other ends are the open neighbouring doubles and it holds a double iff f takes it: the
-    answer is exact for a c with double ends, and for another exact end of c it is so but within one double of it
+    answer is exact for a c with double ends. for another exact end of c, f itself is ordered against it at the ends of
+    s (`_ends_meet`)
 
     an image end given up on is one double too far out, so what meets c may be no value of f: that counts as a
     solution, with a warning if the answer turns on it
@@ -413,10 +520,50 @@ def _trig_solves(name: str, c: Cuts, s: Cuts) -> bool:
     with recorded() as given:
         image = functions.apply(name, s, outward=True)
     meets = _meets(image, c)
+    if meets and not all(_is_double(cut.value) for cut in c):
+        exactly = _any(_ends_meet(name, p, c) for p in kernel.pairs(s))
+        if exactly is None:
+            warn(PrecisionLimitWarning, _UNDECIDED, op=f'{name}_rev')
+        return exactly is not False
     if meets and any(isinstance(w, PrecisionLimitWarning) for w in given):
         if not _meets(_without_given_up(name, s, image), c):
             warn(PrecisionLimitWarning, _UNDECIDED, op=f'{name}_rev')
     return meets
+
+
+def _ends_meet(name: str, s: Cuts, c: Cuts) -> Optional[bool]:
+    """
+    whether f(t) is in c for some t of the one piece s, exactly: between an extremum and the next, f takes what lies
+    between its values at the ends of s, and tan over one pole what lies above the low end's or below the high end's.
+    None where that is not known
+    """
+    image = functions.apply(name, s, outward=True)
+    (s_lo, s_lo_closed, s_hi, s_hi_closed), = kernel.pieces(s)
+    ends = (s_lo, s_lo_closed), (s_hi, s_hi_closed)
+
+    def at_end(end: Tuple[Value, bool], v: Value, v_closed: bool, side: int) -> Optional[bool]:
+        order = _order(name, end[0], v) * side
+        return None if math.isnan(order) else order > 0 or (order == 0 and end[1] and v_closed)
+
+    if len(image) == 4:  # one pole inside s
+        return _any(_any((at_end(ends[0], v_hi, v_hi_closed, -1), at_end(ends[1], v_lo, v_lo_closed, 1)))
+                    for v_lo, v_lo_closed, v_hi, v_hi_closed in kernel.pieces(c))
+    (lo, lo_closed, hi, hi_closed), = kernel.pieces(image)
+    if is_infinite(lo) or is_infinite(hi):  # more than a period: every value
+        return _meets(image, c)
+
+    def reaches(end: Value, attained: bool, v: Value, v_closed: bool, side: int) -> Optional[bool]:
+        if attained:  # an extremum, or 0 at 0: the value itself
+            return (end - v) * side > 0 or (end == v and v_closed)
+        return _any(at_end(t, v, v_closed, side) for t in ends)
+
+    def meets(v_lo: Value, v_lo_closed: bool, v_hi: Value, v_hi_closed: bool) -> Optional[bool]:
+        below = reaches(lo, lo_closed, v_hi, v_hi_closed, -1)
+        if below is False:
+            return False
+        above = reaches(hi, hi_closed, v_lo, v_lo_closed, 1)
+        return above if below or above is False else None
+    return _any(starmap(meets, kernel.pieces(c)))
 
 
 def _trig_holds(name: str) -> Callable[..., Optional[bool]]:
@@ -521,6 +668,9 @@ def _order(name: str, u: Any, v: Any, base: Any = None, seen: Optional[Dict[int,
     value = elementary.exact(name, u, base)
     if value is not None:
         return (value > v) - (value < v)
+    # cosh(u) > 2 ** abs(u) / 2, so a u past v's bits needs no enclosure, which would not fit or not end
+    if name == 'cosh' and (v == INF or v != -INF and abs(u) > math.ceil(abs(v)).bit_length() + 2):
+        return -1 if v == INF else 1
     p = 64
     with elementary._metered(elementary._Work()) as work:
         while True:
@@ -835,7 +985,8 @@ _TAN = _Periodic('tan_rev', _REAL_LINE, Fraction(-1, 2),
 _BRANCH_LIMIT = 2 * ENUMERATION_CAP + 8
 
 
-def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
+def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool,
+                       trim: Callable[[Cuts], Cuts] = _as_it_is) -> Cuts:
     """
     `{t in x : f(t) in c}` as the union of the branches' preimages meeting each piece of x, D12's cap
     as `steps.step` has it: a piece of x whose part would take the count of pieces past
@@ -863,9 +1014,9 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
                 count += len(p) // 2
                 out.append(p)
                 continue
-            hull = kernel.hull(p)
+            hull = kernel.hull(trim(p))
         else:
-            hull = _periodic_hull(fn, c, part, first, last, outward)
+            hull = _periodic_hull(fn, c, part, first, last, outward, trim)
         out.append(hull if outward else _to_own_ends(fn, c, part, hull))
         hulled = True
     if hulled:
@@ -875,7 +1026,7 @@ def _periodic_preimage(fn: _Periodic, x: Cuts, c: Cuts, outward: bool) -> Cuts:
 
 
 def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], last: Optional[int],
-                   outward: bool) -> Cuts:
+                   outward: bool, trim: Callable[[Cuts], Cuts] = _as_it_is) -> Cuts:
     """
     the hull of the preimage in one piece of x spanning more than `_BRANCH_LIMIT` branches or unbounded
     (`first`/`last` None): every branch holds a solution, so the preimage is unbounded where the piece
@@ -918,18 +1069,19 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
     the two holds it. they are not walked from an end where the hull of the others is already the piece's own: nothing in
     the piece is past that, and their walk is the slow one (0.9 s at 1e300, as for the floats alone)
 
-    the hull of the branches can still leave out an end of the piece itself: `_to_own_ends`
+    the hull of the branches can still leave out an end of the piece itself: `_to_own_ends`. `trim` takes off each
+    branch what it holds at an end of the piece with no solution in x behind it, so the walk goes on past it (D-176)
     """
     if not outward and ops.mixed(c):
         floats = [p for p in kernel.pairs(c) if all(isinstance(cut.value, float) for cut in p)]
         other = [p for p in kernel.pairs(c) if p not in floats]
         if floats and other:
-            found = _periodic_hull(fn, kernel.normalize(other), part, first, last, outward)
+            found = _periodic_hull(fn, kernel.normalize(other), part, first, last, outward, trim)
             if found == part:
                 return found
             if found:  # an end not walked from is infinite, and cut to the piece's
                 first, last = None if found[0] == part[0] else first, None if found[-1] == part[-1] else last
-            by_floats = _periodic_hull(fn, kernel.normalize(floats), part, first, last, outward)
+            by_floats = _periodic_hull(fn, kernel.normalize(floats), part, first, last, outward, trim)
             return kernel.hull(kernel.union(found, kernel.intersection(by_floats, part)))
     more = 2 if not outward and ops.mixed(c) else 0  # branches to take after the first one met
     # whether c reaches an end of the image, where the cut to it is exact and so rounds a branch's end outward
@@ -944,7 +1096,7 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
     def walk(k: int, step: int, ray: Cuts, back: Cuts) -> Cuts:
         k = _leap(lambda j: not kernel.intersection(preimage(j), ray), k, step, _hints(fn, k, step, ray))
         while kernel.intersection(preimage(k), back) or kernel.intersection(preimage(k + step), back):
-            found = kernel.intersection(preimage(k), part)
+            found = trim(kernel.intersection(preimage(k), part))
             if found:
                 found = kernel.union(found, *(kernel.intersection(preimage(k + n * step), part)
                                               for n in range(1, more + 1)))
@@ -952,7 +1104,7 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
                 if cut and not kernel.contains_point(found, end) and any(
                         kernel.contains_point(kernel.intersection(preimage(k + n * step), part), end) for n in (1, 2)):
                     found = kernel.union(found, _one(end, end))  # held by a later branch: the flag alone
-                return found
+                return trim(found)
             k += step
         return kernel.EMPTY
 
@@ -1160,7 +1312,9 @@ def tan_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
 def _periodic(fn: _Periodic) -> Callable[[Cuts, Cuts, bool], Cuts]:
     """the preimage function `_reverse` calls: x comes first, as the periodic ops' `given`, since which
     branches to list depends on it"""
-    return lambda x, c, outward: _periodic_preimage(fn, x, c, outward)
+    def preimage(x: Cuts, c: Cuts, outward: bool, trim: Callable[[Cuts], Cuts] = _as_it_is) -> Cuts:
+        return _periodic_preimage(fn, x, c, outward, trim)
+    return preimage
 
 
 # POWER (M13e: ieee 1788's powRev1 and powRev2, the reverse ops of pow, D11)
@@ -1317,7 +1471,10 @@ def _reciprocal(w: Any, sign: int) -> Any:
 
 
 def _meets(cuts: Cuts, part: Cuts) -> bool:
-    return bool(kernel.intersection(cuts, part))
+    """whether the sets meet, by one bisection for each piece of the smaller: either may have many (IV-97)"""
+    if len(part) > len(cuts):
+        cuts, part = part, cuts
+    return any(_cut_to(cuts, piece) for piece in kernel.pairs(part))
 
 
 @overload

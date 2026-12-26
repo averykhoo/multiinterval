@@ -403,8 +403,22 @@ Interval(float('-inf'), float('inf'))
 
   to nearest, as python's float, a value past the largest double is `inf` (`MultiInterval(1e308) * 10`
   is `[inf]`, the point, so `& (0, inf)` leaves nothing); the outward class keeps it as `(MAX, inf)`.
-  the reverse ops meet `x` before rounding, as 1788 does: a part of the answer inside `x`
-  that rounds wholly onto one double is that double, even an end `x` excludes
+  the reverse ops meet `x` before rounding, as 1788 does: to nearest, with a float operand, the result is the rounding
+  of the solutions that lie in `x`, so it is empty exactly when none does. where they round onto a double that `x`
+  excludes, the result can hold it. a float `x` is the exact number it holds, so a rounded solution
+  passed back as a point usually holds none; to ask whether it is the double nearest one, meet `x` afterwards:
+
+  ```python
+  >>> from multiinterval import mul_rev, sqr_rev
+  >>> mul_rev(3.0, 1.0, 1 / 3)       # the double 1/3 is below 1/3
+  MultiInterval.parse('{}')
+  >>> sqr_rev(2.0) & MI(2 ** 0.5)    # round first, then x
+  MultiInterval.parse('[1.4142135623730951]')
+
+  ```
+
+  far out, an interval `x` can still return its end doubles, because solutions inside it round to them
+  (`sin_rev(0.5, MI(1e299, 1e300))` is `[1e+299, 1e+300]`)
 * **a faster backend, optional** (M16e): `pip install multiinterval[fast]` adds gmpy2, and
   `MULTIINTERVAL_BACKEND=gmpy2` (or `auto`: gmpy2 when it imports, else the pure path, silently) picks
   it at `import multiinterval`. it computes the same doubles as the default pure-python path, only
@@ -481,7 +495,7 @@ adapter compares closed hulls in binary64 (`docs/archive/v2/v2-plan.md` "ieee 17
 | a domain end with no value | dropped (`log([0])` empty) | its limit, a point (`log([0])` is `[-inf]`) | "elementary and step functions"; rows: degenerate infinities |
 | rounded ends | closed | outward, a moved end is open | "arithmetic" (flags at rounded ends) |
 | rounding | every result encloses | `MultiInterval` rounds to nearest as python's float (overflow is the point `inf`); `OutwardMultiInterval` encloses; pown to nearest is correctly rounded, not libm's `pow` | "arithmetic" (rounding) |
-| reverse ops and `x`, to nearest | `x` first, then enclose | `x` first, then round to nearest: a part rounding onto one double is kept, even one `x` does not hold | "to nearest, a reverse op's exact preimage wholly past MAX squeezes to the point `[±inf]`" |
+| reverse ops and `x`, to nearest | `x` first, then enclose | `x` first, then round to nearest: the rounding of the solutions in `x`; a part of them rounding onto one double can be kept as it, even one `x` does not hold | "to nearest, a reverse op's exact preimage wholly past MAX squeezes to the point `[±inf]`" |
 | periodic reverse ops | the hull | exact pieces; the hull past 1000 or over an unbounded `x` | "a reverse op whose answer has infinitely many or very many pieces" |
 | step functions | `floor([-1.5, 1.5])` is `[-2, 1]` | the points `{-2, -1, 0, 1}`; the hull past 1000 | "elementary and step functions" (no decision of its own) |
 | cancellation | entire as "no answer" | the Minkowski difference | "`cancelMinus(A, B)` is the Minkowski difference"; rows: cancellation as a Minkowski difference |

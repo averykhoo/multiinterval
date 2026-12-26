@@ -2,8 +2,50 @@
 
 ## Unreleased
 
+### upgrade note: some reverse op calls that returned a point now return `{}`
+
+**to nearest, a reverse op now checks `x` first and then rounds** (IV-109). with a float operand the result is the
+rounding of the solutions that lie in `x`, and it is empty exactly when none does. a float `x` is the exact number it
+holds, so a rounded solution passed back as a point `x` usually holds no solution. these returned that point and now
+return `{}`:
+
+* `mul_rev(3.0, 1.0, 1/3)` and `mul_rev(10.0, 1.0, 0.1)`
+* `sqr_rev(2.0, math.sqrt(2))`, `cos_rev(0.0, math.pi/2)`, `tan_rev(1.0, math.atan(1.0))`
+* `pow_rev1(2.0, 2.0, math.sqrt(2))`, `pow_rev2(2.0, 3.0, math.log2(3))`
+* `sin_rev(0.5, 1e300)`, where sin of 1e300 is -0.818
+* the same at the last double of an interval: `mul_rev(3.0, 1.0, MultiInterval(0.0, 1/3))`,
+  `sqr_rev(2.0, MultiInterval(math.sqrt(2), 2.0))`, and with a `Fraction` end of `x` between that double and 1/3
+
+**to get the old answer** (is `x` the double nearest a solution?), round first and meet `x` afterwards:
+`sqr_rev(2.0) & MultiInterval(math.sqrt(2))`, `mul_rev(3.0, 1.0) & MultiInterval(1/3)`. for `sin_rev`, `cos_rev` and
+`tan_rev` over all the reals that is a hull, so give the `x` around the point:
+`cos_rev(0.0, MultiInterval(1.0, 2.0)) & MultiInterval(math.pi/2)`.
+
+what this takes out is only at the ends of `x`. `OutwardMultiInterval`, operands with no float among them and calls
+without `x` are as before. a closed solution still gives its double (`mul_rev(3.0, 1.0, MultiInterval(1/3, 1.0))`), and
+a part of the answer that rounds wholly onto one double can still be that double (D-26). one point can be new: with a
+removed double out of the way, D-26's point at the next double can be found (the two fixes below add or remove points
+too). the hull of a periodic op over a wide `x` can start or end further in. where it cannot be decided within the work
+budget, the double stays, with a `PrecisionLimitWarning`.
+
+**it costs time** where a result reaches an end of `x`, as each such end is asked about. small calls take up to about 5
+times as long, most of them 1 to 3 times. with many pieces of `x` the factor is large, though the time still grows with
+the number of pieces, not its square: `abs_rev` of 2400 pieces takes 0.5 s, was 9 ms; `mul_rev` of 1000 pieces 0.25 s
+(0.9 s with `Fraction` ends), was 7 ms (22 ms); `pow_rev1` of 1000 pieces with `Fraction` ends 2 s, was 23 ms. calls
+whose result reaches no end of `x`, and calls without `x`, are about as before.
+
 ### results that change
 
+* **to nearest, a reverse op holds a double at a closed end of `x` that is itself a solution.** where a piece of the
+  answer rounded onto that end and was open there, meeting `x` dropped it whole: `tan_rev(c, x)` for `c` the union of
+  `[1.0, 1.0000000000000002)` and `[1.0000000000000004, Fraction(9007199254740997, 9007199254740992)]` and `x =
+  MultiInterval(0.7853981633974484, 0.7853981633974486)` now holds `[0.7853981633974484]`, whose tangent is in the
+  first piece. it was so in 2.2.0 too
+* **to nearest, a reverse op no longer adds a second double that nothing rounds to** beside an end of `x`. where a part
+  of the answer lay between two doubles of `x`, both could be added when another piece of the answer started at one of
+  them: `sin_rev(c, x)` for `c` the union of `[Fraction(2476099, 2492906), 0.9932580690968694)` and
+  `[Fraction(559154583733425, 562949953421312), 0.9932580690968696]` and `x = MultiInterval(7.737796263485003,
+  12.737796263485002)` held `7.737796263485004`, which is no solution; it is now open there. it was so in 2.2.0 too
 * **to nearest, an open rounded end is closed when the double it rounded to is in the exact result** (IV-106), where
   before it stayed open and the double was left out. `MultiInterval(1.0, 2.0, start_closed=False, end_closed=False) / 10`
   is `[0.1, 0.2)` (was `(0.1, 0.2)`): the exact result is `(1/10, 1/5)`, and the double 0.1 is above 1/10. it holds for
