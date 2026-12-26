@@ -20,16 +20,16 @@ inverses, roots, and the two-argument atan2, pow and hypot
   have a pole at 0 with a side each way, as do cot and csc: a piece ending at 0 takes the one-sided
   limit there (closed iff the piece holds 0, as `1/[0, 1]` = `[1, inf]`), and the point 0 alone has
   no value (`IndeterminateResultWarning`, as `1/[0]`)
-* **values**: `multiinterval.elementary` computes each end, so a result is the same on every platform. an
-  exact end (int, Fraction, ±inf) gives an exact result where the value is rational (`sqrt([9/4])` =
-  `[3/2]`, `exp([0])` = `[1]`) and otherwise its tightest float enclosure, so an exact operand never
-  loses the true value: `sqrt([2])` is the open one-ulp piece around the square root of 2, open
-  because neither double is attained. a float end gives a float, rounded to nearest (flags kept: a
-  conservative reading, not a promise), or outward with `outward=True` (`OutwardMultiInterval`),
-  where an end that rounding moved is open as well. to nearest, a piece with one float and one exact end
-  holds f at each of its closed ends: where the float end's double passes the exact end's value, the piece
-  reaches on to that value's enclosure (`reaching`, IV-85; `lower_end` for a piece of sin or cos with one
-  extremum inside, IV-81). asin or acos of a piece that reaches past ±1 can still miss it by one double (D-32)
+* **values**: `multiinterval.elementary` computes each end, so a result is the same on every platform. an exact end
+  (int, Fraction, ±inf) gives an exact result where the value is rational (`sqrt([9/4])` = `[3/2]`, `exp([0])` =
+  `[1]`) and otherwise its tightest float enclosure, so an exact operand never loses the true value: `sqrt([2])` is
+  the open one-ulp piece around the square root of 2, open because neither double is attained. a float end gives a
+  float, rounded to nearest (a closed end stays closed, and an open one is closed where its double is in the image,
+  D-175), or outward with `outward=True` (`OutwardMultiInterval`), where an end that rounding moved is open as well.
+  to nearest, a piece with one float and one exact end holds f at each of its closed ends: where the float end's
+  double passes the exact end's value, the piece reaches on to that value's enclosure (`reaching`, IV-85;
+  `lower_end` for a piece of sin or cos with one extremum inside, IV-81). asin or acos of a piece that reaches past
+  ±1 can still miss it by one double (D-32)
 * **gaps**: each piece is rounded by itself, so to nearest two pieces whose images overlap by less than an ulp can
   leave out the double between them. that gap is filled where the pieces overlap in |x| (cosh, sech, cos, sec:
   `_settle_even`, IV-75, IV-72). it stays between pieces a periodic function maps onto each other by its period or its
@@ -64,6 +64,7 @@ from multiinterval import fmt
 from multiinterval import kernel
 from multiinterval import ops
 from multiinterval import periodic
+from multiinterval.applicator import certain
 from multiinterval.applicator import named_by
 from multiinterval.applicator import note_overflow
 from multiinterval.applicator import silenced
@@ -82,6 +83,7 @@ from multiinterval.kernel import Pair
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
+from multiinterval.rounding import close_inward
 from multiinterval.rounding import exact_cuts
 from multiinterval.rounding import has_finite_float
 from multiinterval.rounding import is_float
@@ -307,6 +309,31 @@ class _Function:
         rounded = round_rational(value, direction)
         return rounded, closed and (direction == NEAREST or rounded == value)
 
+    # AN OPEN END WHOSE DOUBLE IS IN THE IMAGE (D-175)
+
+    def past(self, x: Any, d: float, want: int) -> bool:
+        """whether f(x) is below d (`want` DOWN) or above it (UP), exactly; False where that is not known"""
+        exact_x = Fraction(x) if is_float(x) else x
+        value = elementary.exact(self.name, exact_x, self.base, elementary.EXACT_POWER_LIMIT)
+        if value is None:  # irrational, so no double: it is below d iff it rounded down is
+            value = certain(elementary.rounded, self.name, exact_x, want, self.base)
+            if value is None:
+                return False
+        return value < d if want == DOWN else value > d
+
+    def held(self, piece: Piece, xs: Sequence[Any], known: Sequence[Value] = ()) -> Piece:
+        """
+        a monotone segment's piece, an open end closed where its double is in the segment's image, which lies between
+        f at the ends `xs` and the values `known` (a limit, an extremum). only a segment with an end rounded to nearest
+        """
+        if all(self._rounds_directed(x) for x in xs):
+            return piece
+
+        def beyond(want: int, ends: Sequence[Any]) -> Callable[[float], bool]:
+            return lambda d: (any(v < d if want == DOWN else v > d for v in known)
+                              or any(self.past(x, d, want) for x in ends))
+        return close_inward(piece, beyond(DOWN, xs), beyond(UP, xs[::-1]))  # xs: the likelier low end first
+
     def point(self, x: Any) -> Piece:
         lo, lo_closed = self.end(x, True, DOWN)
         hi, hi_closed = self.end(x, True, UP)
@@ -316,8 +343,10 @@ class _Function:
         """the piece from f at one `(x, closed)` end to f at another"""
         low, high = self.end(*low_end, DOWN), self.end(*high_end, UP)
         if self._rounds_directed(low_end[0]) == self._rounds_directed(high_end[0]):
-            return _settled(*low, *high)
-        return reaching(self.end, low_end, high_end, low, high)
+            piece = _settled(*low, *high)
+        else:
+            piece = reaching(self.end, low_end, high_end, low, high)
+        return self.held(piece, (low_end[0], high_end[0]))
 
     # MONOTONE FUNCTIONS
 
@@ -346,14 +375,15 @@ class _Function:
             if lo == 0 or hi == 0:  # a piece ending at the pole: the one limit on its side
                 if lo == 0:
                     below, below_closed = self.end(hi, hi_closed, DOWN)
-                    return [_settled(below, below_closed, INF, lo_closed)]
+                    return [self.held(_settled(below, below_closed, INF, lo_closed), (hi,), (INF,))]
                 above, above_closed = self.end(lo, lo_closed, UP)
-                return [_settled(-INF, hi_closed, above, above_closed)]
+                return [self.held(_settled(-INF, hi_closed, above, above_closed), (lo,), (-INF,))]
             return [self.monotone_piece(p)]
         # the pole inside: both infinities attained, as at a zero inside a divisor
         above, above_closed = self.end(lo, lo_closed, UP)
         below, below_closed = self.end(hi, hi_closed, DOWN)
-        return [_settled(-INF, True, above, above_closed), _settled(below, below_closed, INF, True)]
+        return [self.held(_settled(-INF, True, above, above_closed), (lo,), (-INF,)),
+                self.held(_settled(below, below_closed, INF, True), (hi,), (INF,))]
 
     def monotone_piece(self, p: Piece) -> Piece:
         lo, lo_closed, hi, hi_closed = p
@@ -385,9 +415,9 @@ class _Function:
         # one extremum inside: it is one end of the result, the lower of the piece's ends the other
         if first % 2 == 0:
             lo, lo_closed = self.lower_end(ends, DOWN)
-            return [_settled(lo, lo_closed, one, True)]
+            return [self.held(_settled(lo, lo_closed, one, True), (p[0], p[2]), (one,))]
         hi, hi_closed = self.lower_end(ends, UP)
-        return [_settled(-one, True, hi, hi_closed)]
+        return [self.held(_settled(-one, True, hi, hi_closed), (p[0], p[2]), (-one,))]
 
     def lower_end(self, ends: Any, want: int = DOWN) -> Any:
         """
@@ -451,7 +481,8 @@ class _Function:
         # one pole: both infinities attained there, as at a zero inside a divisor
         below, below_closed = self.end(hi, hi_closed, UP)
         above, above_closed = self.end(lo, lo_closed, DOWN)
-        return [(-INF, True, below, below_closed), (above, above_closed, INF, True)]
+        return [self.held((-INF, True, below, below_closed), (hi,), (-INF,)),
+                self.held((above, above_closed, INF, True), (lo,), (INF,))]
 
     # COT, CSC, SEC
 
@@ -493,7 +524,10 @@ class _Function:
         for i, (left, right) in enumerate(zip(lefts, rights)):
             left_x = (lo, lo_closed) if i == 0 else None
             right_x = (hi, hi_closed) if i == len(breaks) else None
-            out.append(self.segment(left, left_x, right, right_x))
+            sides = [(left, left_x), (right, right_x)]
+            out.append(self.held(self.segment(left, left_x, right, right_x),
+                                 [x[0] for value, x in sides if value is None and x is not None],
+                                 [value[0] for value, _ in sides if value is not None]))
         return out
 
     def after_pole(self, k: int) -> float:
@@ -840,7 +874,10 @@ def _angle_box(py: Piece, px: Piece, as_float: bool, outward: bool) -> Any:
     (low, low_attained), (high, high_attained) = ends
     lo, lo_moved = _rounded_angle(low, DOWN, as_float, outward)
     hi, hi_moved = _rounded_angle(high, UP, as_float, outward)
-    return _settled(lo, low_attained and not lo_moved, hi, high_attained and not hi_moved)
+    piece = _settled(lo, low_attained and not lo_moved, hi, high_attained and not hi_moved)
+    if outward or not as_float:
+        return piece
+    return close_inward(piece, lambda d: _angle_past(low, d, DOWN), lambda d: _angle_past(high, d, UP))  # D-175
 
 
 def _angle_ends(py: Piece, px: Piece) -> Any:
@@ -879,6 +916,15 @@ def _rounded_angle(a: Any, want: int, as_float: bool, outward: bool) -> Tuple[Va
         return (0.0 if as_float else 0), False
     direction = (want if outward else NEAREST) if as_float else want
     return elementary.rounded_angle(q, m, direction), direction != NEAREST
+
+
+def _angle_past(a: Any, d: float, want: int) -> bool:
+    """whether the angle `(q, m)` is below the double d (`want` DOWN) or above it (UP); False where not known"""
+    q, m = a
+    value = 0 if q == 0 and m == 0 else certain(elementary.rounded_angle, q, m, want)  # irrational but the angle 0
+    if value is None:
+        return False
+    return value < d if want == DOWN else value > d
 
 
 # POW (ieee 1788's: the real power, defined for x > 0, and for x = 0 where y > 0)
@@ -1017,10 +1063,15 @@ def _power_box(px: Piece, py: Piece, sx: Any, sy: int, as_float: bool, outward: 
         return _point(1, as_float) if _has_finite(py) else None
     if sy == 0:  # x ** 0
         return _point(1, as_float) if _has_finite(px) else None
+    least, greatest = _power_extremes(px, py, sx, sy)
     (lo, lo_closed), (hi, hi_closed) = (
         _power_corner(x, y, sx, sy, want, attained, as_float, outward, too_long)
-        for want, (x, y, attained) in zip((DOWN, UP), _power_extremes(px, py, sx, sy)))
-    return _settled(lo, lo_closed, hi, hi_closed)
+        for want, (x, y, attained) in zip((DOWN, UP), (least, greatest)))
+    piece = _settled(lo, lo_closed, hi, hi_closed)
+    if outward or not as_float:
+        return piece
+    return close_inward(piece, lambda d: _power_past(*least[:2], sx, sy, d, DOWN),
+                        lambda d: _power_past(*greatest[:2], sx, sy, d, UP))  # D-175
 
 
 def _power_extremes(px: Piece, py: Piece, sx: int, sy: int) -> List[Tuple[Value, Value, bool]]:
@@ -1060,6 +1111,16 @@ def _power_corner(x: Any, y: Any, sx: int, sy: int, want: int, attained: bool, a
         return value, attained
     rounded = round_rational(value, direction)
     return rounded, attained and (direction == NEAREST or rounded == value)
+
+
+def _power_past(x: Any, y: Any, sx: int, sy: int, d: float, want: int) -> bool:
+    """whether the power at a corner is below the double d (`want` DOWN) or above it (UP); False where not known"""
+    value = _exact_corner(x, y, sx, sy, elementary.EXACT_POWER_LIMIT)
+    if value is None or value is _TOO_LONG:  # irrational, or too long to build: no double
+        value = certain(elementary.rounded_pow, Fraction(x), Fraction(y), want)
+        if value is None:
+            return False
+    return value < d if want == DOWN else value > d
 
 
 def _exact_corner(x: Any, y: Any, sx: int, sy: int, limit: int) -> Any:
@@ -1109,7 +1170,8 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
         ys = _square_ends(b)
         corners = [(x + y, xc and yc, xf or yf, x_side + y_side)
                    for x, xc, xf, x_side in _square_ends(a) for y, yc, yf, y_side in ys]
-        return ops.outer_ends(squares, _near_squares(corners), end)
+        return ops.outer_ends(squares, _near_squares(corners), end,
+                              lambda d: d >= 0 and kernel.contains_point(squares, Fraction(d) ** 2))
     with silenced(Warning):  # outward, the probe: which ends of the squares come from exact ends alone
         keep = ops.exact_ends(ops.add(ops.power(a, 2, outward=True), ops.power(b, 2, outward=True), outward=True))
     pieces = []

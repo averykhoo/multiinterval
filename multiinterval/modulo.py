@@ -28,18 +28,19 @@ the algorithm is the far-edge one derived in `references/modulo-derivations/clau
    meet stays a hole
 4. union the boxes and normalize
 
-finite values are computed exactly (a float as the Fraction it denotes). a float operand makes the
-result float, rounded once at the end (to nearest, or outward with `outward=True`), and a rounded
-end's flag is conservative, not a promise. with operands that mix floats and exact ends, only an end
-whose value was computed from a float end is rounded (IV-62): `[1/7, 0.25] % 3/7` is `[1/7, 0.25]`, and
-`[0, 5.5] % 3/7` is `[0.0, 3/7)`: a value computed from exact ends alone stays exact, and the 0 a box
-reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). to nearest the value at two closed
-ends lies in the result, exact if both are (IV-83): `[34/25, 1.7] % [5/2, 3.0]` is `[34/25, 1.7]`. an isolated
-exact point is that number alone, without python's double of it (D-150). to nearest the result has a gap only where the
+finite values are computed exactly (a float as the Fraction it denotes). a float operand makes the result float,
+rounded once at the end (to nearest, or outward with `outward=True`), and a rounded closed end stays closed; to
+nearest, an open one is closed where its double is in the exact result (D-175). with operands that mix floats and
+exact ends, only an end whose value was computed from a float end is rounded (IV-62): `[1/7, 0.25] % 3/7` is `[1/7,
+0.25]`, and `[0, 5.5] % 3/7` is `[0.0, 3/7)`: a value computed from exact ends alone stays exact, and the 0 a box
+reaches is a float if the box has a float end (python's `0 % 2.5` is `0.0`). to nearest the value at two closed ends
+lies in the result, exact if both are (IV-83): `[34/25, 1.7] % [5/2, 3.0]` is `[34/25, 1.7]`. an isolated exact
+point is that number alone, without python's double of it (D-150). to nearest the result has a gap only where the
 exact one has: such a mix gives one piece per piece of the exact result (IV-68), and all-float operands round each
-box's piece, then join the pieces that one piece of the exact result gave (IV-72). `//` likewise keeps an
-integer an exact quotient end gives. to nearest the ends are the exact result's, rounded, and an open one stays open:
-an answer python rounds onto it is outside, a closed end's own too (IV-93; `MultiInterval.__mod__`).
+box's piece, then join the pieces that one piece of the exact result gave (IV-72). `//` likewise keeps an integer an
+exact quotient end gives. to nearest the ends are the exact result's, rounded, and an open one is closed only where
+its double is in that result: an answer python rounds onto an end that stays open is outside, a closed end's own too
+(IV-93; `MultiInterval.__mod__`).
 
 `floor` enumerates the integers a set holds, up to `FLOOR_ENUMERATION_CAP` of them; above that, or
 for an unbounded piece, it returns their hull with a `HullWarning` (`multiinterval.steps`, which also has
@@ -237,7 +238,7 @@ def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any], corn
     for i, (start, end) in enumerate(kernel.pairs(union)):
         if start.value != end.value or is_float(out[i][0].value):  # an exact point stays that one point (D-31)
             out[i] = _with_corners(start.value, end.value, out[i], near)
-    return kernel.normalize(out)
+    return kernel.normalize(out)  # an open end at a solution is closed by `round_ends` above (D-175)
 
 
 def _with_corners(lo: Value, hi: Value, rounded: Pair, near: ops.Near) -> Pair:

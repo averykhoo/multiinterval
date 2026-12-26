@@ -12,7 +12,7 @@ mixing the two, by an operator or by a method taking another set, gives an `Outw
 """
 import functools
 import math
-from fractions import Fraction  # noqa: F401  the doctests below run in this namespace and use it
+from fractions import Fraction  # the doctests below run in this namespace and use it too
 from numbers import Integral
 from numbers import Real
 from typing import Any
@@ -367,9 +367,9 @@ class MultiInterval:
         >>> -7 % MultiInterval(2, 5)  # just below y = 7/2, -7 mod y = 2y - 7 nears 7/2
         MultiInterval.parse('[0, 7/2)')
 
-        to nearest, the exact result's ends are rounded and an open one stays open, so python's rounded answer at a
-        point of an operand, a closed end too, can be that double and lie outside (IV-93). -1e-20 % 0.1 is just below
-        0.1, which the set never attains:
+        to nearest, the exact result's ends are rounded, and an open one is closed only when its double is in the exact
+        result (D-175), so python's rounded answer at a point of an operand, a closed end too, can be that double and
+        lie outside (IV-93). -1e-20 % 0.1 is just below 0.1, which the set never attains:
 
         >>> MultiInterval(-0.3, -1e-20, start_closed=False) % 0.1, -1e-20 % 0.1
         (MultiInterval.parse('[0.0, 0.1)'), 0.1)
@@ -968,8 +968,9 @@ class MultiInterval:
     def expand(self, distance: Any) -> Self:
         """
         widen every piece by a finite `distance >= 0` on both sides, keeping its endpoint flags. an end is
-        the exact value, rounded once to nearest if it or the distance is a float: with floats and exact numbers mixed
-        it is `self + MultiInterval(-distance, distance)`, so what a closed end alone expands to lies in the result
+        the exact value, rounded once to nearest if it or the distance is a float, and an open one is closed when that
+        double is in the exact result (D-175). with floats and exact numbers mixed it is
+        `self + MultiInterval(-distance, distance)`, so what a closed end alone expands to lies in the result
 
         >>> MultiInterval(Fraction(5, 3)).expand(2.0)
         MultiInterval.parse('[-0.3333333333333333, 3.6666666666666665]')
@@ -981,7 +982,13 @@ class MultiInterval:
         out = []
         for lo, lo_closed, hi, hi_closed in kernel.pieces(self._cuts):
             if isinstance(lo, float) is is_float is isinstance(hi, float):
-                out.append(kernel.piece(lo - distance, hi + distance, lo_closed, hi_closed))
+                new_lo, new_hi = lo - distance, hi + distance
+                if is_float:  # D-175: an open end is closed where its double is inside the exact piece
+                    d = Fraction(distance)
+                    below, above = (lo if ops.is_infinite(lo) else Fraction(lo) - d,
+                                    hi if ops.is_infinite(hi) else Fraction(hi) + d)
+                    lo_closed, hi_closed = lo_closed or below < new_lo < above, hi_closed or below < new_hi < above
+                out.append(kernel.piece(new_lo, new_hi, lo_closed, hi_closed))
                 continue
             if any(isinstance(end, float) is not is_float and not ops.is_infinite(end) for end in (lo, hi)):
                 return self._wrap(ops.mixed_sum(ops.ADD, self._cuts, kernel.piece(-distance, distance)))

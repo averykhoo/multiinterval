@@ -299,6 +299,8 @@ def _check_ends(name, base, a):
         if closed:
             start = min(start, image[0], key=lambda e: (e[0], not e[1]))
             end = max(end, image[1], key=lambda e: (e[0], e[1]))
+    # D-175: an open end whose double is strictly between f at the two ends is in f of the piece
+    start, end = ((e[0], e[1] or isinstance(e[0], float) and low[2] < e[0] < high[2]) for e in (start, end))
     nearest = {elementary.round_rational(image[2], 0) for image in images}
     if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
         start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
@@ -391,4 +393,8 @@ def test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(name, near, da
         wanted = max((image[1] for image in images), key=lambda e: (e[0], e[1], not isinstance(e[0], float)))
         got, one = (result.sup, result.sup_closed), (result.inf, result.inf_closed)
         assert one == (-1, True)
+    values = [image[2] for image in images]
+    if isinstance(wanted[0], float):  # D-175: in (min f, 1], or [-1, max f)
+        past = min(values) < wanted[0] if got[0] == result.inf else wanted[0] < max(values)
+        wanted = wanted[0], wanted[1] or past
     assert repr(got) == repr(wanted), f'{name} of {a!r}'

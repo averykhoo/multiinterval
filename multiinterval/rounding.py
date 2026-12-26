@@ -6,10 +6,14 @@ float is involved, or when the exact value is irrational (a function's value, se
 the rounding direction is a property of the type that asks for it (`MultiInterval` rounds to nearest,
 `OutwardMultiInterval` outward), never an ambient mode.
 """
+import contextlib
 import math
 import sys
+from contextvars import ContextVar
 from fractions import Fraction
 from typing import Any
+from typing import Callable
+from typing import Iterator
 from typing import Tuple
 
 from multiinterval import kernel
@@ -61,11 +65,65 @@ def round_value(v: Any, direction: int) -> Any:
     return round_rational(v, direction)
 
 
+_CLOSING: ContextVar[bool] = ContextVar('closing', default=True)
+
+
+def closing() -> bool:
+    """whether a rounding closes an open end whose double is in the exact set (D-175): it does but in `unclosed`"""
+    return _CLOSING.get()
+
+
+@contextlib.contextmanager
+def unclosed() -> Iterator[None]:
+    """
+    a block in which no rounding closes an open end (D-175), for a caller that must see the ends as rounding left
+    them and closes them itself after (`reverse._reverse`, for D-26)
+    """
+    token = _CLOSING.set(False)
+    try:
+        yield
+    finally:
+        _CLOSING.reset(token)
+
+
+def close_ends(cuts: Cuts, holds: Callable[[Any], bool]) -> Cuts:
+    """
+    a nearest result with each open finite float end closed where `holds(d)`, i.e. its double is in the exact set
+    (D-175). it changes flags only, and `holds` answers False where it does not know
+    """
+    if not closing():
+        return cuts
+    out, changed = [], False
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(cuts):
+        if not lo_closed and is_float(lo) and holds(lo):
+            lo_closed = changed = True
+        if not hi_closed and is_float(hi) and holds(hi):
+            hi_closed = changed = True
+        out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+    return kernel.normalize(out) if changed else cuts
+
+
+def close_inward(p: Any, below: Callable[[float], bool], above: Callable[[float], bool]) -> Tuple[Any, bool, Any, bool]:
+    """
+    `close_ends` for one piece of an exact image that is an interval: `below(d)` and `above(d)` say that the image
+    has a value under and over d (D-175). `below` or `above` may give up (False), so the far side is taken without
+    asking only where the other end is three doubles away, past what a give-up can be off by
+    """
+    lo, lo_closed, hi, hi_closed = p
+    if closing() and lo < hi:
+        if not lo_closed and is_float(lo) and below(lo) and (math.nextafter(lo, INF, steps=3) <= hi or above(lo)):
+            lo_closed = True
+        if not hi_closed and is_float(hi) and above(hi) and (math.nextafter(hi, -INF, steps=3) >= lo or below(hi)):
+            hi_closed = True
+    return lo, lo_closed, hi, hi_closed
+
+
 def round_piece(p: Any, outward: bool) -> Tuple[Any, bool, Any, bool]:
     """
     a piece's finite ends made float. outward, the low end goes down and the high end up, and an end
-    that moved is open (nothing attains it). to nearest, the flags stay: conservative, not a promise.
-    a piece that rounding squeezes to one point keeps that point, closed
+    that moved is open (nothing attains it). to nearest, a closed end stays closed, and an open end is closed
+    where its double is inside the exact piece p (D-175). a piece that rounding squeezes to one point keeps that
+    point, closed
     """
     lo, lo_closed, hi, hi_closed = p
     if outward:
@@ -74,6 +132,9 @@ def round_piece(p: Any, outward: bool) -> Tuple[Any, bool, Any, bool]:
         hi_closed = hi_closed and hi_rounded == hi
     else:
         lo_rounded, hi_rounded = round_value(lo, NEAREST), round_value(hi, NEAREST)
+        if closing():
+            lo_closed = lo_closed or lo < lo_rounded < hi
+            hi_closed = hi_closed or lo < hi_rounded < hi
     if lo_rounded == hi_rounded:
         return lo_rounded, True, hi_rounded, True
     return lo_rounded, lo_closed, hi_rounded, hi_closed

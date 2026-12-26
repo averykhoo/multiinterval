@@ -48,6 +48,7 @@ import operator
 from bisect import bisect_right
 from fractions import Fraction
 from functools import lru_cache
+from functools import partial
 from itertools import product
 from numbers import Integral
 from typing import Any
@@ -66,6 +67,7 @@ from multiinterval.applicator import Piece
 from multiinterval.applicator import Unbuilt
 from multiinterval.applicator import apply_binary
 from multiinterval.applicator import apply_unary
+from multiinterval.applicator import certain
 from multiinterval.applicator import evaluate_box
 from multiinterval.applicator import int_text
 from multiinterval.applicator import is_infinite
@@ -90,6 +92,8 @@ from multiinterval.kernel import Pair
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
+from multiinterval.rounding import close_ends
+from multiinterval.rounding import closing
 from multiinterval.rounding import exact_cuts
 from multiinterval.rounding import float_cuts
 from multiinterval.rounding import has_finite_float
@@ -333,11 +337,25 @@ def _exactly_valued(v: Value) -> Value:
     return Fraction(v) if is_float(v) else v
 
 
-ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest, written='+')  # mixed operands to nearest: `mixed_sum`
-SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest, written='-')
-MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest, written='*')
-DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest, written='/')
-RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole)
+def _compare_exact(fn: Callable[..., Any]) -> Callable[[tuple, float, int], bool]:
+    """`OpDescriptor.compare` for an op that is exact on exact numbers"""
+    def compare(args: tuple, d: float, want: int) -> bool:
+        v = fn(*(_exactly_valued(a) for a in args))
+        if isinstance(v, float):  # ±inf
+            return v < d if want < 0 else v > d
+        (p, q), (r, s) = v.as_integer_ratio(), d.as_integer_ratio()  # cross-multiplied: no Fraction of d is built
+        return p * s < r * q if want < 0 else p * s > r * q
+    return compare
+
+
+ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest, written='+',  # mixed to nearest: `mixed_sum`
+                   compare=_compare_exact(_add))
+SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest, written='-', compare=_compare_exact(_sub))
+MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest, written='*', compare=_compare_exact(_mul))
+DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest, written='/',
+                   compare=_compare_exact(_div))
+RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole,
+                          compare=_compare_exact(_reciprocal))
 NEG = OpDescriptor('neg', _neg, written='-')
 POS = OpDescriptor('pos', _pos, written='+')
 ABS = OpDescriptor('abs', _abs, split_points=(0,))
@@ -378,7 +396,7 @@ def outward(desc: OpDescriptor) -> OpDescriptor:
                 return answer
             return round_rational(exact(*args), direction)
         return rounded
-    return desc._replace(fn=exact, rounded=(rounding(DOWN), rounding(UP)), settle=None)
+    return desc._replace(fn=exact, rounded=(rounding(DOWN), rounding(UP)), settle=None, compare=None)
 
 
 # the descriptors that round (neg, pos, abs, min and max are exact on floats)
@@ -566,8 +584,15 @@ def _power_descriptor(n: int, rounds_outward: bool = False) -> OpDescriptor:
             def rounding(x: Value) -> Any:  # a float corner to nearest; an exact one past the limit encloses (Q17 (c))
                 return rounded(x, exact(x), NEAREST if is_float(x) else direction)
             return rounding
+        def compare(args: tuple, d: float, want: int) -> bool:
+            v = exact(args[0])
+            if v is _NOT_A_DOUBLE:  # no double, so v is below d iff v rounded down is
+                v = certain(rounded, args[0], v, want)
+                if v is None:
+                    return False
+            return v < d if want < 0 else v > d
         return base._replace(fn=nearest, rounded=(nearest_hook(DOWN), nearest_hook(UP)),
-                             settle=settle_even if n % 2 == 0 else None)
+                             settle=settle_even if n % 2 == 0 else None, compare=compare)
 
     def hook(direction: int) -> Callable[..., Any]:
         def rounding(x: Value) -> Any:  # a finite corner with a value: a float, or an exact one past the limit
@@ -695,15 +720,24 @@ def _sum_box(x: Piece, y: Piece) -> Optional[Pair]:
     """
     lo, lo_closed, hi, hi_closed = x
     other_lo, other_lo_closed, other_hi, other_hi_closed = y
+    low_closed, high_closed = lo_closed and other_lo_closed, hi_closed and other_hi_closed
     if is_infinite(lo) or is_infinite(hi) or is_infinite(other_lo) or is_infinite(other_hi):
         image = evaluate_box(ADD, (x, y))
         if image is None:
             return None
-        low, low_closed, high, high_closed = image
-        return kernel.piece(low, high, low_closed if is_infinite(low) else lo_closed and other_lo_closed,
-                            high_closed if is_infinite(high) else hi_closed and other_hi_closed)
-    return kernel.piece(_finite(operator.add, lo, other_lo), _finite(operator.add, hi, other_hi),
-                        lo_closed and other_lo_closed, hi_closed and other_hi_closed)
+        low, image_low_closed, high, image_high_closed = image
+        if is_infinite(low):
+            low_closed = image_low_closed
+        if is_infinite(high):
+            high_closed = image_high_closed
+    else:
+        low, high = _finite(operator.add, lo, other_lo), _finite(operator.add, hi, other_hi)
+    # D-175: a float end rounded into the sum (never on the exact path, whose ends are Fractions)
+    if not low_closed and is_float(low) and low < high and closing():
+        low_closed = Fraction(lo) + Fraction(other_lo) < low
+    if not high_closed and is_float(high) and low < high and closing():
+        high_closed = Fraction(hi) + Fraction(other_hi) > high
+    return kernel.piece(low, high, low_closed, high_closed)
 
 
 def _ends_apart(pieces: List[Piece]) -> bool:
@@ -927,7 +961,8 @@ def _rounded_corner(v: Value, closed: bool, from_float: bool, start: bool) -> Tu
     return (_double(v) if from_float else v), closed
 
 
-def outer_ends(exact: Cuts, near: Near, end: CornerEnd = _rounded_corner) -> Cuts:
+def outer_ends(exact: Cuts, near: Near, end: CornerEnd = _rounded_corner,
+               holds: Optional[Callable[[float], bool]] = None) -> Cuts:
     """
     the exact result of an op of mixed operands, to nearest: each end is the outermost of the corners, each rounded by
     its own type (`outer_end`). rounding only the exact result's own end is not enough: an exact corner a hair
@@ -937,6 +972,9 @@ def outer_ends(exact: Cuts, near: Near, end: CornerEnd = _rounded_corner) -> Cut
     every finite end of `exact` is a corner's value, and all corners near an end are asked, but for one no box of the
     piece gives: where two pieces leave out one number between them (`..., 8/5) | (8/5, ...`), one's end is the other's
     start, and a corner there belongs to the piece on its own box's side
+
+    an open end whose double is in the exact result is closed (D-175). `holds(d)` says so where `exact` is not the
+    result itself (hypot's squares)
     """
     out = []
     for lo, lo_closed, hi, hi_closed in kernel.pieces(exact):
@@ -952,7 +990,7 @@ def outer_ends(exact: Cuts, near: Near, end: CornerEnd = _rounded_corner) -> Cut
         if low == high:  # rounding squeezed the piece to one point: it keeps it (`round_piece`)
             low_closed = high_closed = True
         out.append(kernel.piece(low, high, low_closed, high_closed))
-    return kernel.normalize(out)
+    return close_ends(kernel.normalize(out), holds or partial(kernel.contains_point, exact))
 
 
 def _in_piece(corner: Corner, lo: Value, hi: Value) -> bool:
@@ -1009,7 +1047,8 @@ def round_ends(exact: Cuts, keep: ExactEnd, outward: bool) -> Cuts:
     """
     `float_cuts(exact, outward)`, except that a finite end `keep` accepts stays as it is, exact. every
     end is the exact result's own end or that end rounded as `float_cuts` rounds it, so the result is
-    never wider than `float_cuts` gives and (outward) always holds the exact result
+    never wider than `float_cuts` gives and (outward) always holds the exact result. to nearest, an open end whose
+    double is in `exact` is closed (D-175)
     """
     out = []
     for exact_lo, lo_closed, exact_hi, hi_closed in kernel.pieces(exact):
@@ -1022,14 +1061,15 @@ def round_ends(exact: Cuts, keep: ExactEnd, outward: bool) -> Cuts:
         elif lo > hi:  # to nearest, a rounded end beside an exact one can cross it (`functions._settled`)
             lo, lo_closed, hi, hi_closed = hi, hi_closed, lo, lo_closed
         out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
-    return kernel.normalize(out)
+    result = kernel.normalize(out)
+    return result if outward else close_ends(result, partial(kernel.contains_point, exact))
 
 
 def _round_end(v: Value, closed: bool, start: bool, keep: ExactEnd, outward: bool) -> Tuple[Value, bool]:
     if is_infinite(v) or is_float(v) or keep(v, start, closed):
         return v, closed
     if not outward:
-        return round_rational(v, NEAREST), closed  # to nearest a flag is conservative, as `round_piece` keeps it
+        return round_rational(v, NEAREST), closed  # to nearest a flag stays; `round_ends` closes an end after (D-175)
     rounded = round_rational(v, DOWN if start else UP)
     return rounded, closed and rounded == v
 

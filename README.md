@@ -373,9 +373,22 @@ Interval(float('-inf'), float('inf'))
 
   ```
 
-  to nearest, the ends are the exact result's, rounded, and an open one stays open: python's float answer at a point
-  of an operand can be that very double and lie outside the result, at a closed end too: in `%`, in `//` where a
-  quotient passes the largest double, and in a reverse op beside an end of `x`:
+  to nearest, the ends are the exact result's, rounded. a closed end stays closed, and an open one is closed exactly
+  when the double it rounded to is itself in the exact result (for a reverse op, a solution in `x`):
+
+  ```python
+  >>> A = MI(1.0, 2.0, start_closed=False, end_closed=False)
+  >>> A / 10                  # the exact result is (1/10, 1/5): the double 0.1 is above 1/10, 0.2 above 1/5
+  MultiInterval.parse('[0.1, 0.2)')
+  >>> from multiinterval import mul_rev
+  >>> mul_rev(10.0, A)        # the same set, asked backwards
+  MultiInterval.parse('[0.1, 0.2)')
+
+  ```
+
+  so python's float answer at a point of an operand can be an open end's double and lie outside the result, at a
+  closed end of the operand too, when that double is not in the exact result: in `%`, in `//` where a quotient passes
+  the largest double, and in a reverse op beside an end of `x`:
 
   ```python
   >>> MI(-0.3, -1e-20, start_closed=False) % 0.1, -1e-20 % 0.1     # -1e-20 mod 0.1 is just below 0.1

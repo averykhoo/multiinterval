@@ -239,7 +239,8 @@ def _rounded(cuts, outward):
     for lo, lc, hi, hc in pieces(cuts):
         rlo = lo if lo in (-INF, INF) else round_rational(lo, -1 if outward else 0)
         rhi = hi if hi in (-INF, INF) else round_rational(hi, 1 if outward else 0)
-        lc, hc = (lc and rlo == lo, hc and rhi == hi) if outward else (lc, hc)
+        # to nearest, an open end is closed where its double is inside the exact piece (D-175)
+        lc, hc = (lc and rlo == lo, hc and rhi == hi) if outward else (lc or lo < rlo < hi, hc or lo < rhi < hi)
         out.append(piece(rlo, rhi, True, True) if rlo == rhi else piece(rlo, rhi, lc, hc))
     return normalize(out)
 

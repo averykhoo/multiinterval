@@ -52,7 +52,9 @@ from multiinterval.cuts import Value
 from multiinterval.errors import EmptySetPropagationWarning
 from multiinterval.errors import IndeterminateResultWarning
 from multiinterval.errors import IntervalWarning
+from multiinterval.errors import PrecisionLimitWarning
 from multiinterval.kernel import Cuts
+from multiinterval.rounding import closing
 
 Piece = Tuple[Value, bool, Value, bool]
 Box = Tuple[Piece, ...]
@@ -77,6 +79,9 @@ class OpDescriptor(NamedTuple):
     * `settle(desc, operands, split, empty_boxes, boxes, union)`: called when more than one box has a value,
       with the operands' split pieces, the boxes without a value, the others' cut pairs (in the order of the
       product of `split`) and their union; it returns the op's result
+    * `compare(args, d, want)`: given by a descriptor whose `rounded` or `fn` rounds to nearest: whether the exact
+      value at `args` is below the double d (`want` < 0) or above it (`want` > 0), so that an open end whose double
+      is inside the exact image is closed (D-175)
     * `written`: the op as the caller writes it, for its warnings, where that is not `name`
     * `given`: fixed operands that are not cuts (pown's exponent), for its warnings
     """
@@ -90,6 +95,7 @@ class OpDescriptor(NamedTuple):
     settle: Optional[Callable[..., Cuts]] = None
     written: str = ''
     given: Tuple[int, ...] = ()
+    compare: Optional[Callable[[tuple, float, int], bool]] = None
 
 
 class Unbuilt:
@@ -233,6 +239,7 @@ def evaluate_box(desc: OpDescriptor, box: Box) -> Optional[Piece]:
                    tuple(e[-1] if d > 0 else e[0] for e, d in zip(ends, desc.monotone)))
     lows: List[Any] = []
     highs: List[Any] = []
+    moved: List[Tuple[tuple, Any, Any]] = []  # the corners a float operand rounded: (args, low, high)
     for corner in corners:
         args = tuple(value for value, _, _ in corner)
         dirs = tuple(d for _, _, d in corner)
@@ -244,6 +251,8 @@ def evaluate_box(desc: OpDescriptor, box: Box) -> Optional[Piece]:
             else:
                 lows.append(value)
                 highs.append(value)
+            if desc.compare is not None and _rounds(args):
+                moved.append((args, lows[-1], highs[-1]))
             continue
         # a pole is an exact infinity: it never goes through the rounding hook
         value = _value(desc, args, dirs)
@@ -266,8 +275,15 @@ def evaluate_box(desc: OpDescriptor, box: Box) -> Optional[Piece]:
     if lo == hi and not (lo_closed and hi_closed):
         # a box with a value is never empty. exactly, a single-valued box attains that value; this
         # is a float piece that rounding (underflow, overflow, absorption) squeezed to one point,
-        # and a rounded flag is conservative, so the piece keeps that point
+        # and the piece keeps that point (D-26)
         lo_closed = hi_closed = True
+    elif desc.compare is not None and lo < hi and closing():
+        # D-175: a rounding that moved an end into the box's image leaves a double of the image there. the corners
+        # that gave the end say so; the other side of d is in the image, as d is short of the other rounded end
+        if not lo_closed and _is_float(lo):
+            lo_closed = any(low == lo and desc.compare(args, lo, -1) for args, low, _ in moved)
+        if not hi_closed and _is_float(hi):
+            hi_closed = any(high == hi and desc.compare(args, hi, 1) for args, _, high in moved)
     return lo, lo_closed, hi, hi_closed
 
 
@@ -402,6 +418,13 @@ def recorded() -> Iterator[List[IntervalWarning]]:
         yield seen
     finally:
         _RECORDED.reset(token)
+
+
+def certain(fn: Callable[..., Any], *args: Any) -> Any:
+    """`fn(*args)`, or None where it gave up on the value (`PrecisionLimitWarning`); its warnings are not issued"""
+    with recorded() as given:
+        value = fn(*args)
+    return None if any(isinstance(w, PrecisionLimitWarning) for w in given) else value
 
 
 def warn(category: Type[IntervalWarning], message: str, op: str = '', operands: Iterable[str] = ()) -> None:

@@ -1,5 +1,22 @@
 # changelog
 
+## Unreleased
+
+### results that change
+
+* **to nearest, an open rounded end is closed when the double it rounded to is in the exact result** (IV-106), where
+  before it stayed open and the double was left out. `MultiInterval(1.0, 2.0, start_closed=False, end_closed=False) / 10`
+  is `[0.1, 0.2)` (was `(0.1, 0.2)`): the exact result is `(1/10, 1/5)`, and the double 0.1 is above 1/10. it holds for
+  the arithmetic (`fma`, powers, `%`, `//`, `expand` and `cancel_minus` among it), the elementary functions, `atan2`, `pow`,
+  `hypot` and the reverse ops, where the exact result is the preimage met with `x`: `mul_rev(10.0, A)` gives the same
+  `[0.1, 0.2)`. a result only gains points, each the single double at an end that was open: no point is lost and no
+  end moves (two pieces that meet at such a double become one). `OutwardMultiInterval` and results with no float among
+  the operands are as before. where a value is given up on the end stays open, and `pow_rev1` and `pow_rev2` can now
+  give a `PrecisionLimitWarning` for it
+* the cost of that, measured on small calls: with open float ends, `+ - * /` take about twice as long, the elementary
+  functions up to 3 times and the reverse ops up to about 3.5 times. with closed ends, up to about 20% longer, and
+  `expand` 55% (IV-112 is to win it back)
+
 ## 2.2.0 (2026-12-26)
 
 * **python 3.12.5 or later** (was 3.12): older 3.12 computes `Fraction ** interval` from a rounded base, so an outward

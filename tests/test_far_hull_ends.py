@@ -91,7 +91,7 @@ NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
     (IN_NO_BRANCH, '[-8.698624909289387e+58, -8.698624909289382e+58]'),
     (ALL_FLOAT_HIGH, '[3506925376518223.5, 3506925376525256.5]'),
     (ALL_FLOAT_LOW, '[1119900303396504.0, 6213842508248905.0]'),
-    (ALL_FLOAT_CAPPED, '[0.3, 7998.794896039613)'),
+    (ALL_FLOAT_CAPPED, '[0.3, 7998.794896039613]'),
     (NEXT_CLOSES_LOW, '[4.9286593718955475e+17, 4.9286593718956115e+17]'),
     (NEXT_CLOSES_HIGH, '[26626639145.936775, 26626646189.387505]'),
 ], ids=['near', 'one piece', 'several', 'in no branch', 'all float, high end', 'all float, low end', 'all float, capped',
@@ -143,6 +143,13 @@ def _near(name, c, x, end, side):
     return kernel.union(*rounded), kernel.union(*true), kernel.union(*later)
 
 
+def _solves(name, c, d):
+    """whether f(d) is in c, with MPFR at `BITS` bits"""
+    gmpy2 = _gmpy2()
+    with gmpy2.context(precision=BITS):
+        return kernel.contains_point(c.cuts, _fraction(getattr(gmpy2, name)(gmpy2.mpfr(d))))
+
+
 def _holds(true, v):
     return kernel.contains_point(true, F(v))
 
@@ -172,6 +179,10 @@ def _check(name, c, x):
     for cut in (hull[0], hull[-1]):  # the flag alone: an open end that a later branch holds is closed
         if kernel.contains_point(after, cut.value):
             hull = kernel.union(hull, kernel.normalize([kernel.piece(cut.value, cut.value)]))
+    for cut in (hull[0], hull[-1]):  # D-175: an open end whose double is a solution in x is closed
+        d = cut.value
+        if isinstance(d, float) and math.isfinite(d) and kernel.contains_point(x.cuts, d) and _solves(name, c, d):
+            hull = kernel.union(hull, kernel.normalize([kernel.piece(d, d)]))
     assert result.cuts == hull, f'{where}, not {M.from_cuts(hull)!r}'
     assert [type(cut.value) for cut in result.cuts] == [type(cut.value) for cut in hull], where
     for v, closed in ((result.inf, result.inf_closed), (result.sup, result.sup_closed)):

@@ -13,15 +13,15 @@ other, with f's value there: `inf ** 2` = inf, `inf ** -2` = 0 (so `pown_rev([0]
 empty) is in no preimage. ieee 1788 answers the hull, `[-2, 2]` for `sqr_rev([1, 4])`; ours is the
 union `[-2, -1] ∪ [1, 2]`, whose hull is 1788's answer (up to 1788 having no infinite points).
 
-an end that is irrational (`sqrt 2`) is its tightest float enclosure, open, so an exact operand never
-loses a true point; a float operand gives float ends, rounded to nearest in a `MultiInterval` (flags
-kept) and outward in an `OutwardMultiInterval` (a moved end open), the rules of the functions
-(`multiinterval.functions`). to nearest, a piece of `c` with one float and one exact end gives the solutions at both
-its closed ends: where the float end's double passes the exact end's solution, the result reaches on to that
-solution's enclosure (`branch_preimage`, IV-87; `pow_rev1` and `pow_rev2` round every end instead, D-62). the result
-is an `OutwardMultiInterval` if either operand is one. a number is taken as the point it is; an empty operand
-gives the empty set and an `EmptySetPropagationWarning`, as the functions do. an empty result from
-non-empty operands is an ordinary answer (no solution there), with no warning
+an end that is irrational (`sqrt 2`) is its tightest float enclosure, open, so an exact operand never loses a true
+point; a float operand gives float ends, rounded to nearest in a `MultiInterval` (an open one closed where its
+double is a solution in `x`, D-175) and outward in an `OutwardMultiInterval` (a moved end open), the rules of the
+functions (`multiinterval.functions`). to nearest, a piece of `c` with one float and one exact end gives the
+solutions at both its closed ends: where the float end's double passes the exact end's solution, the result reaches
+on to that solution's enclosure (`branch_preimage`, IV-87; `pow_rev1` and `pow_rev2` round every end instead, D-62).
+the result is an `OutwardMultiInterval` if either operand is one. a number is taken as the point it is; an empty
+operand gives the empty set and an `EmptySetPropagationWarning`, as the functions do. an empty result from non-empty
+operands is an ordinary answer (no solution there), with no warning
 
 **design** (plan §2 M13e): the engine of the one-variable ops (these four and the periodic ones below;
 `mul_rev`, `pow_rev1` and `pow_rev2` have two variables and take cases instead):
@@ -96,6 +96,7 @@ from numbers import Integral
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import Dict
 from typing import Iterable
 from typing import Iterator
 from typing import NamedTuple
@@ -130,6 +131,8 @@ from multiinterval.multi_interval import OutwardMultiInterval
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
+from multiinterval.rounding import close_ends
+from multiinterval.rounding import unclosed
 from multiinterval.rounding import exact_cuts
 from multiinterval.rounding import has_finite_float
 from multiinterval.rounding import is_float
@@ -176,7 +179,8 @@ def _end(branch: Branch, v: Any, closed: bool, want: int, outward: bool) -> Tupl
     """
     g at one end v of a piece of values, as `(g(v), closed)`: `want` is DOWN for the preimage's low
     end and UP for its high end. an exact v gives g(v) exactly where rational, else its enclosure's
-    end, open; a float v gives a float, to nearest (flags kept) or, outward, in the `want` direction,
+    end, open; a float v gives a float, to nearest (the flag as it was: `_close_solutions`
+    follows) or, outward, in the `want` direction,
     open where rounding moved it (`functions._Function.end`)
     """
     as_float = is_float(v)
@@ -257,19 +261,25 @@ def _operands(name: str, *operands: Any) -> Tuple[Any, Any]:
 
 
 def _reverse(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., Optional[bool]],
-             given: Sequence[Any] = (), periodic: bool = False) -> Union[MultiInterval, DecoratedInterval]:
+             given: Sequence[Any] = (), periodic: bool = False,
+             holds: Optional[Callable[..., Optional[bool]]] = None) -> Union[MultiInterval, DecoratedInterval]:
     """`preimage(*given, c, outward) ∩ x` on cut tuples; `given` holds a binary op's other operand (mul_rev's
     b), or `x` itself for the `periodic` ops, which list their branches from it. `solves(*given, c, s)` says
-    whether the exact preimage has a point in s, a set of exact numbers (`_keep_squeezed`)"""
+    whether the exact preimage has a point in s, a set of exact numbers (`_keep_squeezed`). `holds(*given, c, s)`
+    says it for a point s, exactly, and closes the open ends at solutions (D-175); None where nothing is rounded"""
     with naming(name):
         if any(isinstance(a, DecoratedInterval) for a in (*given, c, x)):
-            return _decorated(name, c, x, preimage, solves, given, periodic)
+            return _decorated(name, c, x, preimage, solves, given, periodic, holds)
         (*given, c, x), cls = _operands(name, *given, c, x)
         if not c or not x or not all(given):
             warn(EmptySetPropagationWarning, 'an operand is empty, so the result is empty', op=name)
             return cls()
         with recorded() as given_warnings:
-            result = _nearest_or_outward(name, c, x, preimage, solves, given, periodic, cls._outward)
+            with unclosed():  # D-26 is read off the ends as rounding left them; `_close_solutions` follows (D-175)
+                result = _nearest_or_outward(name, c, x, preimage, solves, given, periodic, cls._outward)
+            rounded_from = (c,) if periodic else (c, *given)  # the operands a solution is computed from
+            if holds is not None and not cls._outward and any(has_finite_float(a.cuts) for a in rounded_from):
+                result = _close_solutions(name, result, x.cuts, partial(holds, *(g.cuts for g in given), c.cuts))
         undecided = [w for w in given_warnings if str(w) == f'{name}: {_UNDECIDED}']
         for warning in given_warnings:
             if warning not in undecided[1:]:  # that one once, however many ends it is about
@@ -292,6 +302,21 @@ def _nearest_or_outward(name: str, c: Any, x: Any, preimage: Callable[..., Cuts]
     return result
 
 
+def _close_solutions(name: str, result: Cuts, x: Cuts, solves: Callable[[Cuts], Optional[bool]]) -> Cuts:
+    """
+    D-175: a nearest result with each open float end closed where its double is in x and is a solution. it is asked
+    at the one double, exactly; where that is not known the end stays open, with a warning
+    """
+    def holds(d: float) -> bool:
+        if not kernel.contains_point(x, d):
+            return False
+        with recorded() as given:  # solves' own domain warnings are not the caller's
+            answer = solves(_one(Fraction(d), Fraction(d)))
+        gave_up = any(isinstance(w, PrecisionLimitWarning) for w in given)
+        return _decided(name, None if gave_up else answer)
+    return close_ends(result, holds)
+
+
 def _around(x: Cuts) -> Cuts:
     """x's closure, each finite end moved out past the next double: a neighbourhood of every point of x. an exact
     end past the doubles counts as the ±inf it rounds to (IV-74)"""
@@ -311,7 +336,8 @@ def _keep_squeezed(result: Cuts, x: Cuts, enclosure: Callable[[], Cuts], rounded
     `pown_rev(c, -1, (-inf, -2))` for `c = (-2.2e-309, 0)`, whose exact answer `(-inf, -4.49e308)` is
     wholly past -MAX and is now `[-inf]`, the one case where a result leaves x; or `d` is a point of x
     at an end the rounding kept open, as `mul_rev(10, (1, 2), [0.1])`, whose exact answer holds the
-    double 0.1 (it is above 1/10) and is now `[0.1]`
+    double 0.1 (it is above 1/10) and is now `[0.1]`. `result` and `rounded` come with no end closed yet (D-175):
+    an end closed first would hide that its neighbour's piece was missed
 
     found from the outward preimage in x, an enclosure whose ends are doubles or ends of x: a piece of
     it the rounded result does not meet holds a part of the exact preimage that rounds only onto that
@@ -393,6 +419,25 @@ def _trig_solves(name: str, c: Cuts, s: Cuts) -> bool:
     return meets
 
 
+def _trig_holds(name: str) -> Callable[..., Optional[bool]]:
+    """`holds(x, c, s)` for a point s: whether f(s) is in c, compared exactly (`_trig_solves` reads c's ends only to
+    within a double)"""
+    def holds(x: Cuts, c: Cuts, s: Cuts) -> Optional[bool]:
+        return _point_meets(name, s[0].value, c)
+    return holds
+
+
+def _point_meets(name: str, t: Any, c: Cuts) -> Optional[bool]:
+    """whether f(t) is in c, f(t) enclosed once for both ends of a piece of c"""
+    at = partial(_order, name, t, seen={}), True
+    return _image_meets(at, at, c)
+
+
+def _cosh_holds(c: Cuts, s: Cuts) -> Optional[bool]:
+    """`holds(c, s)` for `cosh(t) in c` at the one point of s"""
+    return _point_meets('cosh', abs(s[0].value), c)
+
+
 def _without_given_up(name: str, s: Cuts, image: Cuts) -> Cuts:
     """
     f's outward image of a piece s without the values that are not known to be f's: where f was given up on at an end t
@@ -463,11 +508,12 @@ def _decided(op: str, answer: Optional[bool]) -> bool:
     return bool(answer)
 
 
-def _order(name: str, u: Any, v: Any, base: Any = None) -> float:
+def _order(name: str, u: Any, v: Any, base: Any = None, seen: Optional[Dict[int, Any]] = None) -> float:
     """
     the sign of `f(u) - v`, f being `elementary`'s `name` (`base`: the logarithm's), for exact u and v. where f(u) is
     irrational its enclosures come to leave v out; past the work budget of one rounded value it is nan, not
-    known: `_image_meets` then is None (u or v has 30,000 bits or more, chosen to be that close)
+    known: `_image_meets` then is None (u or v has 30,000 bits or more, chosen to be that close). `seen` keeps the
+    enclosures of one f(u) by precision, for the next v asked of it
 
     >>> _order('cosh', 1, Fraction(3, 2)), _order('log', 8, 3, 2)
     (1, 0)
@@ -479,7 +525,12 @@ def _order(name: str, u: Any, v: Any, base: Any = None) -> float:
     with elementary._metered(elementary._Work()) as work:
         while True:
             try:
-                lo, hi = elementary._enclose(name, Fraction(u), p, base)
+                if seen is not None and p in seen:
+                    lo, hi = seen[p]
+                else:
+                    lo, hi = elementary._enclose(name, Fraction(u), p, base)
+                    if seen is not None:
+                        seen[p] = lo, hi
                 if lo > v or hi < v:
                     return 1 if lo > v else -1
             except elementary._Retry:
@@ -490,7 +541,8 @@ def _order(name: str, u: Any, v: Any, base: Any = None) -> float:
 
 
 def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves: Callable[..., Optional[bool]],
-               given: Sequence[Any], periodic: bool) -> DecoratedInterval:
+               given: Sequence[Any], periodic: bool,
+               holds: Optional[Callable[..., Optional[bool]]]) -> DecoratedInterval:
     """the decorated reverse op (M13's merge of M13e and M13g): the op on the operands' intervals,
     decorated trv as 1788 decorates a reverse op's result (`decorated.py::_trivial`). an operand is a
     DecoratedInterval or a real number (a point); a bare MultiInterval is refused, as the wrapper's
@@ -501,7 +553,7 @@ def _decorated(name: str, c: Any, x: Any, preimage: Callable[..., Cuts], solves:
         if a is not _REALS and (not isinstance(a, Real) or isinstance(a, bool)):
             raise TypeError(f'{name}: expected a DecoratedInterval or a real number, got {type(a).__name__}')
         return a  # a number, or the default x
-    result = _reverse(name, interval(c), interval(x), preimage, solves, tuple(map(interval, given)), periodic)
+    result = _reverse(name, interval(c), interval(x), preimage, solves, tuple(map(interval, given)), periodic, holds)
     return _trivial(result)  # type: ignore[arg-type]  # undecorated operands: a MultiInterval
 
 
@@ -525,7 +577,8 @@ def sqr_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     >>> sqr_rev(M(-10, -1))
     MultiInterval.parse('{}')
     """
-    return _reverse('sqr_rev', c, x, lambda cuts, outward: _even(cuts, _SQRT, outward), _pown_solves(2))
+    return _reverse('sqr_rev', c, x, lambda cuts, outward: _even(cuts, _SQRT, outward), _pown_solves(2),
+                    holds=_pown_holds(2))
 
 
 _SQRT = named('sqrt', _NON_NEGATIVE)
@@ -587,7 +640,8 @@ def pown_rev(c: Any, n: int, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
     else:  # falls from inf (not attained: 0 has no value) to 0 (at inf) on (0, inf]
         branch = named('rootn', _one(0, INF, True, False), increasing=False, base=n)
     parity = _even if n % 2 == 0 else _odd
-    return _reverse('pown_rev', c, x, lambda cuts, outward: parity(cuts, branch, outward), _pown_solves(n))
+    return _reverse('pown_rev', c, x, lambda cuts, outward: parity(cuts, branch, outward), _pown_solves(n),
+                    holds=_pown_holds(n))
 
 
 def _pown_solves(n: int) -> Callable[[Cuts, Cuts], Optional[bool]]:
@@ -596,6 +650,16 @@ def _pown_solves(n: int) -> Callable[[Cuts, Cuts], Optional[bool]]:
         return _any(_power_solves(kernel.intersection(t, _NON_NEGATIVE), _one(n, n), values)
                     for t, values in ((s, c), (negate(s), negate(c) if n % 2 else c)))
     return solves
+
+
+def _pown_holds(n: int) -> Callable[[Cuts, Cuts], Optional[bool]]:
+    """`holds(c, s)` for `t ** n in c` at the one point of s: the power itself where it is short, else `_pown_solves`"""
+    def holds(c: Cuts, s: Cuts) -> Optional[bool]:
+        t = s[0].value
+        if t != 0 and elementary.exact_power_bits(t, n) <= elementary.EXACT_POWER_LIMIT:
+            return kernel.contains_point(c, Fraction(t) ** n)
+        return _pown_solves(n)(c, s)
+    return holds
 
 
 @overload
@@ -616,7 +680,8 @@ def cosh_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]
     >>> cosh_rev(M(1, 2), M(0, 10))
     MultiInterval.parse('[0, 1.3169578969248168)')
     """
-    return _reverse('cosh_rev', c, x, lambda cuts, outward: _even(cuts, _ACOSH, outward), _cosh_solves)
+    return _reverse('cosh_rev', c, x, lambda cuts, outward: _even(cuts, _ACOSH, outward), _cosh_solves,
+                    holds=_cosh_holds)
 
 
 def _cosh_solves(c: Cuts, s: Cuts) -> Optional[bool]:
@@ -664,7 +729,7 @@ def mul_rev(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedIn
     0` for every `y` there. every end is 0, ±inf or a quotient `v / w` of an end of `c` by one of `b`,
     computed by the library's own division (`multiinterval.ops.div`), so it is rounded exactly where the
     division `c / w` would round it: exact for int and Fraction ends, and where a float is involved
-    to nearest in a `MultiInterval` (flags kept) or outward in an `OutwardMultiInterval` (a moved end
+    to nearest in a `MultiInterval` (as `/` closes its ends) or outward in an `OutwardMultiInterval` (a moved end
     open). a point `b = [w]`, `w` finite and nonzero, gives `c / w` in both classes. then `∩ x`
 
     >>> from multiinterval import MultiInterval as M
@@ -677,8 +742,7 @@ def mul_rev(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedIn
     >>> mul_rev(M.parse('[1, inf]'), M(3), M(0, 10))  # 0 * inf has no value, so 0 is not in
     MultiInterval.parse('(0, 3]')
     """
-    return _reverse('mul_rev', c, x, _mul_preimage,
-                    lambda b, c, s: _meets(_quietly(lambda: ops.mul(s, exact_cuts(b))), c), given=(b,))
+    return _reverse('mul_rev', c, x, _mul_preimage, _mul_solves, given=(b,), holds=_mul_holds)
 
 
 _REAL_LINE = _one(-INF, INF, False, False)  # (-inf, inf)
@@ -687,6 +751,25 @@ _POSITIVE = _one(0, INF, False, False)
 _NONZERO = kernel.union(_NEGATIVE, _POSITIVE)  # the finite t != 0, and the finite y != 0
 _SIDE = {1: _one(0, INF, False, True), -1: _one(-INF, 0, True, False)}  # the y != 0 of each sign, ±inf included
 _FINITE_OF_SIGN = {1: _POSITIVE, -1: _NEGATIVE}
+
+
+def _mul_solves(b: Cuts, c: Cuts, s: Cuts) -> bool:
+    return _meets(_quietly(lambda: ops.mul(s, exact_cuts(b))), c)
+
+
+def _mul_holds(b: Cuts, c: Cuts, s: Cuts) -> bool:
+    """`_mul_solves` at the one point of s: `t * b` piece by piece, its ends exact, without a library product"""
+    t = s[0].value
+    if t == 0:  # 0 * ±inf has no value: the product's own rules
+        return _mul_solves(b, c, s)
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(b):
+        ends = [(t * (y if is_infinite(y) else Fraction(y)), closed) for y, closed in ((lo, lo_closed), (hi, hi_closed))]
+        if t < 0:
+            ends.reverse()
+        (low, low_closed), (high, high_closed) = ends
+        if _meets(c, _one(low, high, low_closed, high_closed)):
+            return True
+    return False
 
 
 def _mul_preimage(b: Cuts, c: Cuts, outward: bool) -> Cuts:
@@ -1021,7 +1104,7 @@ def sin_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     MultiInterval.parse('{}')
     """
     return _reverse('sin_rev', c, x, _periodic(_SIN),
-                    lambda x, c, s: _trig_solves('sin', c, s), given=(x,), periodic=True)
+                    lambda x, c, s: _trig_solves('sin', c, s), given=(x,), periodic=True, holds=_trig_holds('sin'))
 
 
 @overload
@@ -1044,7 +1127,7 @@ def cos_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     MultiInterval.parse('{ [0] , (6.283185307179586, 6.283185307179587) }')
     """
     return _reverse('cos_rev', c, x, _periodic(_COS),
-                    lambda x, c, s: _trig_solves('cos', c, s), given=(x,), periodic=True)
+                    lambda x, c, s: _trig_solves('cos', c, s), given=(x,), periodic=True, holds=_trig_holds('cos'))
 
 
 @overload
@@ -1071,7 +1154,7 @@ def tan_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     MultiInterval.parse('{}')
     """
     return _reverse('tan_rev', c, x, _periodic(_TAN),
-                    lambda x, c, s: _trig_solves('tan', c, s), given=(x,), periodic=True)
+                    lambda x, c, s: _trig_solves('tan', c, s), given=(x,), periodic=True, holds=_trig_holds('tan'))
 
 
 def _periodic(fn: _Periodic) -> Callable[[Cuts, Cuts, bool], Cuts]:
@@ -1126,7 +1209,8 @@ def pow_rev1(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
       finite `y != 0`, `t = v ** (1/y)` for `v` in `c ∩ ((0, 1) ∪ (1, inf))`: the library's pow of those
       `v` by those `1/y`, box by box (`functions._power_box`), so an end is exact where rational and
       rounded where not exactly as `**` rounds `v ** (1/y)` (to nearest in a `MultiInterval` with a
-      float operand, flags kept; outward in an `OutwardMultiInterval`, a moved end open; for exact
+      float operand, an open end closed where its double is a solution; outward in an `OutwardMultiInterval`, a moved end
+      open; for exact
       operands, an irrational end is its tightest float enclosure, open)
 
     1788 answers the hull and has no infinite points. then `∩ x`
@@ -1143,7 +1227,11 @@ def pow_rev1(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
     >>> print(pow_rev1(M(2), M(2)))
     (1.414213562373095, 1.4142135623730951)
     """
-    return _reverse('pow_rev1', c, x, _pow1_preimage, lambda b, c, s: _power_solves(s, exact_cuts(b), c), given=(b,))
+    return _reverse('pow_rev1', c, x, _pow1_preimage, _pow1_solves, given=(b,), holds=_pow1_solves)
+
+
+def _pow1_solves(b: Cuts, c: Cuts, s: Cuts) -> Optional[bool]:
+    return _power_solves(s, exact_cuts(b), c)
 
 
 def _pow1_preimage(b: Cuts, c: Cuts, outward: bool) -> Cuts:
@@ -1273,7 +1361,11 @@ def pow_rev2(a: Any, c: Any, y: Any = _REALS) -> Union[MultiInterval, DecoratedI
     >>> print(pow_rev2(M(3), M(2)))
     (0.6309297535714574, 0.6309297535714575)
     """
-    return _reverse('pow_rev2', c, y, _pow2_preimage, lambda a, c, s: _power_solves(exact_cuts(a), s, c), given=(a,))
+    return _reverse('pow_rev2', c, y, _pow2_preimage, _pow2_solves, given=(a,), holds=_pow2_solves)
+
+
+def _pow2_solves(a: Cuts, c: Cuts, s: Cuts) -> Optional[bool]:
+    return _power_solves(exact_cuts(a), s, c)
 
 
 def _pow2_preimage(a: Cuts, c: Cuts, outward: bool) -> Cuts:
@@ -1320,6 +1412,9 @@ def _log_box(v: Any, t: Any, sv: int, st: int, as_float: bool, outward: bool) ->
     (lo, lo_closed), (hi, hi_closed) = ends
     if lo == hi:  # rounding to nearest squeezed the piece to one point: keep it, closed
         return lo, True, hi, True
+    if outward or not as_float:
+        return lo, lo_closed, hi, hi_closed
+
     return lo, lo_closed, hi, hi_closed
 
 

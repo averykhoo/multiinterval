@@ -168,6 +168,13 @@ def expected(boxes, answers=()):
     return pieces, [d for d in false if any(lo < d < hi for lo, _, hi, _ in whole)], cuts
 
 
+def closed_where_held(pieces, exact):
+    """D-175: each finite end of the rounded pieces closed where that double is in the exact union `exact`"""
+    def held(d):
+        return abs(d) != INF and any(lo < d < hi or (d == lo and lc) or (d == hi and hc) for lo, lc, hi, hc in exact)
+    return union([(lo, lc or held(lo), hi, hc or held(hi)) for lo, lc, hi, hc in pieces])
+
+
 def ends(m):
     return [(p.inf, p.inf_closed, p.sup, p.sup_closed) for p in m.pieces]
 
@@ -200,8 +207,10 @@ def check(name, xs, ys):
     result = quiet(OPS[name], a, b)
     answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
                if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
-    rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
-    want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+    boxes = EXACT[name](fractions(xs), fractions(ys))
+    rounded_boxes, false, cuts = expected(boxes, answers)
+    want = closed_where_held(union([*rounded_boxes, *((d, True, d, True) for d in false)]), union(boxes))
+    want, got = finite_flags(want), finite_flags(ends(result))
     if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
         # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
         want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
@@ -311,8 +320,10 @@ def test_the_outward_class_is_unchanged():
 @example(xs=[(-4.1, False, 4.0, False), (4.0, False, 8.5, True)], distance=1e-23)
 def test_expand_is_adding_the_interval(xs, distance):
     xs = disjoint(xs)
-    pieces, false, _ = expected(add(fractions(xs), fractions([(-distance, True, distance, True)])))
-    assert ends(built(xs).expand(distance)) == union([*pieces, *((d, True, d, True) for d in false)])
+    boxes = add(fractions(xs), fractions([(-distance, True, distance, True)]))
+    pieces, false, _ = expected(boxes)
+    assert ends(built(xs).expand(distance)) == closed_where_held([*pieces, *((d, True, d, True) for d in false)],
+                                                                 union(boxes))
 
 
 def values(m):
@@ -359,4 +370,4 @@ def test_pow_has_no_more_pieces_than_the_exact_powers(xs, ys):
 def test_a_repair_stops_before_a_later_real_gap():
     a = MultiInterval(-1e-20, 1.0, start_closed=False, end_closed=False)
     result = a + MultiInterval(0.0).union(MultiInterval(1.0), MultiInterval(5.0))
-    assert repr(result) == repr(MultiInterval.parse('{ (-1e-20, 2.0) , (5.0, 6.0) }'))
+    assert repr(result) == repr(MultiInterval.parse('{ (-1e-20, 2.0) , [5.0, 6.0) }'))  # 5.0 is above 5 - 1e-20 (D-175)

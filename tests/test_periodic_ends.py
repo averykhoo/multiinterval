@@ -25,6 +25,7 @@ import warnings
 from fractions import Fraction
 from pathlib import Path
 
+import gmpy2
 import pytest
 from hypothesis import example, given, settings
 from hypothesis import strategies as st
@@ -34,6 +35,7 @@ from multiinterval import MultiInterval as M
 from multiinterval import OutwardMultiInterval
 from multiinterval import elementary
 from multiinterval import functions
+from multiinterval import rounding
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import UP
 
@@ -113,7 +115,8 @@ def test_segment_equals_the_old_rule(name, outward, a, b):
     if a[0] == b[0] or a[0] == 0 or b[0] == 0 or (name == 'sec' and a[0] == -b[0]):
         return  # equal ends are a point; 0 is the pole of csc and cot; a sec segment is monotone, so never holds +-x
     f = functions._Function(name, outward, None)
-    assert f.segment(None, a, None, b) == old_segment_ends(f, a, b)
+    with rounding.unclosed():  # the old rule's values and flags, before an end is closed (D-175)
+        assert f.segment(None, a, None, b) == old_segment_ends(f, a, b)
 
 
 EXACT_ENDS = [(Fraction(1, 3), True), (Fraction(5, 2), False), (Fraction(-7, 5), True), (Fraction(1, 7), False),
@@ -226,7 +229,10 @@ def test_cos_even_shortcut_keeps_either_ends_flag(cls_name, x, closed_if_attaine
     from multiinterval import multi_interval
     cls = getattr(multi_interval, cls_name)
     result = cls(-x, x, start_closed=start_closed, end_closed=end_closed).cos()
-    assert result.inf_closed == (closed_if_attained and (start_closed or end_closed))
+    # D-175: to nearest, the double cos 0.5 rounds to closes its end if it is above cos 0.5, inside (cos 0.5, 1]
+    with gmpy2.context(precision=200):
+        inside = cls_name == 'MultiInterval' and type(x) is float and result.inf > gmpy2.cos(gmpy2.mpfr(x))
+    assert result.inf_closed == (closed_if_attained and (start_closed or end_closed) or inside)
 
 
 SYMMETRIC = st.one_of(st.floats(0, 8, exclude_min=True), st.integers(1, 7).map(float))

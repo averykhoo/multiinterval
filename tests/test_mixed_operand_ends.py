@@ -151,7 +151,7 @@ def test_arithmetic_has_a_gap_only_where_the_exact_result_has_one():
     # a gap the exact result has stays, one point or less than an ulp wide
     for step in (1, 1 + F(1, 10 ** 20)):
         assert _ends(unit + _points(0, step)) == [((0.0, float, False), (1.0, float, False)),
-                                                  ((1.0, float, False), (2.0, float, False))]
+                                                  ((1.0, float, False), (2.0, float, step > 1))]  # D-175: 2 < 1 + step
 
 
 def test_arithmetic_fills_a_false_gap_between_two_exact_ends():
@@ -245,7 +245,8 @@ def test_all_float_arithmetic_has_no_gap_the_exact_result_lacks():
     total = 0.1 + 0.4
     assert F(0.1) + F(0.4) > F(total)
     got = _set((0.0, 0.1, False, False)) + _points(0.4, total)
-    assert _ends(got) == [((0.4, float, False), (0.1 + total, float, False))]
+    assert F(0.1 + total) < F(0.1) + F(total)  # so the end's double is in the exact set, and closed (D-175)
+    assert _ends(got) == [((0.4, float, False), (0.1 + total, float, True))]
 
 
 _HAIR = F(1, 10 ** 20)
@@ -273,8 +274,9 @@ def test_an_even_power_has_a_gap_only_where_the_exact_result_has_one():
     assert _ends(_points(-0.1, F(0.1)) ** 2) == [((F(0.1) ** 2, F, True),) * 2]
     # all floats too: 1.1 itself is missing here
     a = _set((-1.1, -1.0, False, False), (1.0, math.nextafter(1.1, 0.0), False, False), (1.1, 2.0, False, False))
-    assert _ends(a ** 2) == [((1.0, float, False), (1.2100000000000002, float, False)),
-                             ((1.2100000000000002, float, False), (4.0, float, False))]
+    # the gap is 1.1 ** 2, which is no double: 1.2100000000000002 lies on one side of it, so it closes (D-175)
+    assert F(1.1) ** 2 != F(1.2100000000000002)
+    assert _ends(a ** 2) == [((1.0, float, False), (4.0, float, False))]
 
 
 @pytest.mark.parametrize('name, v, high', [('cosh', 1.1, 9), ('sech', 1.2, 9), ('cos', 1.1, Fraction(5, 4)),
@@ -287,7 +289,9 @@ def test_an_even_function_has_a_gap_only_where_the_exact_result_has_one(name, v,
     got = f(F(v) - _HAIR)
     assert len(got) == 1
     assert (1, int, True) in got[0]  # f(0)
-    assert len(f(F(v))) == len(f(F(v) + _HAIR)) == 2  # a gap the exact result has stays
+    # a gap with no double in it closes: the double f(v) rounds to is in f of the float side (D-175)
+    assert len(f(F(v))) == len(f(F(v) + _HAIR)) == 1
+    assert len(f(F(v) + F(1, 10 ** 9))) == 2  # a gap holding doubles stays
     a = _set((-v, 0, False, True), (F(v) - _HAIR, high, False, False))
     assert len(_ends(getattr(O.from_cuts(a.cuts), name)())) == 1  # outward never had one
 
@@ -304,15 +308,17 @@ def test_an_even_power_too_long_to_build_fills_its_false_gap():
 def test_a_power_with_a_set_of_exponents_fills_a_false_gap_between_rational_ends():
     """IV-72: `(2.0, 4.0) ** 1` and `((4 - 10**-20)**2, 20) ** 1/2` overlap below 4; both round to an open 4.0"""
     a = _set((2.0, 4.0, False, False), ((4 - _HAIR) ** 2, 20, False, False))
+    assert F(math.sqrt(2.0)) ** 2 > 2  # in (sqrt 2, 2); 16.0, 0.05 and 0.0625 below are too (D-175)
+    assert F(0.05) > F(1, 20) and F(0.0625) < 1 / (4 - _HAIR) ** 2 and (4 - _HAIR) ** 2 < 16
     assert _ends(a ** _points(F(1, 2), 1)) == [
-        ((1.4142135623730951, float, False), (2.0, float, False)),  # sqrt(4.0) and 2.0 ** 1, both missing: a real gap
-        ((2.0, float, False), (4.47213595499958, float, False)), ((16.0, float, False), (20.0, float, False))]
+        ((1.4142135623730951, float, True), (2.0, float, False)),  # sqrt(4.0) and 2.0 ** 1, both missing: a real gap
+        ((2.0, float, False), (4.47213595499958, float, False)), ((16.0, float, True), (20.0, float, False))]
     assert _ends(a ** _points(F(-1, 2), -1)) == [
-        ((0.05, float, False), (0.0625, float, False)), ((0.22360679774997896, float, False), (0.5, float, False)),
+        ((0.05, float, True), (0.0625, float, True)), ((0.22360679774997896, float, False), (0.5, float, False)),
         ((0.5, float, False), (0.7071067811865476, float, False))]
-    # 2 ** (2 - 10**-20) is irrational: it is not compared, and the false gap at 4.0 stays
+    # 2 ** (2 - 10**-20) is irrational, and a directed rounding puts it below 4.0: 4.0 is in that piece, closed (D-175)
     got = _set((2.0, 4.0, False, False)) ** _points(1, 2 - _HAIR)
-    assert _ends(got) == [((2.0, float, False), (4.0, float, False)), ((4.0, float, False), (16.0, float, False))]
+    assert _ends(got) == [((2.0, float, False), (16.0, float, False))]
 
 
 def test_expand_has_a_gap_only_where_the_exact_result_has_one():
@@ -329,7 +335,7 @@ def test_mod_end_that_rounds_to_an_exact_number_is_a_float():
     b = _set((0.49999999999999994, F(1, 2), True, False), (3, 3 + _HAIR, False, False))
     exact = _ends(M.from_cuts(exact_cuts(a.cuts)) % M.from_cuts(exact_cuts(b.cuts)))
     assert exact[0][1] == (F(1, 2) + _HAIR, F, False)
-    assert _ends(a % b)[0] == ((0.0, float, True), (0.5, float, False))
+    assert _ends(a % b)[0] == ((0.0, float, True), (0.5, float, True))  # 0.5 < 1/2 + 10**-20: in the set (D-175)
     assert _ends(divmod(a, b)[1]) == _ends(a % b)
     # the exact result is [0, 1) and an exact operand gives its 1, so that is exact; the 1.0 the float 2.0 gives closes it
     b = _set((0, 1 + _HAIR, False, True))
@@ -800,7 +806,8 @@ def test_a_number_between_two_pieces_stays_out():
     """IV-84: where one exact piece ends and the next one starts at one number, both open, a corner there counts only
     for the piece its own box lies in. counted for both it filled the gap, or gave an end its neighbour's type"""
     a, b = _set((F(-8, 5), F(-3, 5), True, False), (0.0, 3.0)), _set((F(8, 5), F(11, 5), False, True))
-    apart = [((0, int, False), (F(8, 5), F, False)), ((1.6, float, False), (5.2, float, True))]
+    assert F(1.6) > F(8, 5)  # so 1.6 is in the piece above 8/5, and closed (D-175)
+    apart = [((0, int, False), (F(8, 5), F, False)), ((1.6, float, True), (5.2, float, True))]
     for result in (a + b, b + a, a - -b, a.fma(1, b), (-a).fma(-1, b)):
         assert _ends(result) == apart, result
     result = _set((-13, 0, False, True)) + _set((-20, -15, True, False), (-2.0, F(9, 7)))
@@ -810,8 +817,8 @@ def test_a_number_between_two_pieces_stays_out():
     assert result == _set((F(-1, 2), 2, True, False), (2.0, F(7, 2), False, True))
     split = _set((1, F(3, 2), True, False), (1.5, 2, False, True))  # a point beside it has no side of its own
     for result in (split + F(1, 10), F(1, 10) + split, split.fma(1, F(1, 10)), M(1).fma(split, F(1, 10))):
-        assert _ends(result) == [((F(11, 10), F, True), (F(8, 5), F, False)),
-                                 ((1.6, float, False), (F(21, 10), F, True))]
+        assert _ends(result) == [((F(11, 10), F, True), (F(8, 5), F, False)),  # 1.6 is above 8/5 (D-175)
+                                 ((1.6, float, True), (F(21, 10), F, True))]
     for result in (split.hypot(0), M(0).hypot(split)):
         assert [end[:2] for end in (_ends(result)[0][1], _ends(result)[1][0])] == [(F(3, 2), F), (1.5, float)]
 
@@ -821,8 +828,9 @@ def test_a_product_or_square_between_two_pieces_stays_out(sign):
     """the same for a product, whose side depends on the factors' signs, and for the root of a sum of squares"""
     a, b = _set((1, F(6, 5), True, False), (1.5, F(5, 2), False, True)), _set((F(8, 5), 2, False, False))
     result = (sign * a).fma(sign * b, F(1, 3))  # 6/5 * 2 = 1.5 * 8/5
+    assert F(2.7333333333333334) > F(41, 15)  # D-175
     assert _ends(result) == [((F(29, 15), F, False), (F(41, 15), F, False)),
-                             ((2.7333333333333334, float, False), (F(16, 3), F, False))]
+                             ((2.7333333333333334, float, True), (F(16, 3), F, False))]
     zero = _set((-1, 0, True, False), (0.0, 2, False, True))  # a side beside a factor 0, and beside an infinite one
     for high in (2, math.inf):
         result = (sign * zero).fma(sign * _set((F(1, 2), high, False, False)), F(8, 5))
@@ -1006,6 +1014,13 @@ def _outermost(v, closed, start, corners, rule):
     return min(ties, key=lambda candidate: candidate[2])[0], any(tie[1] for tie in ties)
 
 
+def _closed_where_held(cuts, holds):
+    """D-175: each open float end closed where `holds` its double"""
+    return kernel.normalize(
+        kernel.piece(lo, hi, *(flag or is_float(v) and holds(v) for v, flag in ((lo, lo_closed), (hi, hi_closed))))
+        for lo, lo_closed, hi, hi_closed in pieces(cuts))
+
+
 def _wanted(exact, corners, rule):
     """`exact`, each piece's ends decided by all the corners of the boxes that lie in it, with no notion of `near`"""
     out = []
@@ -1100,12 +1115,15 @@ def test_each_end_to_nearest_is_the_outermost_corner(name, data):
         a, b = operands if name != 'sub' else (operands[0], _quiet(ops.neg, operands[1]))
         exact = _quiet(ops.add, exact_cuts(a), exact_cuts(b))
         wanted = _wanted(exact, _sum_corners(a, b), _corner_value)
+        wanted = _closed_where_held(wanted, lambda d: kernel.contains_point(exact, d))
     elif name == 'fma':
         exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
         wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
+        wanted = _closed_where_held(wanted, lambda d: kernel.contains_point(exact, d))
     else:
         exact = _quiet(_squares_sum, *(exact_cuts(x) for x in operands))
         wanted = _wanted(exact, _hypot_corners(*operands), _root_candidate)
+        wanted = _closed_where_held(wanted, lambda d: d >= 0 and kernel.contains_point(exact, F(d) ** 2))
     result = _quiet(CLOSED_END_OPS[name][1], *operands)
     assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
     assert len(list(pieces(result))) <= len(list(pieces(exact)))
@@ -1193,4 +1211,5 @@ def test_the_op_at_closed_ends_lies_in_the_op_over_the_pieces(name, data):
 def test_a_point_product_plus_a_split_addend_keeps_the_gap():
     """the side of a corner of fma is the addend's where the product is one number (IV-84)"""
     got = M(F(2, 5)).fma(M(F(1, 2)), M.parse('[-1.0, 0) | (0.0, 1.0)'))
-    assert repr(got) == repr(M.parse('[-0.8, 1/5) | (0.2, 1.2)'))
+    assert F(0.2) > F(1, 5) and F(1.2) < F(6, 5)  # both doubles are in the exact set (D-175)
+    assert repr(got) == repr(M.parse('[-0.8, 1/5) | [0.2, 1.2]'))

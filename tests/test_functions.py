@@ -816,16 +816,17 @@ def test_atan2_distributes_over_union(a, b, x):
 
 
 @pytest.mark.parametrize('y, x, want', [
-    ('(0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # a hole at pi/2: the box (0, inf) x [0] has no float end
-    ('(0.0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # the same set
-    ('(-inf, 0)', '[-1.0, 1.0]', '(-3.141592653589793, 0.0)'),
-    ('[-1.0, 1.0]', '[-2.0, 1.0]', '(-3.141592653589793, 3.141592653589793]'),  # -pi is a limit, from below the axis
+    ('(0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793]'),  # a hole at pi/2: the box (0, inf) x [0] has no float end
+    ('(0.0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793]'),  # the same set
+    ('(-inf, 0)', '[-1.0, 1.0]', '[-3.141592653589793, 0.0)'),
+    ('[-1.0, 1.0]', '[-2.0, 1.0]', '[-3.141592653589793, 3.141592653589793]'),  # -pi is a limit, from below the axis
     ('[-1.0, 1.0]', '[-inf, 1.0]', '[-3.141592653589793, 3.141592653589793]'),
     ('[0.0]', '[-inf, 1]', '{ [0.0] , [3.141592653589793] }'),
     ('[-1.0, 1.0]', '[0]', '{ [-1.5707963267948966] , [1.5707963267948966] }'),
 ])
 def test_atan2_rounds_a_pair_with_a_float_end_as_float(y, x, want):
-    """IV-74: to nearest, whether a box is float is read from the two pieces it was cut from, not from its own ends"""
+    """IV-74: to nearest, whether a box is float is read from the two pieces it was cut from, not from its own ends.
+    the double pi is below pi, so it closes an end that reaches toward ±pi (D-175)"""
     assert show(atan2(parse(y), parse(x))) == want
 
 
@@ -849,11 +850,13 @@ def test_atan2_has_a_gap_only_where_the_exact_result_has_one():
         return atan2(union(normalize([piece(*first, False, False)]), normalize([piece(*second, False, False)])),
                      normalize([piece(sx, sx)]))
     gaps = {}
-    for low in (Fraction(3, 2) - tiny, Fraction(3, 2), Fraction(3, 2) + tiny):
+    for low in (Fraction(3, 2) - tiny, Fraction(3, 2), Fraction(3, 2) + tiny, Fraction(3, 2) + Fraction(1, 10 ** 9)):
         gaps[low] = [len(quadrants(sy, sx, low)) // 2 for sy in (1, -1) for sx in (1, -1)]
     assert gaps[Fraction(3, 2) - tiny] == [1, 1, 1, 1]
-    # a gap the exact result has stays, but where the exact pair's open enclosure covers it
-    assert gaps[Fraction(3, 2)] == gaps[Fraction(3, 2) + tiny] == [2, 1, 2, 1]
+    # a gap with no double in it closes: the double atan(3/2) rounds to is in the set on one side of it (D-175). a gap
+    # holding doubles stays, but where the exact pair's open enclosure covers it
+    assert gaps[Fraction(3, 2)] == gaps[Fraction(3, 2) + tiny] == [1, 1, 1, 1]
+    assert gaps[Fraction(3, 2) + Fraction(1, 10 ** 9)] == [2, 2, 2, 2]
 
 
 def _quiet_atan2(y, x):

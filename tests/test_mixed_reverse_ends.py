@@ -196,13 +196,22 @@ def _expected(name, n, c, x, among=lambda k: True):
                             start = _outer(start, image_alone[0], -1)
                             end = _outer(end, image_alone[1], 1)
                 nearest = {elementary.round_rational(t, 0) if abs(t) != INF else t for (t, _), _, _ in at}
-                if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):
+                # an infinite end is neither float nor exact: `finite`, not the ends' types, says that c is mixed
+                if len(nearest) == 1 and True in finite and False in finite and (
+                        isinstance(lo, float) != isinstance(hi, float)):
                     start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
                 if start[0] == end[0]:
                     rounded.append(kernel.piece(start[0], end[0]))
                 else:
                     rounded.append(kernel.piece(start[0], end[0], start[1], end[1]))
-    return kernel.normalize(rounded), kernel.normalize(true)
+    # D-175: an open end whose double is in the exact preimage is closed
+    true = kernel.normalize(true)
+    closed = []
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(kernel.normalize(rounded)):
+        lo_closed, hi_closed = (flag or isinstance(v, float) and abs(v) != INF and kernel.contains_point(true, F(v))
+                                for v, flag in ((lo, lo_closed), (hi, hi_closed)))
+        closed.append(kernel.piece(lo, hi, lo_closed, hi_closed))
+    return kernel.normalize(closed), true
 
 
 def _outer(end, other, side):
@@ -639,3 +648,10 @@ def test_narrow_far_x_keeps_its_solutions(hi):
                    if gmpy2.mpq(-4, 5) <= gmpy2.cos(gmpy2.mpfr(d)) < gmpy2.mpq(hi)]
     assert len(solving) == {0.3: 10, 0.9: 15}[hi]
     assert [d for d in solving if d not in got] == []
+
+
+def test_the_oracle_reads_an_infinite_end_as_neither_float_nor_exact():
+    """`_expected` took the -inf of an exact c for a float end and closed ends whose doubles solve nothing"""
+    c, x = M(-math.inf, -10 ** 20), M(0, 2)
+    assert 1.5707963267948966 not in tan_rev(c, x)  # just below pi/2, where tan is 1.6e16; the solutions are above it
+    _check('tan', None, c, x)
