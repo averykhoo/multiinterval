@@ -4,10 +4,23 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-26d · kind: open
+## 2026-12-26d · kind: close
 
-- **opened:** 2026-12-26T08:25:31+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-26c
+- **rows:** IV-106 (NOW, not started; its study tracked); IV-109 (open: the owner's answer); IV-92
+  (note)
+- **receipts:**
+  - guards: gate not run (records only, no code changed); context-engine lint clean
+  - read: orient, IV-106, IV-109, IV-92
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-26c
+- **summary** (the owner digest):
+  - Before the owner restarts the cloud environment: everything is pushed
+  - IV-106's study and prototype: docs/evidence/IV-106-open-end-rule-study-2026-12-25.md
+  - Scratch notes and 48 local agent commits: branch archive/cloud-2026-12-26 (never to be merged)
+- **Still owed:**
+  - the owner's answer on IV-109
+  - the work branch's records to master, with 2.3.0 or on the owner's go
 - **start head:** 2f988c43dd9e359355533f93439e84f3ba0cd076
 
 ---
