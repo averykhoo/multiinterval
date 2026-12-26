@@ -1,6 +1,6 @@
 # changelog
 
-## Unreleased
+## 2.2.0 (2026-12-26)
 
 * **python 3.12.5 or later** (was 3.12): older 3.12 computes `Fraction ** interval` from a rounded base, so an outward
   result could miss the true value (IV-70).

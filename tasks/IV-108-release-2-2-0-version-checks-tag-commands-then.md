@@ -3,7 +3,7 @@ type: Task
 id: IV-108
 title: 'Release 2.2.0: version, checks, tag commands; then the installed trial'
 brief: the owner pushes the tag from their own machine; go is ASK-19
-pri: NEXT
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-26a

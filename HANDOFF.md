@@ -65,10 +65,10 @@ write that heading by hand.
 
 ## Release
 
-- 2.1.1 is the newest on PyPI (2026-12-13). The next one carries everything under `## Unreleased` in
-  `CHANGELOG.md`, the Python 3.12.5 minimum (IV-70) among it, and needs the owner's go; `docs/runbooks/release.md`.
-- The scalar evaluator itself is unchanged since the last full CORE-MATH check (2026-12-12, `7baff96`, clean): one
-  more `tools/coremath.py check` on the release commit is a safeguard; the owner decides.
+- 2.2.0 is prepared (2026-12-26, IV-108; go: ASK-19): the version, the changelog and the package contents are done.
+  The owner pushes the tag `v2.2.0` from their own machine (the cloud cannot), and `publish.yml` uploads it. Until
+  then 2.1.1 (2026-12-13) is the newest on PyPI.
+- After it is live: the installed trial (D-93), `docs/runbooks/release.md`. Then IV-106 is 2.3.0's main change (D-175).
 
 ## Where things live
 

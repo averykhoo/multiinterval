@@ -4,6 +4,16 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-26b · kind: foreign
+
+- **commits:** 13cdd48 dependabot[bot]: actions/checkout from 5.1.0 to 7.0.1 in the four workflows that use it (#1);
+  9c4b001 dependabot[bot]: actions/setup-python from 6.3.0 to 7.1.0 in the same four (#4);
+  ba12962, 7dbbcbc, 827d95a, e46e7fd, ab6c4ca Claude: session 2026-12-23c's own work (IV-72, IV-81, IV-88, IV-91),
+  committed by its building agents without the `Session:` trailer; already in that session's close
+- **reconciled by:** 2026-12-26a
+
+---
+
 ## 2026-12-26a · kind: open
 
 - **opened:** 2026-12-26T02:45:04+00:00 by claude-code/claude-opus-5-6
