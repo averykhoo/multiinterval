@@ -267,10 +267,10 @@ def _image(name, base, x, closed):
     v = _mpfr_value(name, base, x)
     if v is None:
         return None
-    if isinstance(x, float):
-        r = elementary.round_rational(v, 0)
-        return (r, closed), (r, closed), v
     near = _rational(name, base, x, v)
+    if isinstance(x, float):  # a rational value is itself: 6000 bits put log2(2**-1074) just past -1074
+        r = elementary.round_rational(v, 0)
+        return (r, closed), (r, closed), v if near is None else near
     if near is not None:
         return (near, closed), (near, closed), near
     return (elementary.round_rational(v, -1), False), (elementary.round_rational(v, 1), False), v
@@ -325,6 +325,7 @@ def test_the_ends_of_one_piece_against_mpfr(name, base, data):
 
 @pytest.mark.parametrize('name, base, a', [
     ('sqrt', None, _piece(F(49, 5), 9.8)), ('sqrt', None, _piece(F(49, 5), 9.8, True, False)),
+    ('log', 2, _piece(F(1, 10 ** 325), 5e-324, True, False)),
     ('atan', None, _piece(2.3, F(23, 10))), ('sec', None, _piece(F(9, 10), 0.9)),
     ('expm1', None, _piece(F(1, 10 ** 30), 1.0000000000000003e-30, False, True))])
 def test_the_ends_of_the_examples_against_mpfr(name, base, a):
