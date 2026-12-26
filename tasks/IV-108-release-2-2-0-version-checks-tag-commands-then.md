@@ -23,3 +23,5 @@ A published version can never be replaced; a pushed tag is never moved.
 docs/runbooks/release.md
 
 ## Log
+
+- 2026-12-26a (claude-code/claude-opus-5-6): 2026-12-26: 20ad57a: version 2.2.0; CORE-MATH clean (0 of 17959805 inputs); sdist and wheel hold the same files as 2.1.1, twine check passes; pyright completeness 98.8%. Left: ci and fuzz green, master, the owner's tag, the trial.
