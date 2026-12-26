@@ -32,7 +32,8 @@ write that heading by hand.
 ## Pushed state (2026-12-26; `git log origin/master..origin/claude/intelligent-ritchie-rlqc0v` regenerates it)
 
 - The work branch is `claude/intelligent-ritchie-rlqc0v` since 2026-12-26. It holds all of
-  `claude/ecstatic-euler-uypenz` (last commit `7bf8ed3`, its ci green), which was then deleted on the owner's word;
+  `claude/ecstatic-euler-uypenz` (last commit `7bf8ed3`, its ci green), obsolete and the owner's to delete
+  (the cloud gets a 403);
   older records that name that branch mean this history.
 
 - `master` was fast-forwarded from `b617cc7` to the branch on 2026-12-24 on the owner's go (ASK-12): IV-96 and IV-97.
