@@ -1,0 +1,87 @@
+--- .claude/worktrees/agent-a1f7687da9fcba95b/multiinterval/autodiff.py	2026-12-22 21:53:41.778408964 +0000
++++ .claude/worktrees/agent-a1f7687da9fcba95b/.scratch/fix/multiinterval/autodiff.py	2026-12-22 22:33:49.665474153 +0000
+@@ -367,9 +367,16 @@
+             return self._chain(r, 1 / (n * r ** (n - 1)))
+         # r ** (n - 1) would have n - 1 times r's rounding error; one power of u has its own alone
+         e = _constant(u, Fraction(n - 1, n))
++        def factor(u: Any) -> Any:
++            p = u ** e
++            if all(cut.value == 0 or is_infinite(cut.value) or _SMALL <= _magnitude(cut.value) <= _LARGE / n
++                   for cut in _set(p).cuts):
++                return 1 / (n * p)
++            half = u ** (e / 2)
++            return 1 / half / n / half
+         if n % 2:
+-            return self._chain(r, 1 / (n * abs(u) ** e))
+-        return self._chain(r, _within(u, 0, math.inf, lambda u: 1 / (n * u ** e)))
++            return self._chain(r, factor(abs(u)))
++        return self._chain(r, _within(u, 0, math.inf, factor))
+ 
+     def exp(self) -> 'Dual':
+         r = self._value.exp()
+@@ -399,7 +406,7 @@
+         u = self._value
+         if base is None:
+             return self._chain(u.log(), _within(u, 0, math.inf, lambda u: 1 / u))
+-        return self._chain(u.log(base), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, base).log())))
++        return self._chain(u.log(base), _within(u, 0, math.inf, lambda u: _over_log(u, base)))
+ 
+     def log2(self) -> 'Dual':
+         u = self._value
+@@ -407,7 +414,7 @@
+ 
+     def log10(self) -> 'Dual':
+         u = self._value
+-        return self._chain(u.log10(), _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, 10).log())))
++        return self._chain(u.log10(), _within(u, 0, math.inf, lambda u: _over_log(u, 10)))
+ 
+     def log1p(self) -> 'Dual':
+         return self._chain(self._value.log1p(), _within(self._value, -1, math.inf, lambda u: 1 / (1 + u)))
+@@ -519,9 +526,13 @@
+     s = _set(u)
+     if not any(is_float(cut.value) and 0.5 < abs(cut.value) < 2 for cut in s.cuts):
+         return 1 - u ** 2
++    if len(s.cuts) > 2:
++        return _join([_one_minus_square(_like(u, piece)) for piece in s.pieces])
+     exact = 1 - type(s).from_cuts(exact_cuts(s.cuts)) ** 2
+     rounded = exact + 0.0
+     kept = {1 - cut.value ** 2 for cut in s.cuts if not is_float(cut.value)}
++    if s.inf < 0 < s.sup:
++        kept.add(1)
+     if kept and len(exact.cuts) == len(rounded.cuts):
+         cuts = [e if e.value in kept else r for e, r in zip(exact.cuts, rounded.cuts)]
+         if all(a < b for a, b in zip(cuts, cuts[1:])):
+@@ -529,6 +540,12 @@
+     return DecoratedInterval(rounded, (1 - u ** 2).decoration) if isinstance(u, DecoratedInterval) else rounded
+ 
+ 
++def _over_log(u: Any, base: Any) -> Any:
++    """`1 / (u log base)`; where that product leaves the doubles, `1 / u / log base`"""
++    log = _constant(u, base).log()
++    return _by_magnitude(u, 2.0 ** 1000, lambda u: 1 / (u * log), lambda u: 1 / u / log)
++
++
+ def _reciprocal_one_plus_square(u: Any) -> Any:
+     """`1 / (1 + u ** 2)`; where the square leaves the doubles, `(1 / hypot(u, 1)) ** 2`"""
+     return _by_magnitude(u, _SQUARE, lambda u: 1 / (1 + u ** 2), lambda u: (1 / u.hypot(_constant(u, 1))) ** 2)
+@@ -699,7 +716,10 @@
+     """`v u ** (v - 1)`, the derivative of `u ** v` by u: v an int (pown) or a set of u's kind (pow)"""
+     if isinstance(v, int):
+         return _scaled_power(u, v, u ** (v - 1), lambda v: v - 1, lambda u, v: v, exact=False)
+-    return _scaled_power(u, v, u ** _less_one(u, v), lambda v: _less_one(u, v), lambda u, v: v)
++    slope = _scaled_power(u, v, u ** _less_one(u, v), lambda v: _less_one(u, v), lambda u, v: v)
++    if 1 in _set(v) and 0 in _set(u):  # `0 ** 0` has no value, but `u ** 1` is u
++        return _join([slope, _constant(u, 1)])
++    return slope
+ 
+ 
+ def _exponent_slope(u: Any, v: Any, value: Any) -> Any:
+@@ -730,7 +750,7 @@
+ 
+     def rule(du: Any, dv: Any) -> Any:
+         if _set(dv).cuts == _ZERO:
+-            return by_base() * du
++            return (value if _set(du).cuts == _ZERO else by_base()) * du
+         if _set(du).cuts == _ZERO:
+             return by_exponent() * dv
+         if not _in_range((v, du), over=u):

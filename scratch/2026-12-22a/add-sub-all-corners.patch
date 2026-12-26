@@ -1,0 +1,28 @@
+diff --git a/multiinterval/ops.py b/multiinterval/ops.py
+index c1f6dac..a422ac8 100644
+--- a/multiinterval/ops.py
++++ b/multiinterval/ops.py
+@@ -302,6 +302,9 @@ def _exactly_valued(v: Value) -> Value:
+ 
+ ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest)
+ SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest)
++# one float and one exact end an ulp or less apart round by their own types, so the outermost corner is not always the
++# monotone one: `[0.6, 3/5] + 3/10`. with a mix every corner is asked, as `*` and `/` do
++_MIXED_ADD, _MIXED_SUB = ADD._replace(monotone=None), SUB._replace(monotone=None)
+ MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest)
+ DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest)
+ RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole)
+@@ -604,11 +607,11 @@ def reciprocal(a: Cuts, outward: bool = False) -> Cuts:
+ 
+ 
+ def add(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+-    return apply_binary(_pick(ADD, outward), a, b)
++    return apply_binary(OUTWARD['add'] if outward else _MIXED_ADD if mixed(a, b) else ADD, a, b)
+ 
+ 
+ def sub(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+-    return apply_binary(_pick(SUB, outward), a, b)
++    return apply_binary(OUTWARD['sub'] if outward else _MIXED_SUB if mixed(a, b) else SUB, a, b)
+ 
+ 
+ def mul(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:

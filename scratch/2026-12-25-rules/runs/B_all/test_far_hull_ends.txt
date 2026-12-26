@@ -1,0 +1,207 @@
+......F..FFF......                                                       [100%]
+=================================== FAILURES ===================================
+_______________________ test_examples[all float, capped] _______________________
+
+case = ('tan', MultiInterval.parse('(0.25933624960962326, 0.30933624960962325)'), MultiInterval.parse('[0.3, 8000]'))
+wanted = '[0.3, 7998.794896039613)'
+
+    @pytest.mark.parametrize('case, wanted', [
+        (NEAR, '(0.5315678019406647, 7000]'),
+        (ONE_PIECE, '(-1.789153555724227e+17, -1.7891535316976224e+17]'),
+        (SEVERAL, '(-90000000000000008/3, -2.9999999999993004e+16]'),
+        (IN_NO_BRANCH, '[-8.698624909289387e+58, -8.698624909289382e+58]'),
+        (ALL_FLOAT_HIGH, '[3506925376518223.5, 3506925376525256.5]'),
+        (ALL_FLOAT_LOW, '[1119900303396504.0, 6213842508248905.0]'),
+        (ALL_FLOAT_CAPPED, '[0.3, 7998.794896039613)'),
+        (NEXT_CLOSES_LOW, '[4.9286593718955475e+17, 4.9286593718956115e+17]'),
+        (NEXT_CLOSES_HIGH, '[26626639145.936775, 26626646189.387505]'),
+    ], ids=['near', 'one piece', 'several', 'in no branch', 'all float, high end', 'all float, low end', 'all float, capped',
+            'the next branch closes the low end', 'the next branch closes the high end'])
+    def test_examples(case, wanted):
+>       assert str(_rev(*case)) == wanted
+E       AssertionError: assert '[0.3, 7998.794896039613]' == '[0.3, 7998.794896039613)'
+E         
+E         - [0.3, 7998.794896039613)
+E         ?                        ^
+E         + [0.3, 7998.794896039613]
+E         ?                        ^
+
+tests/test_far_hull_ends.py:100: AssertionError
+_______________________ test_the_hull_against_mpfr[sin] ________________________
+
+name = 'sin'
+
+    @pytest.mark.parametrize('name', PERIODIC)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^
+
+tests/test_far_hull_ends.py:226: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_far_hull_ends.py:233: in test_the_hull_against_mpfr
+    _check(name, c, x)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sin', c = MultiInterval.parse('(0.0, 1)')
+x = MultiInterval.parse('[-587873877183609.9, -587873877176609.9]')
+
+    def _check(name, c, x):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(x.cuts)
+        result = _rev(name, c, x)
+        where = f'{name}_rev({c!r}, {x!r}) = {result!r}'
+        solution_ends, own_ends = [], []
+        rounded, later = [], []
+        for end, closed, side in ((lo, lo_closed, 1), (hi, hi_closed, -1)):
+            near, true, after = _near(name, c, x, end, side)
+            rounded.append(near)
+            later.append(after)
+            if closed and _holds(true, end):
+                solution_ends.append(kernel.normalize([kernel.piece(end, end)]))
+                own_ends.append(end)
+        expected = kernel.union(*rounded)
+        if not expected:  # x between two far doubles: the points of D-26 alone (`_keep_squeezed`), an end's own double
+            for end in own_ends:
+                assert float(end) in result, f'{where} leaves out the double of {end!r}'
+            return
+        for end in own_ends:
+            assert end in result, f'{where} leaves out {end!r}'
+        hull = kernel.hull(kernel.union(expected, *solution_ends))
+        after = kernel.union(*later)
+        for cut in (hull[0], hull[-1]):  # the flag alone: an open end that a later branch holds is closed
+            if kernel.contains_point(after, cut.value):
+                hull = kernel.union(hull, kernel.normalize([kernel.piece(cut.value, cut.value)]))
+>       assert result.cuts == hull, f'{where}, not {M.from_cuts(hull)!r}'
+E       AssertionError: sin_rev(MultiInterval.parse('(0.0, 1)'), MultiInterval.parse('[-587873877183609.9, -587873877176609.9]')) = MultiInterval.parse('[-587873877183608.0, -587873877176611.6)'), not MultiInterval.parse('(-587873877183608.0, -587873877176611.6)')
+E       assert (Cut(-5878738..., Side.BELOW)) == (Cut(-5878738..., Side.BELOW))
+E         
+E         At index 0 diff: Cut(-587873877183608.0, Side.BELOW) != Cut(-587873877183608.0, Side.ABOVE)
+E         Use -v to get more diff
+E       Failing test case: test_the_hull_against_mpfr(
+E           name='sin',
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.0, 1)')
+E       Draw 2: MultiInterval.parse('[-587873877183609.9, -587873877176609.9]')
+
+tests/test_far_hull_ends.py:175: AssertionError
+_______________________ test_the_hull_against_mpfr[cos] ________________________
+
+name = 'cos'
+
+    @pytest.mark.parametrize('name', PERIODIC)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^
+
+tests/test_far_hull_ends.py:226: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_far_hull_ends.py:233: in test_the_hull_against_mpfr
+    _check(name, c, x)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cos', c = MultiInterval.parse('[0, 0.14285714285714285)')
+x = MultiInterval.parse('[-562949953428312.0, -562949953421312.0]')
+
+    def _check(name, c, x):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(x.cuts)
+        result = _rev(name, c, x)
+        where = f'{name}_rev({c!r}, {x!r}) = {result!r}'
+        solution_ends, own_ends = [], []
+        rounded, later = [], []
+        for end, closed, side in ((lo, lo_closed, 1), (hi, hi_closed, -1)):
+            near, true, after = _near(name, c, x, end, side)
+            rounded.append(near)
+            later.append(after)
+            if closed and _holds(true, end):
+                solution_ends.append(kernel.normalize([kernel.piece(end, end)]))
+                own_ends.append(end)
+        expected = kernel.union(*rounded)
+        if not expected:  # x between two far doubles: the points of D-26 alone (`_keep_squeezed`), an end's own double
+            for end in own_ends:
+                assert float(end) in result, f'{where} leaves out the double of {end!r}'
+            return
+        for end in own_ends:
+            assert end in result, f'{where} leaves out {end!r}'
+        hull = kernel.hull(kernel.union(expected, *solution_ends))
+        after = kernel.union(*later)
+        for cut in (hull[0], hull[-1]):  # the flag alone: an open end that a later branch holds is closed
+            if kernel.contains_point(after, cut.value):
+                hull = kernel.union(hull, kernel.normalize([kernel.piece(cut.value, cut.value)]))
+>       assert result.cuts == hull, f'{where}, not {M.from_cuts(hull)!r}'
+E       AssertionError: cos_rev(MultiInterval.parse('[0, 0.14285714285714285)'), MultiInterval.parse('[-562949953428312.0, -562949953421312.0]')) = MultiInterval.parse('[-562949953428309.8, -562949953421313.1)'), not MultiInterval.parse('(-562949953428309.8, -562949953421313.1)')
+E       assert (Cut(-5629499..., Side.BELOW)) == (Cut(-5629499..., Side.BELOW))
+E         
+E         At index 0 diff: Cut(-562949953428309.8, Side.BELOW) != Cut(-562949953428309.8, Side.ABOVE)
+E         Use -v to get more diff
+E       Failing test case: test_the_hull_against_mpfr(
+E           name='cos',
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[0, 0.14285714285714285)')
+E       Draw 2: MultiInterval.parse('[-562949953428312.0, -562949953421312.0]')
+E       Explanation:
+E           This is the first line which was always and only run by failing test cases:
+E               /home/user/multiinterval/multiinterval/_protoB_scratch_not_a_file.py:25
+E           (and 4 more with settings.verbosity >= verbose)
+
+tests/test_far_hull_ends.py:175: AssertionError
+_______________________ test_the_hull_against_mpfr[tan] ________________________
+
+name = 'tan'
+
+    @pytest.mark.parametrize('name', PERIODIC)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^
+
+tests/test_far_hull_ends.py:226: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_far_hull_ends.py:233: in test_the_hull_against_mpfr
+    _check(name, c, x)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'tan', c = MultiInterval.parse('(-1, 0.0)')
+x = MultiInterval.parse('[-1338928180005149.2, -1338928179998149.2]')
+
+    def _check(name, c, x):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(x.cuts)
+        result = _rev(name, c, x)
+        where = f'{name}_rev({c!r}, {x!r}) = {result!r}'
+        solution_ends, own_ends = [], []
+        rounded, later = [], []
+        for end, closed, side in ((lo, lo_closed, 1), (hi, hi_closed, -1)):
+            near, true, after = _near(name, c, x, end, side)
+            rounded.append(near)
+            later.append(after)
+            if closed and _holds(true, end):
+                solution_ends.append(kernel.normalize([kernel.piece(end, end)]))
+                own_ends.append(end)
+        expected = kernel.union(*rounded)
+        if not expected:  # x between two far doubles: the points of D-26 alone (`_keep_squeezed`), an end's own double
+            for end in own_ends:
+                assert float(end) in result, f'{where} leaves out the double of {end!r}'
+            return
+        for end in own_ends:
+            assert end in result, f'{where} leaves out {end!r}'
+        hull = kernel.hull(kernel.union(expected, *solution_ends))
+        after = kernel.union(*later)
+        for cut in (hull[0], hull[-1]):  # the flag alone: an open end that a later branch holds is closed
+            if kernel.contains_point(after, cut.value):
+                hull = kernel.union(hull, kernel.normalize([kernel.piece(cut.value, cut.value)]))
+>       assert result.cuts == hull, f'{where}, not {M.from_cuts(hull)!r}'
+E       AssertionError: tan_rev(MultiInterval.parse('(-1, 0.0)'), MultiInterval.parse('[-1338928180005149.2, -1338928179998149.2]')) = MultiInterval.parse('[-1338928180005149.2, -1338928179998149.8]'), not MultiInterval.parse('[-1338928180005149.2, -1338928179998149.8)')
+E       assert (Cut(-1338928..., Side.ABOVE)) == (Cut(-1338928..., Side.BELOW))
+E         
+E         At index 1 diff: Cut(-1338928179998149.8, Side.ABOVE) != Cut(-1338928179998149.8, Side.BELOW)
+E         Use -v to get more diff
+E       Failing test case: test_the_hull_against_mpfr(
+E           name='tan',
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(-1, 0.0)')
+E       Draw 2: MultiInterval.parse('[-1338928180005149.2, -1338928179998149.2]')
+
+tests/test_far_hull_ends.py:175: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_far_hull_ends.py::test_examples[all float, capped] - Assert...
+FAILED tests/test_far_hull_ends.py::test_the_hull_against_mpfr[sin] - Asserti...
+FAILED tests/test_far_hull_ends.py::test_the_hull_against_mpfr[cos] - Asserti...
+FAILED tests/test_far_hull_ends.py::test_the_hull_against_mpfr[tan] - Asserti...
+4 failed, 14 passed in 4.44s

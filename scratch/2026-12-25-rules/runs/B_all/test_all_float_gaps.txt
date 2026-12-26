@@ -1,0 +1,373 @@
+FFFF.FFFF............F                                                   [100%]
+=================================== FAILURES ===================================
+______ test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[add] ______
+
+name = 'add'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(xs=piece_lists(numbers), ys=piece_lists(numbers))
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_all_float_gaps.py:240: in test_arithmetic_has_a_gap_only_where_the_exact_result_has_one
+    check(name, disjoint(xs), disjoint(ys))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'add', xs = [(0.0, False, 0.1, False)], ys = [(0.0, False, 4.4, False)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('add', '(0.0, 0.1)', '(0.0, 4.4)', [])
+E       assert [(0.0, False, 4.5, True)] == [(0.0, False, 4.5, False)]
+E         
+E         At index 0 diff: (0.0, False, 4.5, True) != (0.0, False, 4.5, False)
+E         Use -v to get more diff
+E       Failing test case: test_arithmetic_has_a_gap_only_where_the_exact_result_has_one(
+E           name='add',
+E           xs=[(0.0, False, 0.1, False)],
+E           ys=[(0.0, False, 4.4, False)],
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+______ test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[sub] ______
+
+name = 'sub'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(xs=piece_lists(numbers), ys=piece_lists(numbers))
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.13/site-packages/hypothesis/core.py:1809: in _raise_to_user
+    raise the_error_hypothesis_found
+tests/test_all_float_gaps.py:240: in test_arithmetic_has_a_gap_only_where_the_exact_result_has_one
+    check(name, disjoint(xs), disjoint(ys))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sub', xs = [(-1e-20, False, 1.0, False)]
+ys = [(0.0, True, 0.0, True), (1.0, True, 1.0, True)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('sub', '(-1e-20, 1.0)', '{ [0.0] , [1.0] }', [])
+E       assert [(-1.0, True, 1.0, False)] == [(-1.0, False, 1.0, False)]
+E         
+E         At index 0 diff: (-1.0, True, 1.0, False) != (-1.0, False, 1.0, False)
+E         Use -v to get more diff
+E       (note: 1 other explicit example also failed with this error; use Verbosity.verbose to view)
+E       Failing explicit example: test_arithmetic_has_a_gap_only_where_the_exact_result_has_one(
+E           name='sub',
+E           xs=[(-1e-20, False, 1.0, False)],
+E           ys=[(0.0, True, 0.0, True), (1.0, True, 1.0, True)],
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+______ test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[mul] ______
+
+name = 'mul'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(xs=piece_lists(numbers), ys=piece_lists(numbers))
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.13/site-packages/hypothesis/core.py:1809: in _raise_to_user
+    raise the_error_hypothesis_found
+tests/test_all_float_gaps.py:240: in test_arithmetic_has_a_gap_only_where_the_exact_result_has_one
+    check(name, disjoint(xs), disjoint(ys))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'mul', xs = [(-3.2, True, 0.3, False)]
+ys = [(-2.5, False, 4.4, True), (7.9, False, 9.6, True)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('mul', '[-3.2, 0.3)', '{ (-2.5, 4.4] , (7.9, 9.6] }', [])
+E       assert [(-30.72, True, 8.0, True)] == [(-30.72, True, 8.0, False)]
+E         
+E         At index 0 diff: (-30.72, True, 8.0, True) != (-30.72, True, 8.0, False)
+E         Use -v to get more diff
+E       Failing explicit example: test_arithmetic_has_a_gap_only_where_the_exact_result_has_one(
+E           name='mul',
+E           xs=[(-3.2, True, 0.3, False)],
+E           ys=[(-2.5, False, 4.4, True), (7.9, False, 9.6, True)],
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+______ test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[div] ______
+
+name = 'div'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(xs=piece_lists(numbers), ys=piece_lists(numbers))
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:235: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_all_float_gaps.py:240: in test_arithmetic_has_a_gap_only_where_the_exact_result_has_one
+    check(name, disjoint(xs), disjoint(ys))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'div', xs = [(0.0, False, 0.1, False)]
+ys = [(-1.1, False, -1.0000000000000002, False), (0.0, True, 0.0, True)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('div', '(0.0, 0.1)', '{ (-1.1, -1.0000000000000002) , [0.0] }', [])
+E       assert [(-0.09999999..., 0.0, False)] == [(-0.09999999..., 0.0, False)]
+E         
+E         At index 0 diff: (-0.09999999999999998, True, 0.0, False) != (-0.09999999999999998, False, 0.0, False)
+E         Use -v to get more diff
+E       Failing test case: test_arithmetic_has_a_gap_only_where_the_exact_result_has_one(
+E           name='div',
+E           xs=[(0.0, False, 0.1, False)],
+E           ys=[(0.0, True, 0.0, True), (-1.1, False, -1.0000000000000002, False)],
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+_________________ test_two_boxes_that_meet_at_one_double[add] __________________
+
+name = 'add'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(low=positive, width=positive, first=positive)
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.13/site-packages/hypothesis/core.py:1809: in _raise_to_user
+    raise the_error_hypothesis_found
+tests/test_all_float_gaps.py:268: in test_two_boxes_that_meet_at_one_double
+    check(name, [(low, False, high, False)], disjoint([(v, True, v, True) for v in (first, second)]))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'add', xs = [(1.7, False, 1.8, False)]
+ys = [(0.3, True, 0.3, True), (0.4000000000000001, True, 0.4000000000000001, True)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('add', '(1.7, 1.8)', '{ [0.3] , [0.4000000000000001] }', [])
+E       assert [(2.0, True, 2.2, False)] == [(2.0, False,..., 2.2, False)]
+E         
+E         At index 0 diff: (2.0, True, 2.2, False) != (2.0, False, 2.1, False)
+E         Right contains one more item: (2.1, False, 2.2, False)
+E         Use -v to get more diff
+E       Failing explicit example: test_two_boxes_that_meet_at_one_double(
+E           name='add',
+E           low=1.7,
+E           width=0.1,
+E           first=0.3,
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+_________________ test_two_boxes_that_meet_at_one_double[sub] __________________
+
+name = 'sub'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(low=positive, width=positive, first=positive)
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.13/site-packages/hypothesis/core.py:1809: in _raise_to_user
+    raise the_error_hypothesis_found
+tests/test_all_float_gaps.py:268: in test_two_boxes_that_meet_at_one_double
+    check(name, [(low, False, high, False)], disjoint([(v, True, v, True) for v in (first, second)]))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sub', xs = [(1.7, False, 1.8, False)]
+ys = [(0.1999999999999999, True, 0.1999999999999999, True), (0.3, True, 0.3, True)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('sub', '(1.7, 1.8)', '{ [0.1999999999999999] , [0.3] }', [])
+E       assert [(1.4, False, 1.6, True)] == [(1.4, False,..., 1.6, False)]
+E         
+E         At index 0 diff: (1.4, False, 1.6, True) != (1.4, False, 1.5, False)
+E         Right contains one more item: (1.5, False, 1.6, False)
+E         Use -v to get more diff
+E       Failing explicit example: test_two_boxes_that_meet_at_one_double(
+E           name='sub',
+E           low=1.7,
+E           width=0.1,
+E           first=0.3,
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+_________________ test_two_boxes_that_meet_at_one_double[mul] __________________
+
+name = 'mul'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(low=positive, width=positive, first=positive)
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.13/site-packages/hypothesis/core.py:1809: in _raise_to_user
+    raise the_error_hypothesis_found
+tests/test_all_float_gaps.py:268: in test_two_boxes_that_meet_at_one_double
+    check(name, [(low, False, high, False)], disjoint([(v, True, v, True) for v in (first, second)]))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'mul', xs = [(1.7, False, 1.8, False)]
+ys = [(0.3, True, 0.3, True), (0.3176470588235294, True, 0.3176470588235294, True)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('mul', '(1.7, 1.8)', '{ [0.3] , [0.3176470588235294] }', [])
+E       assert [(0.51, True,...82353, False)] == [(0.51, False...82353, False)]
+E         
+E         At index 0 diff: (0.51, True, 0.571764705882353, False) != (0.51, False, 0.571764705882353, False)
+E         Use -v to get more diff
+E       Failing explicit example: test_two_boxes_that_meet_at_one_double(
+E           name='mul',
+E           low=1.7,
+E           width=0.1,
+E           first=0.3,
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+_________________ test_two_boxes_that_meet_at_one_double[div] __________________
+
+name = 'div'
+
+    @pytest.mark.parametrize('name', ['add', 'sub', 'mul', 'div'])
+>   @given(low=positive, width=positive, first=positive)
+                   ^^^^^^^
+
+tests/test_all_float_gaps.py:260: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+/usr/local/lib/python3.13/site-packages/hypothesis/core.py:1809: in _raise_to_user
+    raise the_error_hypothesis_found
+tests/test_all_float_gaps.py:268: in test_two_boxes_that_meet_at_one_double
+    check(name, [(low, False, high, False)], disjoint([(v, True, v, True) for v in (first, second)]))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'div', xs = [(1.7, False, 1.8, False)]
+ys = [(0.2833333333333333, True, 0.2833333333333333, True), (0.3, True, 0.3, True)]
+
+    def check(name, xs, ys):
+        """the result is that union with its false gaps filled and no other; returns (false, real) gaps"""
+        a, b = built(xs), built(ys)
+        result = quiet(OPS[name], a, b)
+        answers = [OPS[name](x, y) for x in closed_ends(xs) for y in closed_ends(ys)
+                   if name != 'mod' and (y or name != 'div')]  # `%` can miss one at an outer end
+        rounded_boxes, false, cuts = expected(EXACT[name](fractions(xs), fractions(ys)), answers)
+        want, got = finite_flags(union([*rounded_boxes, *((d, True, d, True) for d in false)])), finite_flags(ends(result))
+        if name == 'mod':  # an attained remainder a hair inside an open end can round onto it, and which box shows it
+            # turns on how the boxes are cut: no flag but where two pieces end, and a gap the exact result has stays
+            want, got = ([(lo, lc and lo in cuts, hi, hc and hi in cuts) for lo, lc, hi, hc in pieces] for pieces in (want, got))
+>       assert got == want, (name, str(a), str(b), false)
+E       AssertionError: ('div', '(1.7, 1.8)', '{ [0.2833333333333333] , [0.3] }', [6.0])
+E       assert [(5.666666666...70589, False)] == [(5.666666666...70589, False)]
+E         
+E         At index 0 diff: (5.666666666666667, True, 6.352941176470589, False) != (5.666666666666667, False, 6.352941176470589, False)
+E         Use -v to get more diff
+E       Failing explicit example: test_two_boxes_that_meet_at_one_double(
+E           name='div',
+E           low=1.7,
+E           width=0.1,
+E           first=0.3,
+E       )
+
+tests/test_all_float_gaps.py:208: AssertionError
+_________________ test_a_repair_stops_before_a_later_real_gap __________________
+
+    def test_a_repair_stops_before_a_later_real_gap():
+        a = MultiInterval(-1e-20, 1.0, start_closed=False, end_closed=False)
+        result = a + MultiInterval(0.0).union(MultiInterval(1.0), MultiInterval(5.0))
+>       assert repr(result) == repr(MultiInterval.parse('{ (-1e-20, 2.0) , (5.0, 6.0) }'))
+E       assert "MultiInterva...5.0, 6.0) }')" == "MultiInterva...5.0, 6.0) }')"
+E         
+E         - MultiInterval.parse('{ (-1e-20, 2.0) , (5.0, 6.0) }')
+E         ?                                        ^
+E         + MultiInterval.parse('{ (-1e-20, 2.0) , [5.0, 6.0) }')
+E         ?                                        ^
+
+tests/test_all_float_gaps.py:362: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_all_float_gaps.py::test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[add]
+FAILED tests/test_all_float_gaps.py::test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[sub]
+FAILED tests/test_all_float_gaps.py::test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[mul]
+FAILED tests/test_all_float_gaps.py::test_arithmetic_has_a_gap_only_where_the_exact_result_has_one[div]
+FAILED tests/test_all_float_gaps.py::test_two_boxes_that_meet_at_one_double[add]
+FAILED tests/test_all_float_gaps.py::test_two_boxes_that_meet_at_one_double[sub]
+FAILED tests/test_all_float_gaps.py::test_two_boxes_that_meet_at_one_double[mul]
+FAILED tests/test_all_float_gaps.py::test_two_boxes_that_meet_at_one_double[div]
+FAILED tests/test_all_float_gaps.py::test_a_repair_stops_before_a_later_real_gap
+9 failed, 13 passed in 2.35s

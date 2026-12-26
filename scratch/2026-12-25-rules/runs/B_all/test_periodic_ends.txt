@@ -1,0 +1,28 @@
+..........................F....................................          [100%]
+=================================== FAILURES ===================================
+_ test_cos_even_shortcut_keeps_either_ends_flag[MultiInterval-0.5-True-False-False] _
+
+cls_name = 'MultiInterval', x = 0.5, closed_if_attained = True
+start_closed = False, end_closed = False
+
+    @pytest.mark.parametrize('start_closed', [False, True])
+    @pytest.mark.parametrize('end_closed', [False, True])
+    @pytest.mark.parametrize('cls_name, x, closed_if_attained', [
+        ('MultiInterval', 0.5, True),  # a float end of a nearest class: the rounded value is attained, so the flag is kept
+        ('MultiInterval', Fraction(1, 2), False),  # an exact end: cos(1/2) is irrational, the enclosure's end is open
+        ('OutwardMultiInterval', 0.5, False),  # a float end rounded outward is open
+        ('OutwardMultiInterval', Fraction(1, 2), False),
+    ])
+    def test_cos_even_shortcut_keeps_either_ends_flag(cls_name, x, closed_if_attained, start_closed, end_closed):
+        """cos over [-x, x] has its low end at cos(x), reached at BOTH ends: closed if either end is (a == -b shortcut)"""
+        from multiinterval import multi_interval
+        cls = getattr(multi_interval, cls_name)
+        result = cls(-x, x, start_closed=start_closed, end_closed=end_closed).cos()
+>       assert result.inf_closed == (closed_if_attained and (start_closed or end_closed))
+E       AssertionError: assert True == ((True and (False or False)))
+E        +  where True = MultiInterval.parse('[0.8775825618903728, 1]').inf_closed
+
+tests/test_periodic_ends.py:229: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_periodic_ends.py::test_cos_even_shortcut_keeps_either_ends_flag[MultiInterval-0.5-True-False-False]
+1 failed, 62 passed in 6.54s

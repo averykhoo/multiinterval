@@ -1,0 +1,19 @@
+--- a/multiinterval/reverse.py
++++ b/multiinterval/reverse.py
+@@ -193,6 +193,16 @@
+             lo, lo_closed, hi, hi_closed = hi, hi_closed, lo, lo_closed
+         a, a_closed = _end(branch, lo, lo_closed, DOWN, outward)
+         b, b_closed = _end(branch, hi, hi_closed, UP, outward)
++        if not outward and is_float(lo) != is_float(hi):  # hold g at a closed exact end (`functions._Function.reaching`)
++            if is_float(lo):
++                if hi_closed and not b_closed and a > math.nextafter(b, -INF, steps=2):
++                    below, _ = _end(branch, hi, hi_closed, DOWN, outward)
++                    if below < a:
++                        a, a_closed, b_closed = below, False, a_closed and a == b
++            elif lo_closed and not a_closed and b < math.nextafter(a, INF, steps=2):
++                above, _ = _end(branch, lo, lo_closed, UP, outward)
++                if above > b:
++                    b, b_closed, a_closed = above, False, b_closed and a == b
+         if a == b:  # rounding to nearest squeezed the piece to one point: keep it, closed
+             a_closed = b_closed = True
+         elif a > b:  # to nearest, a float end rounded past an exact one: the piece between them (functions._settled)

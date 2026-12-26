@@ -1,0 +1,36 @@
+== /usr/bin/python3.12
+3.12.3
+O F**O(2) (0.11111111111111109, 0.1111111111111111) | O(F)**2 [1/9]
+M F**O(2) [0.1111111111111111] | O(F)**2 [1/9]
+Traceback (most recent call last):
+  File "<stdin>", line 12, in <module>
+  File "/home/user/multiinterval/multiinterval/decorated.py", line 163, in __init__
+    interval = _as_interval(interval)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/multiinterval/multiinterval/decorated.py", line 137, in _as_interval
+    raise TypeError(f'expected a MultiInterval, got {type(interval).__name__}')
+TypeError: expected a MultiInterval, got Interval
+== /tmp/claude-0/s/345733957110/scratchpad/v3125/bin/python
+3.12.5
+O F**O(2) [1/9] | O(F)**2 [1/9]
+M F**O(2) [1/9] | O(F)**2 [1/9]
+Traceback (most recent call last):
+  File "<stdin>", line 12, in <module>
+  File "/home/user/multiinterval/multiinterval/decorated.py", line 163, in __init__
+    interval = _as_interval(interval)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/multiinterval/multiinterval/decorated.py", line 137, in _as_interval
+    raise TypeError(f'expected a MultiInterval, got {type(interval).__name__}')
+TypeError: expected a MultiInterval, got Interval
+== /usr/bin/python3.11
+3.11.18
+O F**O(2) (0.11111111111111109, 0.1111111111111111) | O(F)**2 [1/9]
+M F**O(2) [0.1111111111111111] | O(F)**2 [1/9]
+Traceback (most recent call last):
+  File "<stdin>", line 12, in <module>
+  File "/home/user/multiinterval/multiinterval/decorated.py", line 163, in __init__
+    interval = _as_interval(interval)
+               ^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/user/multiinterval/multiinterval/decorated.py", line 137, in _as_interval
+    raise TypeError(f'expected a MultiInterval, got {type(interval).__name__}')
+TypeError: expected a MultiInterval, got Interval

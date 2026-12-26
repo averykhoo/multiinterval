@@ -1,0 +1,118 @@
+diff --git a/multiinterval/functions.py b/multiinterval/functions.py
+index 00ac687..58c28b2 100644
+--- a/multiinterval/functions.py
++++ b/multiinterval/functions.py
+@@ -1011,6 +1011,11 @@ def _exact_corner(x: Any, y: Any, sx: int, sy: int, limit: int) -> Any:
+ 
+ # HYPOT
+ 
++def _squares(a: Cuts) -> List[Tuple[Any, bool, bool]]:
++    out: List[Tuple[Any, bool, bool]] = [(0, True, False)] if any(lo < 0 < hi for lo, _, hi, _ in kernel.pieces(a)) else []
++    return out + [(Fraction(v) ** 2, closed, is_float(v)) for v, closed in ops._finite_ends(a)]
++
++
+ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+     """
+     `{sqrt(x**2 + y**2) : x in a, y in b}`: the sums of squares as an exact set (a float operand as the
+@@ -1037,6 +1042,11 @@ def hypot(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+     with silenced(Warning):  # the probe: which ends of the squares come from exact ends alone
+         keep = ops.exact_ends(ops.add(ops.power(a, 2, outward=True), ops.power(b, 2, outward=True), outward=True))
+     exact_fn = _Function('sqrt', outward, None, float_operands=False)
++    if not outward:
++        def end(v: Any, closed: bool, start: bool, exact: bool) -> Tuple[Value, bool]:
++            return (exact_fn if exact else fn).end(v, closed, DOWN if start else UP)
++        corners = [(x + y, xc and yc, xf or yf) for x, xc, xf in _squares(a) for y, yc, yf in _squares(b)]
++        return ops.outer_ends(squares, keep, corners, end)
+     pieces = []
+     for lo, lo_closed, hi, hi_closed in kernel.pieces(squares):  # sqrt rises on the squares, all >= 0
+         keep_lo, keep_hi = keep(lo, True, lo_closed), keep(hi, False, hi_closed)
+diff --git a/multiinterval/modulo.py b/multiinterval/modulo.py
+index 9dde7cd..99c8d6c 100644
+--- a/multiinterval/modulo.py
++++ b/multiinterval/modulo.py
+@@ -154,6 +154,7 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+     exact_values = {v for p, _ in boxes for v in (p[0], p[2])
+                     if per_end and not isinstance(v, _FromFloat) and v != 0 and not is_infinite(v)}
+     if per_end and not outward:
++        exact_values |= {x % y for x in _exact_ends(dividend_pieces) for y in _exact_ends(ys)} - {0}
+         return _nearest_union(boxes, exact_values)
+     out = []
+     for p, box_float in boxes:
+@@ -163,6 +164,11 @@ def mod(a: Cuts, b: Cuts, outward: bool = False) -> Cuts:
+     return kernel.normalize(out)
+ 
+ 
++def _exact_ends(pieces: List[Piece]) -> List[Any]:
++    return [v for lo, lo_closed, hi, hi_closed in pieces for v, closed in ((lo, lo_closed), (hi, hi_closed))
++            if closed and not isinstance(v, _FromFloat) and not is_infinite(v) and v is not None]
++
++
+ def _nearest_union(boxes: List[Tuple[Piece, bool]], exact_values: Set[Any]) -> Cuts:
+     """
+     to nearest with floats and exact ends mixed: the boxes' exact union, each of its pieces rounded to one piece
+diff --git a/multiinterval/ops.py b/multiinterval/ops.py
+index da71284..24a3755 100644
+--- a/multiinterval/ops.py
++++ b/multiinterval/ops.py
+@@ -674,7 +674,60 @@ def fma(a: Cuts, b: Cuts, c: Cuts, outward: bool = False) -> Cuts:
+         return float_cuts(result, outward)
+     with silenced(Warning):  # the exact call above has warned already
+         probe = add(mul(a, b, outward=True), c, outward=True)
+-    return round_ends(result, exact_ends(probe), outward)
++    keep = exact_ends(probe)
++    if outward:
++        return round_ends(result, keep, outward)
++    corners = _fma_corners(a, b, c)
++    return outer_ends(result, keep, corners, _rounded_corner)
++
++
++def _fma_corners(a: Cuts, b: Cuts, c: Cuts) -> List[Tuple[Any, bool, bool]]:
++    return [(Fraction(x) * Fraction(y) + Fraction(z), xc and yc and zc, is_float(x) or is_float(y) or is_float(z))
++            for (x, xc), (y, yc), (z, zc) in product(_finite_ends(a), _finite_ends(b), _finite_ends(c))]
++
++
++def _finite_ends(cuts: Cuts) -> List[Tuple[Value, bool]]:
++    return [(v, closed) for lo, lo_closed, hi, hi_closed in kernel.pieces(cuts)
++            for v, closed in ((lo, lo_closed), (hi, hi_closed)) if not is_infinite(v)]
++
++
++def _rounded_corner(v: Value, closed: bool, start: bool, exact: bool) -> Tuple[Value, bool]:
++    return _round_end(v, closed, start, lambda *_: exact, False)
++
++
++def outer_ends(exact: Cuts, keep: 'ExactEnd', corners: Any, end: Any) -> Cuts:
++    out = []
++    for lo, lo_closed, hi, hi_closed in kernel.pieces(exact):
++        keep_lo, keep_hi = keep(lo, True, lo_closed), keep(hi, False, hi_closed)
++        if lo == hi:
++            exact_point = keep_lo or keep_hi or any(v == lo and not f for v, _, f in corners)
++            low, high = end(lo, True, True, exact_point), end(hi, True, False, exact_point)
++        else:
++            low, high = end(lo, lo_closed, True, keep_lo), end(hi, hi_closed, False, keep_hi)
++            for v, closed, from_float in corners:
++                if lo <= v <= hi:  # further out, else closed, else (the same number, D31) exact; a tie keeps the end
++                    if not is_infinite(lo) and (v - lo) * _NEAR <= abs(lo):
++                        e = end(v, closed, True, not from_float)
++                        if (e[0], not e[1], v != lo or from_float) < (low[0], not low[1], False if is_exact(low[0]) else True):
++                            low = e if e[0] != low[0] or v == lo and not from_float else (low[0], e[1])
++                    if not is_infinite(hi) and (hi - v) * _NEAR <= abs(hi):
++                        e = end(v, closed, False, not from_float)
++                        if (e[0], e[1], v == hi and not from_float) > (high[0], high[1], is_exact(high[0])):
++                            high = e if e[0] != high[0] or v == hi and not from_float else (high[0], e[1])
++        (lo, lo_closed), (hi, hi_closed) = low, high
++        if lo == hi:
++            lo_closed = hi_closed = True
++        elif lo > hi:
++            lo, lo_closed, hi, hi_closed = hi, hi_closed, lo, lo_closed
++        out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
++    return kernel.normalize(out)
++
++
++def is_exact(v: Value) -> bool:
++    return not is_float(v)
++
++
++_NEAR = 2 ** 50  # a corner further than this share of the end's value cannot round past it
+ 
+ 
+ # ONE END AT A TIME (IV-62): an op whose exact result is computed once and rounded after

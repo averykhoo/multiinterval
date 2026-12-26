@@ -1,0 +1,11 @@
+# IV-93 build notes (worktree agent-a30bfb87f105786ec, base 3837a23)
+- old code snapshot for differential: iv93-build/old/multiinterval
+- `//` example (verified): [-1e300, -1.0] // (0.0, 1e-10] is (-inf, -10000000000.0]; -1e300 // 1e-10 is -inf (overflow only)
+- code: functions.py lower_end `if ca != cb: closed` (unconditional; compare no longer called there); reverse.py _periodic_preimage drops `or not ops.mixed(c)`.
+- differential (diff.py, logs fwd.log rev.log): fwd 400k sets (seeds 11-14), rev 12k calls (21,31,41,51): outward and exact/mixed identical, all-float only closes flags (fwd) / hull(old, solving x ends) (rev, MPFR-checked). 0 BAD.
+- iv93_rev.py 150 calls/class: lost ends 15,7,12,5,8,11 -> 0 (far classes).
+- speed: forward 20000 pieces 5.19 -> 5.20 s; far hull 1.2 -> 1.2 ms; huge 4.0 -> 4.0 ms; small near hull (>1000 pieces) 1.2 -> 1.4 ms/call.
+- new pins: 13 fail on old code (oldtree/), pass on new.
+- note: an un-hulled reverse op (<= 1000 pieces) still leaves out a solving closed end of x beside an open float end of c (ordinary nearest rounding, not changed). a hull now holds it.
+- lint green; context-engine lint clean.
+- committed: 0074791bdbfe312b2343cefca97b0dfb231ef3e3 in /home/user/multiinterval/.claude/worktrees/agent-a30bfb87f105786ec; full suite 38007 passed on default and gmpy2

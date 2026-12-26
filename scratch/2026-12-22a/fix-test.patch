@@ -1,0 +1,16 @@
+--- ../../tests/test_mixed_reverse_ends.py	2026-12-23 02:11:46.381937848 +0000
++++ tests/test_mixed_reverse_ends.py	2026-12-23 02:30:05.527073838 +0000
+@@ -226,7 +226,12 @@
+             continue
+         assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                    for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+-    for a, _, b, _ in kernel.pieces(parts):  # and no part of the exact answer is lost
++    # and no part of the exact answer is lost, but one whose enclosure runs into another's (D-152 item 3)
++    grown = kernel.normalize([kernel.piece(_down(a), _up(b), a_closed and _down(a) == a, b_closed and _up(b) == b)
++                              for a, a_closed, b, b_closed in kernel.pieces(true)])
++    for a, _, b, _ in kernel.pieces(kernel.intersection(grown, window.cuts)):
++        if not kernel.intersection(parts, _closed(a, b)):
++            continue
+         assert kernel.intersection(result.cuts, _closed(_down(a), _up(b))), \
+             f'{where} holds nothing of [{float(a)!r}, {float(b)!r}]'
+ 

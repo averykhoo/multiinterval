@@ -1,0 +1,3 @@
+What's the rounding rule I said okay to and why does it conflict with these? Check w fable but I guess if the rounding rule is leaving out solutions then it's probably the wrong rule?
+
+Then go do the rest of the things and get 2.2.0 ready for publication

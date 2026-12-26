@@ -1,0 +1,5 @@
+OMI(-1e-20, 1.0).wid(), MI(-1e-20, 1.0).wid(), ieee1788.wid(ieee1788.Interval(-1e-20, 1.0))
+OMI(-1e-20, 1.0).rad(), ieee1788.rad(ieee1788.Interval(-1e-20, 1.0)), OMI(-1e-20, 1.0).mid_rad(), ieee1788.mid_rad(ieee1788.Interval(-1e-20, 1.0))
+OMI(-1e-20, 1.0).size, OMI(-1e-20,1.0).expand(1e-20)
+OMI(0.1,0.3).mid() in OMI(0.1,0.3), OMI(1e308, 1.7e308).mid(), OMI(5e-324, 1e-323).mid()
+(OMI(1)/3).wid(), (OMI(1)/3).inf, type((OMI(1.0)/3).inf)

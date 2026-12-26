@@ -1,0 +1,2622 @@
+........................................................................ [ 37%]
+.....................................................FFFFFFFFFFFFFFFFFFF [ 75%]
+FFFFFFFFFFFFFFFFFFFFFFFF..............FFFFFFFFF                          [100%]
+=================================== FAILURES ===================================
+________________ test_the_ends_of_one_piece_against_mpfr[sqrt] _________________
+
+name = 'sqrt', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sqrt', base = None, a = MultiInterval.parse('[15, 15.000000000000071)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: sqrt[None] of MultiInterval.parse('[15, 15.000000000000071)')
+E       assert [(3.872983346...207426, True)] == [(3.872983346...07426, False)]
+E         
+E         At index 0 diff: (3.8729833462074166, False, 3.872983346207426, True) != (3.8729833462074166, False, 3.872983346207426, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='sqrt',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[15, 15.000000000000071)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[exp] _________________
+
+name = 'exp', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'exp', base = None, a = MultiInterval.parse('(1.9999999999999998, 2]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: exp[None] of MultiInterval.parse('(1.9999999999999998, 2]')
+E       assert [(7.389056098...93065, False)] == [(7.389056098...93065, False)]
+E         
+E         At index 0 diff: (7.389056098930649, True, 7.38905609893065, False) != (7.389056098930649, False, 7.38905609893065, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='exp',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(1.9999999999999998, 2]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[exp2] _________________
+
+name = 'exp2', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'exp2', base = None, a = MultiInterval.parse('(8.999999999999998, 9]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: exp2[None] of MultiInterval.parse('(8.999999999999998, 9]')
+E       assert [(511.9999999...e, 512, True)] == [(511.9999999...12, 1), True)]
+E         
+E         At index 0 diff: (511.9999999999994, True, 512, True) != (511.9999999999994, False, Fraction(512, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='exp2',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(8.999999999999998, 9]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[exp10] ________________
+
+name = 'exp10', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'exp10', base = None, a = MultiInterval.parse('(0.9999999999999999, 1]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: exp10[None] of MultiInterval.parse('(0.9999999999999999, 1]')
+E       assert [(9.999999999...ue, 10, True)] == [(9.999999999...10, 1), True)]
+E         
+E         At index 0 diff: (9.999999999999998, True, 10, True) != (9.999999999999998, False, Fraction(10, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='exp10',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.9999999999999999, 1]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[log] _________________
+
+name = 'log', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log', base = None, a = MultiInterval.parse('(0.9999999999999999, 1]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log[None] of MultiInterval.parse('(0.9999999999999999, 1]')
+E       assert [(-1.11022302...rue, 0, True)] == [(-1.11022302...(0, 1), True)]
+E         
+E         At index 0 diff: (-1.1102230246251565e-16, True, 0, True) != (-1.1102230246251565e-16, False, Fraction(0, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.9999999999999999, 1]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[log2] _________________
+
+name = 'log2', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log2', base = None, a = MultiInterval.parse('[1, 1000.0)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log2[None] of MultiInterval.parse('[1, 1000.0)')
+E       assert [(0, True, 9....662087, True)] == [(Fraction(0,...62087, False)]
+E         
+E         At index 0 diff: (0, True, 9.965784284662087, True) != (Fraction(0, 1), True, 9.965784284662087, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log2',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1, 1000.0)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[log10] ________________
+
+name = 'log10', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log10', base = None, a = MultiInterval.parse('[1, 1.0000000000000002)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log10[None] of MultiInterval.parse('[1, 1.0000000000000002)')
+E       assert [(0, True, 9....87e-17, True)] == [(Fraction(0,...7e-17, False)]
+E         
+E         At index 0 diff: (0, True, 9.64327466553287e-17, True) != (Fraction(0, 1), True, 9.64327466553287e-17, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log10',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1, 1.0000000000000002)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[asin] _________________
+
+name = 'asin', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'asin', base = None
+a = MultiInterval.parse('(0.49999999999999994, 1/2]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: asin[None] of MultiInterval.parse('(0.49999999999999994, 1/2]')
+E       assert [(0.523598775...82989, False)] == [(0.523598775...82989, False)]
+E         
+E         At index 0 diff: (0.5235987755982988, True, 0.5235987755982989, False) != (0.5235987755982988, False, 0.5235987755982989, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='asin',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.49999999999999994, 1/2]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[acos] _________________
+
+name = 'acos', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'acos', base = None
+a = MultiInterval.parse('[119/124, 0.9596774193548387)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: acos[None] of MultiInterval.parse('[119/124, 0.9596774193548387)')
+E       assert [(0.284943916...32566, False)] == [(0.284943916...32566, False)]
+E         
+E         At index 0 diff: (0.2849439168103255, True, 0.28494391681032566, False) != (0.2849439168103255, False, 0.28494391681032566, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='acos',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[119/124, 0.9596774193548387)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[atan] _________________
+
+name = 'atan', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'atan', base = None
+a = MultiInterval.parse('[-3/7, -0.4285714285714285)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: atan[None] of MultiInterval.parse('[-3/7, -0.4285714285714285)')
+E       assert [(-0.40489178...850834, True)] == [(-0.40489178...50834, False)]
+E         
+E         At index 0 diff: (-0.40489178628508343, False, -0.4048917862850834, True) != (-0.40489178628508343, False, -0.4048917862850834, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='atan',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[-3/7, -0.4285714285714285)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[sinh] _________________
+
+name = 'sinh', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sinh', base = None
+a = MultiInterval.parse('(0.14285714285714282, 1/7]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: sinh[None] of MultiInterval.parse('(0.14285714285714282, 1/7]')
+E       assert [(0.143343547...46306, False)] == [(0.143343547...46306, False)]
+E         
+E         At index 0 diff: (0.14334354757246304, True, 0.14334354757246306, False) != (0.14334354757246304, False, 0.14334354757246306, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='sinh',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.14285714285714282, 1/7]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[cosh] _________________
+
+name = 'cosh', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cosh', base = None, a = MultiInterval.parse('(24.999999999999996, 25]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: cosh[None] of MultiInterval.parse('(24.999999999999996, 25]')
+E       assert [(36002449668...69294, False)] == [(36002449668...69294, False)]
+E         
+E         At index 0 diff: (36002449668.69281, True, 36002449668.69294, False) != (36002449668.69281, False, 36002449668.69294, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='cosh',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(24.999999999999996, 25]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[tanh] _________________
+
+name = 'tanh', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'tanh', base = None
+a = MultiInterval.parse('(0.14285714285714282, 1/7]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: tanh[None] of MultiInterval.parse('(0.14285714285714282, 1/7]')
+E       assert [(0.141893193...93255, False)] == [(0.141893193...93255, False)]
+E         
+E         At index 0 diff: (0.14189319376693252, True, 0.14189319376693255, False) != (0.14189319376693252, False, 0.14189319376693255, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='tanh',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.14285714285714282, 1/7]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[asinh] ________________
+
+name = 'asinh', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'asinh', base = None
+a = MultiInterval.parse('[1/7, 0.1428571428571429)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: asinh[None] of MultiInterval.parse('[1/7, 0.1428571428571429)')
+E       assert [(0.142375643...780443, True)] == [(0.142375643...80443, False)]
+E         
+E         At index 0 diff: (0.14237564316780438, False, 0.14237564316780443, True) != (0.14237564316780438, False, 0.14237564316780443, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='asinh',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1/7, 0.1428571428571429)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[acosh] ________________
+
+name = 'acosh', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'acosh', base = None
+a = MultiInterval.parse('(1.1428571428571428, 8/7]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: acosh[None] of MultiInterval.parse('(1.1428571428571428, 8/7]')
+E       assert [(0.528355362...66482, False)] == [(0.528355362...66482, False)]
+E         
+E         At index 0 diff: (0.5283553629664819, True, 0.528355362966482, False) != (0.5283553629664819, False, 0.528355362966482, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='acosh',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(1.1428571428571428, 8/7]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[atanh] ________________
+
+name = 'atanh', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'atanh', base = None
+a = MultiInterval.parse('(0.49999999999999994, 1/2]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: atanh[None] of MultiInterval.parse('(0.49999999999999994, 1/2]')
+E       assert [(0.549306144...40549, False)] == [(0.549306144...40549, False)]
+E         
+E         At index 0 diff: (0.5493061443340548, True, 0.5493061443340549, False) != (0.5493061443340548, False, 0.5493061443340549, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='atanh',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.49999999999999994, 1/2]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[expm1] ________________
+
+name = 'expm1', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'expm1', base = None, a = MultiInterval.parse('(1.9999999999999998, 2]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: expm1[None] of MultiInterval.parse('(1.9999999999999998, 2]')
+E       assert [(6.389056098...93065, False)] == [(6.389056098...93065, False)]
+E         
+E         At index 0 diff: (6.389056098930649, True, 6.38905609893065, False) != (6.389056098930649, False, 6.38905609893065, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='expm1',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(1.9999999999999998, 2]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[log1p] ________________
+
+name = 'log1p', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log1p', base = None
+a = MultiInterval.parse('[-82/83, -0.9879518072289156)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log1p[None] of MultiInterval.parse('[-82/83, -0.9879518072289156)')
+E       assert [(-4.41884060...796595, True)] == [(-4.41884060...96595, False)]
+E         
+E         At index 0 diff: (-4.418840607796598, False, -4.418840607796595, True) != (-4.418840607796598, False, -4.418840607796595, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log1p',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[-82/83, -0.9879518072289156)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[cbrt] _________________
+
+name = 'cbrt', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cbrt', base = None
+a = MultiInterval.parse('[400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000...00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, 4.000000000000001e+299)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: cbrt[None] of MultiInterval.parse('[400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, 4.000000000000001e+299)')
+E       assert [(7.368062997...74e+99, True)] == [(7.368062997...4e+99, False)]
+E         
+E         At index 0 diff: (7.368062997280773e+99, False, 7.368062997280774e+99, True) != (7.368062997280773e+99, False, 7.368062997280774e+99, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='cbrt',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[400000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, 4.000000000000001e+299)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[acot] _________________
+
+name = 'acot', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'acot', base = None
+a = MultiInterval.parse('[1/7, 0.14285714285714396)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: acot[None] of MultiInterval.parse('[1/7, 0.14285714285714396)')
+E       assert [(1.428899272...07328, False)] == [(1.428899272...07328, False)]
+E         
+E         At index 0 diff: (1.4288992721907317, True, 1.4288992721907328, False) != (1.4288992721907317, False, 1.4288992721907328, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='acot',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1/7, 0.14285714285714396)')
+E       Explanation:
+E           This is the first line which was always and only run by failing test cases:
+E               /home/user/multiinterval/multiinterval/multi_interval.py:839
+E           (and 20 more with settings.verbosity >= verbose)
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[sech] _________________
+
+name = 'sech', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sech', base = None
+a = MultiInterval.parse('[81/49, 1.6530612244897962)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: sech[None] of MultiInterval.parse('[81/49, 1.6530612244897962)')
+E       assert [(0.369384873...94552, False)] == [(0.369384873...94552, False)]
+E         
+E         At index 0 diff: (0.36938487317945506, True, 0.3693848731794552, False) != (0.36938487317945506, False, 0.3693848731794552, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='sech',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[81/49, 1.6530612244897962)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[acoth] ________________
+
+name = 'acoth', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'acoth', base = None, a = MultiInterval.parse('(2.9999999999999996, 3]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: acoth[None] of MultiInterval.parse('(2.9999999999999996, 3]')
+E       assert [(0.346573590...799727, True)] == [(0.346573590...99727, False)]
+E         
+E         At index 0 diff: (0.34657359027997264, False, 0.3465735902799727, True) != (0.34657359027997264, False, 0.3465735902799727, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='acoth',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(2.9999999999999996, 3]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[sin] _________________
+
+name = 'sin', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sin', base = None, a = MultiInterval.parse('[-3, -2.9999999999999996)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: sin[None] of MultiInterval.parse('[-3, -2.9999999999999996)')
+E       assert [(-0.14112000...98672, False)] == [(-0.14112000...98672, False)]
+E         
+E         At index 0 diff: (-0.14112000805986766, True, -0.1411200080598672, False) != (-0.14112000805986766, False, -0.1411200080598672, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='sin',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[-3, -2.9999999999999996)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[cos] _________________
+
+name = 'cos', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cos', base = None, a = MultiInterval.parse('(-1.0000000000000002, -1]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: cos[None] of MultiInterval.parse('(-1.0000000000000002, -1]')
+E       assert [(0.540302305...81398, False)] == [(0.540302305...81398, False)]
+E         
+E         At index 0 diff: (0.5403023058681395, True, 0.5403023058681398, False) != (0.5403023058681395, False, 0.5403023058681398, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='cos',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(-1.0000000000000002, -1]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[tan] _________________
+
+name = 'tan', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'tan', base = None, a = MultiInterval.parse('(1.9999999999999998, 2]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: tan[None] of MultiInterval.parse('(1.9999999999999998, 2]')
+E       assert [(-2.18503986...61519, False)] == [(-2.18503986...61519, False)]
+E         
+E         At index 0 diff: (-2.18503986326152, True, -2.185039863261519, False) != (-2.18503986326152, False, -2.185039863261519, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='tan',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(1.9999999999999998, 2]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[cot] _________________
+
+name = 'cot', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cot', base = None
+a = MultiInterval.parse('[-1/100000000000000000000, -9.999999999999998e-21)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: cot[None] of MultiInterval.parse('[-1/100000000000000000000, -9.999999999999998e-21)')
+E       assert [(-1.00000000...8e+19, False)] == [(-1.00000000...8e+19, False)]
+E         
+E         At index 0 diff: (-1.0000000000000002e+20, True, -9.999999999999998e+19, False) != (-1.0000000000000002e+20, False, -9.999999999999998e+19, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='cot',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[-1/100000000000000000000, -9.999999999999998e-21)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[csc] _________________
+
+name = 'csc', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'csc', base = None
+a = MultiInterval.parse('[1/10, 0.10000000000000003)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: csc[None] of MultiInterval.parse('[1/10, 0.10000000000000003)')
+E       assert [(10.01668613...34778, False)] == [(10.01668613...34778, False)]
+E         
+E         At index 0 diff: (10.016686131634774, True, 10.016686131634778, False) != (10.016686131634774, False, 10.016686131634778, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='csc',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1/10, 0.10000000000000003)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_________________ test_the_ends_of_one_piece_against_mpfr[sec] _________________
+
+name = 'sec', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sec', base = None, a = MultiInterval.parse('[-1, -0.9999999999999998)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: sec[None] of MultiInterval.parse('[-1, -0.9999999999999998)')
+E       assert [(1.850815717...09257, False)] == [(1.850815717...09257, False)]
+E         
+E         At index 0 diff: (1.850815717680925, True, 1.8508157176809257, False) != (1.850815717680925, False, 1.8508157176809257, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='sec',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[-1, -0.9999999999999998)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[coth] _________________
+
+name = 'coth', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'coth', base = None
+a = MultiInterval.parse('[1/7, 0.14285714285714288)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: coth[None] of MultiInterval.parse('[1/7, 0.14285714285714288)')
+E       assert [(7.047554385...65474, False)] == [(7.047554385...65474, False)]
+E         
+E         At index 0 diff: (7.047554385466547, True, 7.0475543854665474, False) != (7.047554385466547, False, 7.0475543854665474, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='coth',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1/7, 0.14285714285714288)')
+E       Explanation:
+E           This is the first line which was always and only run by failing test cases:
+E               /home/user/multiinterval/multiinterval/multi_interval.py:839
+E           (and 19 more with settings.verbosity >= verbose)
+
+tests/test_mixed_function_ends.py:310: AssertionError
+________________ test_the_ends_of_one_piece_against_mpfr[csch] _________________
+
+name = 'csch', base = None
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'csch', base = None
+a = MultiInterval.parse('[-21, -20.999999999999996)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: csch[None] of MultiInterval.parse('[-21, -20.999999999999996)')
+E       assert [(-1.51651208...3e-09, False)] == [(-1.51651208...3e-09, False)]
+E         
+E         At index 0 diff: (-1.5165120855823867e-09, True, -1.5165120855823813e-09, False) != (-1.5165120855823867e-09, False, -1.5165120855823813e-09, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='csch',
+E           base=None,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[-21, -20.999999999999996)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[2]] _______________
+
+name = 'rootn', base = 2
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = 2, a = MultiInterval.parse('(232.99999999999991, 233]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[2] of MultiInterval.parse('(232.99999999999991, 233]')
+E       assert [(15.26433752...73749, False)] == [(15.26433752...73749, False)]
+E         
+E         At index 0 diff: (15.264337522473745, True, 15.264337522473749, False) != (15.264337522473745, False, 15.264337522473749, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=2,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(232.99999999999991, 233]')
+E       Explanation:
+E           This is the first line which was always and only run by failing test cases:
+E               /home/user/multiinterval/multiinterval/multi_interval.py:839
+E           (and 20 more with settings.verbosity >= verbose)
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[3]] _______________
+
+name = 'rootn', base = 3
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = 3, a = MultiInterval.parse('[1, 1.0000000000000089)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[3] of MultiInterval.parse('[1, 1.0000000000000089)')
+E       assert [(1, True, 1....000029, True)] == [(Fraction(1,...00029, False)]
+E         
+E         At index 0 diff: (1, True, 1.0000000000000029, True) != (Fraction(1, 1), True, 1.0000000000000029, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=3,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1, 1.0000000000000089)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[5]] _______________
+
+name = 'rootn', base = 5
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = 5, a = MultiInterval.parse('[-1, -0.9999999999999956)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[5] of MultiInterval.parse('[-1, -0.9999999999999956)')
+E       assert [(-1, True, -...999991, True)] == [(Fraction(-1...99991, False)]
+E         
+E         At index 0 diff: (-1, True, -0.9999999999999991, True) != (Fraction(-1, 1), True, -0.9999999999999991, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=5,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[-1, -0.9999999999999956)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[8]] _______________
+
+name = 'rootn', base = 8
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = 8, a = MultiInterval.parse('[2, 2.0000000000000178)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[8] of MultiInterval.parse('[2, 2.0000000000000178)')
+E       assert [(1.090507732...652588, True)] == [(1.090507732...52588, False)]
+E         
+E         At index 0 diff: (1.0905077326652575, False, 1.0905077326652588, True) != (1.0905077326652575, False, 1.0905077326652588, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=8,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[2, 2.0000000000000178)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[-1]] ______________
+
+name = 'rootn', base = -1
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = -1, a = MultiInterval.parse('[1/7, 0.14285714285714288)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[-1] of MultiInterval.parse('[1/7, 0.14285714285714288)')
+E       assert [(6.999999999...rue, 7, True)] == [(6.999999999...(7, 1), True)]
+E         
+E         At index 0 diff: (6.999999999999999, True, 7, True) != (6.999999999999999, False, Fraction(7, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=-1,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1/7, 0.14285714285714288)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[-2]] ______________
+
+name = 'rootn', base = -2
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = -2, a = MultiInterval.parse('[1/7, 0.1428571428571429)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[-2] of MultiInterval.parse('[1/7, 0.1428571428571429)')
+E       assert [(2.645751311...45907, False)] == [(2.645751311...45907, False)]
+E         
+E         At index 0 diff: (2.6457513110645903, True, 2.6457513110645907, False) != (2.6457513110645903, False, 2.6457513110645907, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=-2,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1/7, 0.1428571428571429)')
+E       Explanation:
+E           This is the first line which was always and only run by failing test cases:
+E               /home/user/multiinterval/multiinterval/multi_interval.py:839
+E           (and 20 more with settings.verbosity >= verbose)
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[-3]] ______________
+
+name = 'rootn', base = -3
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = -3, a = MultiInterval.parse('[1, 1.0000000000000004)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[-3] of MultiInterval.parse('[1, 1.0000000000000004)')
+E       assert [(0.999999999...rue, 1, True)] == [(0.999999999...(1, 1), True)]
+E         
+E         At index 0 diff: (0.9999999999999999, True, 1, True) != (0.9999999999999999, False, Fraction(1, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=-3,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1, 1.0000000000000004)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[rootn[-7]] ______________
+
+name = 'rootn', base = -7
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'rootn', base = -7, a = MultiInterval.parse('[1, 1.0000000000000089)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: rootn[-7] of MultiInterval.parse('[1, 1.0000000000000089)')
+E       assert [(0.999999999...rue, 1, True)] == [(0.999999999...(1, 1), True)]
+E         
+E         At index 0 diff: (0.9999999999999988, True, 1, True) != (0.9999999999999988, False, Fraction(1, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='rootn',
+E           base=-7,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1, 1.0000000000000089)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_______________ test_the_ends_of_one_piece_against_mpfr[log[2]] ________________
+
+name = 'log', base = 2
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log', base = 2, a = MultiInterval.parse('(0.9999999999999999, 1]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log[2] of MultiInterval.parse('(0.9999999999999999, 1]')
+E       assert [(-1.60171325...rue, 0, True)] == [(-1.60171325...(0, 1), True)]
+E         
+E         At index 0 diff: (-1.6017132519074588e-16, True, 0, True) != (-1.6017132519074588e-16, False, Fraction(0, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log',
+E           base=2,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.9999999999999999, 1]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+_______________ test_the_ends_of_one_piece_against_mpfr[log[10]] _______________
+
+name = 'log', base = 10
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log', base = 10
+a = MultiInterval.parse('[1000000000000001/1000000000000000, 1.000000000000001)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log[10] of MultiInterval.parse('[1000000000000001/1000000000000000, 1.000000000000001)')
+E       assert [(4.342944819...33e-16, True)] == [(4.342944819...3e-16, False)]
+E         
+E         At index 0 diff: (4.342944819032516e-16, False, 4.821637332766433e-16, True) != (4.342944819032516e-16, False, 4.821637332766433e-16, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log',
+E           base=10,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1000000000000001/1000000000000000, 1.000000000000001)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[log[0.3]] _______________
+
+name = 'log', base = 0.3
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log', base = 0.3, a = MultiInterval.parse('[1, 1.0000000000000089)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log[0.3] of MultiInterval.parse('[1, 1.0000000000000089)')
+E       assert [(-7.37706380...rue, 0, True)] == [(-7.37706380...(0, 1), True)]
+E         
+E         At index 0 diff: (-7.377063805003324e-15, True, 0, True) != (-7.377063805003324e-15, False, Fraction(0, 1), True)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log',
+E           base=0.3,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1, 1.0000000000000089)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[log[1/7]] _______________
+
+name = 'log', base = Fraction(1, 7)
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log', base = Fraction(1, 7)
+a = MultiInterval.parse('(0.36999999999999994, 37/100]')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log[1/7] of MultiInterval.parse('(0.36999999999999994, 37/100]')
+E       assert [(0.510944595...687696, True)] == [(0.510944595...87696, False)]
+E         
+E         At index 0 diff: (0.5109445951687694, False, 0.5109445951687696, True) != (0.5109445951687694, False, 0.5109445951687696, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log',
+E           base=Fraction(1, 7),
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('(0.36999999999999994, 37/100]')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+______________ test_the_ends_of_one_piece_against_mpfr[log[2.5]] _______________
+
+name = 'log', base = 2.5
+
+    @pytest.mark.parametrize('name, base', CASES, ids=ids[:len(CASES)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:316: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_function_ends.py:321: in test_the_ends_of_one_piece_against_mpfr
+    _check_ends(name, base, a)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'log', base = 2.5
+a = MultiInterval.parse('[1000000000000001/1000000000000000, 1.000000000000001)')
+
+    def _check_ends(name, base, a):
+        (lo, lo_closed, hi, hi_closed), = kernel.pieces(a.cuts)
+        images = [_image(name, base, lo, lo_closed), _image(name, base, hi, hi_closed)]
+        if None in images:  # an infinite value: a pole's own end
+            return
+        low, high = sorted(images, key=lambda image: image[2])
+        start, end = low[0], high[1]
+        if start[0] > end[0]:  # rounding crossed them
+            start, end = end, start
+        for closed, image in zip((lo_closed, hi_closed), images):
+            if closed:
+                start = min(start, image[0], key=lambda e: (e[0], not e[1]))
+                end = max(end, image[1], key=lambda e: (e[0], e[1]))
+        nearest = {elementary.round_rational(image[2], 0) for image in images}
+        if len(nearest) == 1 and isinstance(lo, float) != isinstance(hi, float):  # IV-104: held, as two float ends hold it
+            start, end = ((e[0], e[1] or e[0] in nearest) for e in (start, end))
+        if start[0] == end[0]:
+            wanted = [(start[0], True, end[0], True)]
+        else:
+            wanted = [(*start, *end)]
+        got = _apply(name, base, a)
+>       assert list(kernel.pieces(got.cuts)) == wanted, f'{name}[{base}] of {a!r}'
+E       AssertionError: log[2.5] of MultiInterval.parse('[1000000000000001/1000000000000000, 1.000000000000001)')
+E       assert [(1.091356667...15e-15, True)] == [(1.091356667...5e-15, False)]
+E         
+E         At index 0 diff: (1.0913566679372909e-15, False, 1.2116493008221715e-15, True) != (1.0913566679372909e-15, False, 1.2116493008221715e-15, False)
+E         Use -v to get more diff
+E       Failing test case: test_the_ends_of_one_piece_against_mpfr(
+E           name='log',
+E           base=2.5,
+E           data=data(...),
+E       )
+E       Draw 1: MultiInterval.parse('[1000000000000001/1000000000000000, 1.000000000000001)')
+
+tests/test_mixed_function_ends.py:310: AssertionError
+___________ test_a_piece_with_ends_far_apart_costs_two_values[a0-2] ____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f0386aa9040>
+a = MultiInterval.parse('[1, 2.0]'), calls = 2
+
+    @pytest.mark.parametrize('a, calls', [
+        (_piece(1, 2.0), 2), (_piece(1.5, 2), 2), (_piece(F(1, 10 ** 320), 1e-300), 2), (_piece(3.0, 10 ** 400), 2),
+        (_piece(F(49, 5), 9.8), 3)])
+    def test_a_piece_with_ends_far_apart_costs_two_values(monkeypatch, a, calls):
+        seen = []
+        end = functions._Function.end
+        monkeypatch.setattr(functions._Function, 'end', lambda self, *args: seen.append(args) or end(self, *args))
+        a.atan()
+>       assert len(seen) == calls
+E       assert 4 == 2
+E        +  where 4 = len([(1, True, -1), (2.0, True, 1), (1, True, -1), (2.0, True, 1)])
+
+tests/test_mixed_function_ends.py:364: AssertionError
+___________ test_a_piece_with_ends_far_apart_costs_two_values[a1-2] ____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f0386aa66d0>
+a = MultiInterval.parse('[1.5, 2]'), calls = 2
+
+    @pytest.mark.parametrize('a, calls', [
+        (_piece(1, 2.0), 2), (_piece(1.5, 2), 2), (_piece(F(1, 10 ** 320), 1e-300), 2), (_piece(3.0, 10 ** 400), 2),
+        (_piece(F(49, 5), 9.8), 3)])
+    def test_a_piece_with_ends_far_apart_costs_two_values(monkeypatch, a, calls):
+        seen = []
+        end = functions._Function.end
+        monkeypatch.setattr(functions._Function, 'end', lambda self, *args: seen.append(args) or end(self, *args))
+        a.atan()
+>       assert len(seen) == calls
+E       assert 4 == 2
+E        +  where 4 = len([(1.5, True, -1), (2, True, 1), (1.5, True, -1), (2, True, 1)])
+
+tests/test_mixed_function_ends.py:364: AssertionError
+___________ test_a_piece_with_ends_far_apart_costs_two_values[a2-2] ____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f038709ea50>
+a = MultiInterval.parse('[1/1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000...000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, 1e-300]')
+calls = 2
+
+    @pytest.mark.parametrize('a, calls', [
+        (_piece(1, 2.0), 2), (_piece(1.5, 2), 2), (_piece(F(1, 10 ** 320), 1e-300), 2), (_piece(3.0, 10 ** 400), 2),
+        (_piece(F(49, 5), 9.8), 3)])
+    def test_a_piece_with_ends_far_apart_costs_two_values(monkeypatch, a, calls):
+        seen = []
+        end = functions._Function.end
+        monkeypatch.setattr(functions._Function, 'end', lambda self, *args: seen.append(args) or end(self, *args))
+        a.atan()
+>       assert len(seen) == calls
+E       assert 4 == 2
+E        +  where 4 = len([(Fraction(1, 10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000...000000000000000000000000000000000000000000000000000000000000000000000000000000000000000), True, -1), (1e-300, True, 1)])
+
+tests/test_mixed_function_ends.py:364: AssertionError
+___________ test_a_piece_with_ends_far_apart_costs_two_values[a3-2] ____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f0386aec050>
+a = MultiInterval.parse('[3.0, 1000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000...00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]')
+calls = 2
+
+    @pytest.mark.parametrize('a, calls', [
+        (_piece(1, 2.0), 2), (_piece(1.5, 2), 2), (_piece(F(1, 10 ** 320), 1e-300), 2), (_piece(3.0, 10 ** 400), 2),
+        (_piece(F(49, 5), 9.8), 3)])
+    def test_a_piece_with_ends_far_apart_costs_two_values(monkeypatch, a, calls):
+        seen = []
+        end = functions._Function.end
+        monkeypatch.setattr(functions._Function, 'end', lambda self, *args: seen.append(args) or end(self, *args))
+        a.atan()
+>       assert len(seen) == calls
+E       assert 4 == 2
+E        +  where 4 = len([(3.0, True, -1), (100000000000000000...0000000000000000000, True, 1), (3.0, True, -1), (100000000000000000...0000000000000000000, True, 1)])
+
+tests/test_mixed_function_ends.py:364: AssertionError
+___________ test_a_piece_with_ends_far_apart_costs_two_values[a4-3] ____________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f0386a71190>
+a = MultiInterval.parse('[49/5, 9.8]'), calls = 3
+
+    @pytest.mark.parametrize('a, calls', [
+        (_piece(1, 2.0), 2), (_piece(1.5, 2), 2), (_piece(F(1, 10 ** 320), 1e-300), 2), (_piece(3.0, 10 ** 400), 2),
+        (_piece(F(49, 5), 9.8), 3)])
+    def test_a_piece_with_ends_far_apart_costs_two_values(monkeypatch, a, calls):
+        seen = []
+        end = functions._Function.end
+        monkeypatch.setattr(functions._Function, 'end', lambda self, *args: seen.append(args) or end(self, *args))
+        a.atan()
+>       assert len(seen) == calls
+E       assert 5 == 3
+E        +  where 5 = len([(Fraction(49, 5), True, -1), (9.8, True, 1), (Fraction(49, 5), True, 1), (Fraction(49, 5), True, -1), (9.8, True, 1)])
+
+tests/test_mixed_function_ends.py:364: AssertionError
+_____ test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[cos-0] _____
+
+name = 'cos', near = 0
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cos', near = 0, data = data(...)
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+    @settings(max_examples=100, deadline=None)
+    @given(data=st.data())
+    def test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(name, near, data):
+        """IV-81: the end that is not the extremum's ±1 is the outer of the two ends' images; of two equal ones the closed one,
+        then the exact one. the ends lie on both sides of `near` pi, at about the same distance"""
+        reach = data.draw(st.one_of(st.floats(0.01, 1.5), st.integers(1, 150).map(lambda n: n / 100)))
+        centre = F(near * math.pi)
+        v = float(centre - F(reach))
+        w = 2 * centre - F(v) + data.draw(st.sampled_from([0, F(1, 10 ** 30), F(-1, 10 ** 30), F(1, 10 ** 17), F(-1, 10 ** 17)]))
+        w = w.limit_denominator(10 ** data.draw(st.sampled_from([2, 17, 60])))
+        ends = [(v, data.draw(st.booleans())), (w, data.draw(st.booleans()))]
+        assume(F(v) < centre < w)
+        if data.draw(st.booleans()):
+            ends = [(-w, ends[1][1]), (-v, ends[0][1])]
+            centre = -centre
+        a = M(ends[0][0], ends[1][0], start_closed=ends[0][1], end_closed=ends[1][1])
+        images = [_image(name, None, *end) for end in ends]
+        result = _apply(name, None, a)
+        if _mpfr_value(name, None, centre) > 0:
+            wanted = min((image[0] for image in images), key=lambda e: (e[0], not e[1], isinstance(e[0], float)))
+            got, one = (result.inf, result.inf_closed), (result.sup, result.sup_closed)
+            assert one == (1, True)
+        else:
+            wanted = max((image[1] for image in images), key=lambda e: (e[0], e[1], not isinstance(e[0], float)))
+            got, one = (result.sup, result.sup_closed), (result.inf, result.inf_closed)
+            assert one == (-1, True)
+>       assert repr(got) == repr(wanted), f'{name} of {a!r}'
+E       AssertionError: cos of MultiInterval.parse('(-1.4643720210062985, 41/28)')
+E       assert '(0.10622352355545103, True)' == '(0.10622352355545103, False)'
+E         
+E         - (0.10622352355545103, False)
+E         ?                       ^^^^
+E         + (0.10622352355545103, True)
+E         ?                       ^^^
+E       Failing test case: test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(
+E           name='cos',
+E           near=0,
+E           data=data(...),
+E       )
+E       Draw 1: 1.4643720210062985
+E       Draw 2: 0
+E       Draw 3: 2
+E       Draw 4: False
+E       Draw 5: False
+E       Draw 6: False
+
+tests/test_mixed_function_ends.py:394: AssertionError
+_____ test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[cos-1] _____
+
+name = 'cos', near = 1
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cos', near = 1, data = data(...)
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+    @settings(max_examples=100, deadline=None)
+    @given(data=st.data())
+    def test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(name, near, data):
+        """IV-81: the end that is not the extremum's ±1 is the outer of the two ends' images; of two equal ones the closed one,
+        then the exact one. the ends lie on both sides of `near` pi, at about the same distance"""
+        reach = data.draw(st.one_of(st.floats(0.01, 1.5), st.integers(1, 150).map(lambda n: n / 100)))
+        centre = F(near * math.pi)
+        v = float(centre - F(reach))
+        w = 2 * centre - F(v) + data.draw(st.sampled_from([0, F(1, 10 ** 30), F(-1, 10 ** 30), F(1, 10 ** 17), F(-1, 10 ** 17)]))
+        w = w.limit_denominator(10 ** data.draw(st.sampled_from([2, 17, 60])))
+        ends = [(v, data.draw(st.booleans())), (w, data.draw(st.booleans()))]
+        assume(F(v) < centre < w)
+        if data.draw(st.booleans()):
+            ends = [(-w, ends[1][1]), (-v, ends[0][1])]
+            centre = -centre
+        a = M(ends[0][0], ends[1][0], start_closed=ends[0][1], end_closed=ends[1][1])
+        images = [_image(name, None, *end) for end in ends]
+        result = _apply(name, None, a)
+        if _mpfr_value(name, None, centre) > 0:
+            wanted = min((image[0] for image in images), key=lambda e: (e[0], not e[1], isinstance(e[0], float)))
+            got, one = (result.inf, result.inf_closed), (result.sup, result.sup_closed)
+            assert one == (1, True)
+        else:
+            wanted = max((image[1] for image in images), key=lambda e: (e[0], e[1], not isinstance(e[0], float)))
+            got, one = (result.sup, result.sup_closed), (result.inf, result.inf_closed)
+            assert one == (-1, True)
+>       assert repr(got) == repr(wanted), f'{name} of {a!r}'
+E       AssertionError: cos of MultiInterval.parse('(2.141592653589793, 410/99)')
+E       assert '(-0.5403023058681397, True)' == '(-0.5403023058681397, False)'
+E         
+E         - (-0.5403023058681397, False)
+E         ?                       ^^^^
+E         + (-0.5403023058681397, True)
+E         ?                       ^^^
+E       Failing test case: test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(
+E           name='cos',
+E           near=1,
+E           data=data(...),
+E       )
+E       Draw 1: 1.0
+E       Draw 2: 0
+E       Draw 3: 2
+E       Draw 4: False
+E       Draw 5: False
+E       Draw 6: False
+
+tests/test_mixed_function_ends.py:394: AssertionError
+____ test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[sin-0.5] ____
+
+name = 'sin', near = 0.5
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sin', near = 0.5, data = data(...)
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+    @settings(max_examples=100, deadline=None)
+    @given(data=st.data())
+    def test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(name, near, data):
+        """IV-81: the end that is not the extremum's ±1 is the outer of the two ends' images; of two equal ones the closed one,
+        then the exact one. the ends lie on both sides of `near` pi, at about the same distance"""
+        reach = data.draw(st.one_of(st.floats(0.01, 1.5), st.integers(1, 150).map(lambda n: n / 100)))
+        centre = F(near * math.pi)
+        v = float(centre - F(reach))
+        w = 2 * centre - F(v) + data.draw(st.sampled_from([0, F(1, 10 ** 30), F(-1, 10 ** 30), F(1, 10 ** 17), F(-1, 10 ** 17)]))
+        w = w.limit_denominator(10 ** data.draw(st.sampled_from([2, 17, 60])))
+        ends = [(v, data.draw(st.booleans())), (w, data.draw(st.booleans()))]
+        assume(F(v) < centre < w)
+        if data.draw(st.booleans()):
+            ends = [(-w, ends[1][1]), (-v, ends[0][1])]
+            centre = -centre
+        a = M(ends[0][0], ends[1][0], start_closed=ends[0][1], end_closed=ends[1][1])
+        images = [_image(name, None, *end) for end in ends]
+        result = _apply(name, None, a)
+        if _mpfr_value(name, None, centre) > 0:
+            wanted = min((image[0] for image in images), key=lambda e: (e[0], not e[1], isinstance(e[0], float)))
+            got, one = (result.inf, result.inf_closed), (result.sup, result.sup_closed)
+            assert one == (1, True)
+        else:
+            wanted = max((image[1] for image in images), key=lambda e: (e[0], e[1], not isinstance(e[0], float)))
+            got, one = (result.sup, result.sup_closed), (result.inf, result.inf_closed)
+            assert one == (-1, True)
+>       assert repr(got) == repr(wanted), f'{name} of {a!r}'
+E       AssertionError: sin of MultiInterval.parse('(0.8207963267948966, 123/53)')
+E       assert '(0.7316888688738209, True)' == '(0.7316888688738209, False)'
+E         
+E         - (0.7316888688738209, False)
+E         ?                      ^^^^
+E         + (0.7316888688738209, True)
+E         ?                      ^^^
+E       Failing test case: test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(
+E           name='sin',
+E           near=0.5,
+E           data=data(...),
+E       )
+E       Draw 1: 0.75
+E       Draw 2: 0
+E       Draw 3: 2
+E       Draw 4: False
+E       Draw 5: False
+E       Draw 6: False
+
+tests/test_mixed_function_ends.py:394: AssertionError
+___ test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[sin--0.5] ____
+
+name = 'sin', near = -0.5
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^^^^
+
+tests/test_mixed_function_ends.py:368: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sin', near = -0.5, data = data(...)
+
+    @pytest.mark.parametrize('name, near', [('cos', 0), ('cos', 1), ('sin', 0.5), ('sin', -0.5)])
+    @settings(max_examples=100, deadline=None)
+    @given(data=st.data())
+    def test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(name, near, data):
+        """IV-81: the end that is not the extremum's ±1 is the outer of the two ends' images; of two equal ones the closed one,
+        then the exact one. the ends lie on both sides of `near` pi, at about the same distance"""
+        reach = data.draw(st.one_of(st.floats(0.01, 1.5), st.integers(1, 150).map(lambda n: n / 100)))
+        centre = F(near * math.pi)
+        v = float(centre - F(reach))
+        w = 2 * centre - F(v) + data.draw(st.sampled_from([0, F(1, 10 ** 30), F(-1, 10 ** 30), F(1, 10 ** 17), F(-1, 10 ** 17)]))
+        w = w.limit_denominator(10 ** data.draw(st.sampled_from([2, 17, 60])))
+        ends = [(v, data.draw(st.booleans())), (w, data.draw(st.booleans()))]
+        assume(F(v) < centre < w)
+        if data.draw(st.booleans()):
+            ends = [(-w, ends[1][1]), (-v, ends[0][1])]
+            centre = -centre
+        a = M(ends[0][0], ends[1][0], start_closed=ends[0][1], end_closed=ends[1][1])
+        images = [_image(name, None, *end) for end in ends]
+        result = _apply(name, None, a)
+        if _mpfr_value(name, None, centre) > 0:
+            wanted = min((image[0] for image in images), key=lambda e: (e[0], not e[1], isinstance(e[0], float)))
+            got, one = (result.inf, result.inf_closed), (result.sup, result.sup_closed)
+            assert one == (1, True)
+        else:
+            wanted = max((image[1] for image in images), key=lambda e: (e[0], e[1], not isinstance(e[0], float)))
+            got, one = (result.sup, result.sup_closed), (result.inf, result.inf_closed)
+            assert one == (-1, True)
+>       assert repr(got) == repr(wanted), f'{name} of {a!r}'
+E       AssertionError: sin of MultiInterval.parse('(-1.7582963267948966, -83/60)')
+E       assert '(-0.9824733131012553, True)' == '(-0.9824733131012553, False)'
+E         
+E         - (-0.9824733131012553, False)
+E         ?                       ^^^^
+E         + (-0.9824733131012553, True)
+E         ?                       ^^^
+E       Failing test case: test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr(
+E           name='sin',
+E           near=-0.5,
+E           data=data(...),
+E       )
+E       Draw 1: 0.1875
+E       Draw 2: 0
+E       Draw 3: 2
+E       Draw 4: False
+E       Draw 5: False
+E       Draw 6: False
+
+tests/test_mixed_function_ends.py:394: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[sqrt]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[exp]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[exp2]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[exp10]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log2]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log10]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[asin]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[acos]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[atan]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[sinh]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[cosh]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[tanh]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[asinh]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[acosh]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[atanh]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[expm1]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log1p]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[cbrt]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[acot]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[sech]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[acoth]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[sin]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[cos]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[tan]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[cot]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[csc]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[sec]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[coth]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[csch]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[2]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[3]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[5]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[8]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[-1]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[-2]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[-3]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[rootn[-7]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log[2]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log[10]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log[0.3]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log[1/7]]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_one_piece_against_mpfr[log[2.5]]
+FAILED tests/test_mixed_function_ends.py::test_a_piece_with_ends_far_apart_costs_two_values[a0-2]
+FAILED tests/test_mixed_function_ends.py::test_a_piece_with_ends_far_apart_costs_two_values[a1-2]
+FAILED tests/test_mixed_function_ends.py::test_a_piece_with_ends_far_apart_costs_two_values[a2-2]
+FAILED tests/test_mixed_function_ends.py::test_a_piece_with_ends_far_apart_costs_two_values[a3-2]
+FAILED tests/test_mixed_function_ends.py::test_a_piece_with_ends_far_apart_costs_two_values[a4-3]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[cos-0]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[cos-1]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[sin-0.5]
+FAILED tests/test_mixed_function_ends.py::test_the_ends_of_a_piece_with_an_extremum_inside_against_mpfr[sin--0.5]
+52 failed, 139 passed in 27.81s

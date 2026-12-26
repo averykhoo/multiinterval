@@ -1,0 +1,21 @@
+--- ../../multiinterval/reverse.py	2026-12-23 02:11:46.375793178 +0000
++++ multiinterval/reverse.py	2026-12-23 02:30:05.527499559 +0000
+@@ -196,13 +196,16 @@
+     >>> format_cuts(branch_preimage(parse('[-1, 9/4]'), named('sqrt', _NON_NEGATIVE), outward=False))
+     '[0, 3/2]'
+     """
+-    out = []
++    out, sources = [], iter(kernel.pairs(c))
++    source: Any = None
+     for lo, lo_closed, hi, hi_closed in kernel.pieces(kernel.intersection(c, branch.image)):
++        while source is None or source[1].value < hi:
++            source = next(sources)
+         low_end, high_end = (lo, lo_closed), (hi, hi_closed)
+         if not branch.increasing:
+             low_end, high_end = high_end, low_end
+         low, high = _end(branch, *low_end, DOWN, outward), _end(branch, *high_end, UP, outward)
+-        if is_float(lo) != is_float(hi) and not outward and ops.mixed(_piece_up_to(hi, c)):
++        if is_float(lo) != is_float(hi) and not outward and ops.mixed(source):
+             piece = functions.reaching(partial(_end, branch, outward=False), low_end, high_end, low, high)
+         else:
+             piece = functions._settled(*low, *high)

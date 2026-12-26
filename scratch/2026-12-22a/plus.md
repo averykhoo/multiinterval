@@ -1,0 +1,13 @@
+Found building IV-68 (session 2026-12-22a). The applicator (`+ - * /`) rounds each box before the union, as `%` did, so the nearest class can show a gap the exact result does not have. Repro: `MultiInterval.parse('(0.0, 1.0)') + (MultiInterval(0) | MultiInterval(1 - Fraction(1, 10**20)))` is `{ (0.0, 1.0) , (1.0, 2.0) }`; the exact result is one piece. IV-68's text assumed these ops union first; only fma, hypot and cancel do.
+
+All-float `%` has the same hole and was left alone (D-134 item 1: all-float results stay bit for bit unless the owner agrees): `MultiInterval.parse('(-2.0, 4.244776083817099e-257)') % MultiInterval.parse('(-inf, -2.0)')` is `{ (-inf, -2.0) , (-2.0, 0.0] }`.
+
+Nearest class only; OutwardMultiInterval is sound. Whether all-float results may change is the owner's call.
+
+## Traps
+- "union, then round" loses python's own float answers (`[-1e-20, 5.0] % 3` must keep 3.0, D-138): see modulo.py::_nearest_union for the rule used there
+
+## Read first
+- multiinterval/modulo.py::_nearest_union; multiinterval/ops.py (the applicator)
+
+## Log

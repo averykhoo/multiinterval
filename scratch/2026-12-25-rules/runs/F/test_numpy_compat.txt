@@ -1,0 +1,27 @@
+........................................................................ [ 22%]
+........................................................................ [ 44%]
+........................................................................ [ 66%]
+.................................F...................................... [ 88%]
+.......................................                                  [100%]
+=================================== FAILURES ===================================
+________________ test_equality_against_an_array_is_elementwise _________________
+
+np = <module 'numpy' from '/usr/local/lib/python3.13/site-packages/numpy/__init__.py'>
+
+    def test_equality_against_an_array_is_elementwise(np):
+        """numpy's convention, as for every other element type (`np.array([Fraction(1, 2)]) == Fraction(1, 2)`
+        is `[True]`) and as `arr == arr2` and pandas already were; until 2026-10-03 `arr == A` was the scalar
+        False (identity) although arr held A. each element still compares structurally; the scalar path
+        is unchanged"""
+        a = M(2)
+        f = np.array([2.0, 3.0])
+>       assert (np.float64(2) == a) is False and (np.float64(2) != a) is True  # the scalar path: identity
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert ((np.float64(2.0) == MultiInterval.parse('[2]')) is False)
+E        +  where np.float64(2.0) = <class 'numpy.float64'>(2)
+E        +    where <class 'numpy.float64'> = <module 'numpy' from '/usr/local/lib/python3.13/site-packages/numpy/__init__.py'>.float64
+
+tests/test_numpy_compat.py:477: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_numpy_compat.py::test_equality_against_an_array_is_elementwise
+1 failed, 326 passed in 11.14s

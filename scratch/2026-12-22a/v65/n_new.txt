@@ -1,0 +1,97 @@
+/home/user/multiinterval/.scratch/2026-12-22a/v65/new/multiinterval/__init__.py
+N1 y*d/da(a+b+x), true (0,1) -> ['[0]', '[2]']
+N2 inner is x only, n inner 3, true (0,0+..) !! IndexError tuple index out of range
+N2b inner n 2 -> ['[0]', '[2]']
+N2c outer 3 inner 2 -> ['[0]', '[2]', '[0]']
+N3 inner uses values -> ['[0]', '[15]']
+N4 derivative inside -> ['[0]', '[1]']
+N5 inner n 3 mixed -> ['[0]', '[1]']
+S1 solve with inner gradient (root 1,1) -> []
+S2 -> []
+--- derivative-touching
+isinstance M -> ['[3, 4]', '[1, 2]']
+    calls 1
+hasattr -> ['[3, 4]', '[1, 2]']
+    calls 1
+getattr def -> ['[6, 8]', '[2, 4]']
+    calls 1
+try == -> ['[3, 4]', '[1, 2]']
+    calls 1
+repr -> ['[6, 8]', '[2, 4]']
+    calls 1
+str=="[1]" -> ['[3, 4]', '[1, 2]']
+    calls 1
+in set -> ['[6, 8]', '[2, 4]']
+    calls 3
+M==d -> ['[6, 8]', '[1, 2]']
+    calls 3
+d[0] !! TypeError MultiInterval supports slicing only, e.g. A[0:5]; use `in` for membership
+    calls 2
+iter -> ['[6, 8]', '[2, 4]']
+    calls 3
+D==d -> ['[3, 4]', '[1, 2]']
+    calls 3
+in D !! TypeError argument of type 'DecoratedInterval' is not iterable
+    calls 2
+d is None -> ['[6, 8]', '[1, 2]']
+    calls 3
+len -> ['[6, 8]', '[2, 4]']
+    calls 3
+pickle -> ['[6, 8]', '[1, 2]']
+    calls 3
+float -> ['[6, 8]', '[1, 2]']
+    calls 3
+   M.method accepts tangent: _coerce NotImplemented
+   other exc _wrap AssertionError _Tangent((MultiInterval.parse('[1]'), MultiInterval.parse('[0]')))
+--- errors
+transient -> ['[3, 4]', '[1, 2]']
+assert !! AssertionError a
+grad notdual !! TypeError f returned str, not a Dual or a number
+jac notdual !! TypeError F returned str, not a list or a tuple of Duals or numbers
+jac1 notdual !! TypeError f returned str, not a Dual or a number
+solve notdual !! TypeError F returned str, not a list or a tuple of 2
+solve2 notdual !! TypeError F returned str for a MultiInterval, not a MultiInterval or a number
+grad bool !! TypeError f returned bool, not a Dual or a number
+jac bool !! TypeError F returned bool, not a list or a tuple of Duals or numbers
+jac1 bool !! TypeError f returned bool, not a Dual or a number
+solve bool !! TypeError F returned bool, not a list or a tuple of 2
+solve2 bool !! TypeError F returned bool for a MultiInterval, not a MultiInterval or a number
+grad none !! TypeError f returned NoneType, not a Dual or a number
+jac none !! TypeError F returned NoneType, not a list or a tuple of Duals or numbers
+jac1 none !! TypeError f returned NoneType, not a Dual or a number
+solve none !! TypeError F returned NoneType, not a list or a tuple of 2
+solve2 none !! TypeError F returned NoneType for a MultiInterval, not a MultiInterval or a number
+grad argc !! TypeError <lambda>() takes 1 positional argument but 2 were given
+jac argc !! TypeError <lambda>() takes 1 positional argument but 2 were given
+jac1 argc !! TypeError <lambda>() takes 1 positional argument but 2 were given
+solve argc !! TypeError <lambda>() takes 1 positional argument but 2 were given
+solve2 argc !! TypeError <lambda>() takes 1 positional argument but 2 were given
+grad own !! TypeError unsupported operand type(s) for +: 'int' and 'str'
+jac own !! TypeError unsupported operand type(s) for +: 'int' and 'str'
+jac1 own !! TypeError unsupported operand type(s) for +: 'int' and 'str'
+solve own !! TypeError unsupported operand type(s) for +: 'int' and 'str'
+solve2 own !! TypeError unsupported operand type(s) for +: 'int' and 'str'
+grad attr !! AttributeError 'Dual' object has no attribute 'foo'
+jac attr !! AttributeError 'Dual' object has no attribute 'foo'
+jac1 attr !! AttributeError 'Dual' object has no attribute 'foo'
+solve attr !! AttributeError 'OutwardMultiInterval' object has no attribute 'foo'
+solve2 attr !! AttributeError 'OutwardMultiInterval' object has no attribute 'foo'
+grad setret !! TypeError f returned MultiInterval, not a Dual or a number
+jac setret !! TypeError F returned MultiInterval, not a list or a tuple of Duals or numbers
+jac1 setret !! TypeError f returned MultiInterval, not a Dual or a number
+solve setret !! AttributeError 'OutwardMultiInterval' object has no attribute 'value'
+solve2 setret !! AttributeError 'OutwardMultiInterval' object has no attribute 'value'
+grad tang !! TypeError f returned MultiInterval, not a Dual or a number
+jac tang !! TypeError F returned MultiInterval, not a list or a tuple of Duals or numbers
+jac1 tang !! TypeError f returned MultiInterval, not a Dual or a number
+solve tang !! AttributeError 'OutwardMultiInterval' object has no attribute 'derivative'
+solve2 tang !! AttributeError 'OutwardMultiInterval' object has no attribute 'derivative'
+solve len !! TypeError F returned 1 values, not a list or a tuple of 2
+solve len3 !! TypeError F returned 3 values, not a list or a tuple of 2
+jac empty -> []
+jac gen !! TypeError F returned generator, not a list or a tuple of Duals or numbers
+solve dual-bad len !! TypeError F returned 1 values, not a list or a tuple of 2
+solve dual-bad s !! TypeError F returned str for a Dual, not a Dual or a number
+solve dual-bad bare !! AttributeError 'MultiInterval' object has no attribute 'decoration'
+solve dual-bad err !! AttributeError 'Dual' object has no attribute 'foo'
+solve dual-bad boo !! TypeError F returned bool for a Dual, not a Dual or a number

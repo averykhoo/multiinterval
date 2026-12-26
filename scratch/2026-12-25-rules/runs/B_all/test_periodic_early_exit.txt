@@ -1,0 +1,54 @@
+.F......FF.........................................                      [100%]
+=================================== FAILURES ===================================
+________ test_a_huge_piece_is_skipped_when_a_cheap_one_holds_the_range _________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f31eb327950>
+
+    def test_a_huge_piece_is_skipped_when_a_cheap_one_holds_the_range(monkeypatch):
+        x = M(1, 5) | HUGE_PIECES  # sin over [1, 5] holds a maximum and a minimum
+        calls = count_floor_calls(monkeypatch)
+        out, _ = run(x, 'sin', True)
+        early = len(calls)
+        calls.clear()
+        ref, _ = run(x, 'sin', False)
+        assert out == ref == M(-1, 1)
+>       assert early == 2  # the two ends of [1, 5]
+        ^^^^^^^^^^^^^^^^^
+E       assert 4 == 2
+
+tests/test_periodic_early_exit.py:115: AssertionError
+____ test_the_costly_pieces_are_not_all_skipped_when_the_range_is_not_full _____
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f31ea6e0050>
+
+    def test_the_costly_pieces_are_not_all_skipped_when_the_range_is_not_full(monkeypatch):
+        x = M(1, 2) | HUGE_PIECES  # sin over [1, 2] is [0.84, 1]: no exit
+        calls = count_floor_calls(monkeypatch)
+        out, _ = run(x, 'sin', True)
+>       assert len(calls) == 8
+E       assert 16 == 8
+E        +  where 16 = len([1, 2, Fraction(100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000...0000000000000000000000002, 7), 300000000000000000...0000000000000000000, 300000000000000000...0000000000000000001, ...])
+
+tests/test_periodic_early_exit.py:146: AssertionError
+_______________ test_the_range_made_of_two_pieces_stops_the_loop _______________
+
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x7f31ea6e0410>
+
+    def test_the_range_made_of_two_pieces_stops_the_loop(monkeypatch):
+        # [1/2, 2] gives [0.479, 1] and [5/2, 4.8] gives [-1, 0.598] (the minimum 3 pi/2 inside): neither is full, together they are
+        x = M(Fraction(1, 2), 2) | M(Fraction(5, 2), Fraction(24, 5)) | HUGE_PIECES
+        calls = count_floor_calls(monkeypatch)
+        out, _ = run(x, 'sin', True)
+        early = len(calls)
+        calls.clear()
+        ref, _ = run(x, 'sin', False)
+        assert out == ref == M(-1, 1)
+>       assert early == 4 and len(calls) == 10
+E       assert (8 == 4)
+
+tests/test_periodic_early_exit.py:159: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_periodic_early_exit.py::test_a_huge_piece_is_skipped_when_a_cheap_one_holds_the_range
+FAILED tests/test_periodic_early_exit.py::test_the_costly_pieces_are_not_all_skipped_when_the_range_is_not_full
+FAILED tests/test_periodic_early_exit.py::test_the_range_made_of_two_pieces_stops_the_loop
+3 failed, 48 passed in 5.10s

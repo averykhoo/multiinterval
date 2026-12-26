@@ -1,0 +1,96 @@
+old d1 poly 494.3
+old d1 mixed 932.5
+old d3 5098.1
+old grad 1389.3
+old newton 29659.5
+old mul 67.4
+new d1 poly 497.9
+new d1 mixed 936.3
+new d3 4113.4
+new grad 989.1
+new newton 20500.3
+new mul 45.1
+old d1 poly 489.7
+old d1 mixed 1017.2
+old d3 5070.2
+old grad 1603.2
+old newton 34375.3
+old mul 59.2
+new d1 poly 512.6
+new d1 mixed 1147.5
+new d3 6659.2
+new grad 1619.6
+new newton 35080.5
+new mul 78.5
+old d1 poly 464.3
+old d1 mixed 981.6
+old d3 3932.3
+old grad 947.5
+old newton 21604.7
+old mul 47.1
+new d1 poly 538.0
+new d1 mixed 969.7
+new d3 4108.3
+new grad 971.5
+new newton 23533.8
+new mul 70.2
+old d1 poly 474.8
+old d1 mixed 972.1
+old d3 3912.6
+old grad 934.0
+old newton 20667.1
+old mul 45.3
+new d1 poly 491.7
+new d1 mixed 921.5
+new d3 3945.9
+new grad 988.7
+new newton 21009.9
+new mul 44.6
+old d1 poly 557.3
+old d1 mixed 1561.4
+old d3 6677.3
+old grad 1593.0
+old newton 32936.9
+old mul 70.6
+new d1 poly 793.1
+new d1 mixed 1573.8
+new d3 7037.8
+new grad 1691.7
+new newton 36268.0
+new mul 84.1
+old d1 poly 727.9
+old d1 mixed 1450.5
+old d3 5927.8
+old grad 1464.9
+old newton 32266.3
+old mul 70.7
+new d1 poly 557.2
+new d1 mixed 958.8
+new d3 4585.1
+new grad 1043.9
+new newton 23359.0
+new mul 70.3
+old d1 poly 549.7
+old d1 mixed 1110.7
+old d3 4204.3
+old grad 1149.9
+old newton 33798.1
+old mul 50.6
+new d1 poly 485.7
+new d1 mixed 953.0
+new d3 4062.1
+new grad 971.9
+new newton 22803.1
+new mul 66.3
+old d1 poly 501.3
+old d1 mixed 955.9
+old d3 4039.9
+old grad 1063.5
+old newton 33229.7
+old mul 52.9
+new d1 poly 561.4
+new d1 mixed 1022.7
+new d3 4274.3
+new grad 1013.9
+new newton 21120.8
+new mul 48.4

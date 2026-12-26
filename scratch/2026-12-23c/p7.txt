@@ -1,0 +1,20 @@
+derivative(lambda x: derivative(lambda y: y**3, x), 2)
+derivative(lambda x: derivative(lambda y: x*y, x), 3)
+derivative(lambda x: newton(lambda y: y - x, MI(0,5))[0].interval, 3)
+derivative(lambda x: derivative(lambda y: y*y, x.value), 3)
+derivative(lambda x: gradient(lambda a, b: a*b*x, [x, 2])[0], 3)
+derivative(lambda x: Dual.variable(MI(2))*x, 3)
+derivative(lambda x: Dual(MI(2), MI(1))*x, 3)
+derivative(lambda x: Dual.constant(2)*x, 3)
+Dual.variable(MI(2)) * Dual.variable(MI(3))
+(Dual.variable(MI(2)) * Dual.variable(MI(3))).derivative
+newton(lambda x: derivative(lambda y: y**3 - 3*y, x), MI(-5,5))
+derivative(lambda x: derivative(lambda y: derivative(lambda z: z**4, y), x), 1)
+issubclass(NestedDerivativeError, TypeError), NestedDerivativeError.__mro__
+keep = []
+derivative(lambda x: keep.append(x) or x, 1)
+keep[0] * 2
+derivative(lambda x: keep[0] * x, 1)
+newton(lambda x: keep[0] * x - 1, MI(0, 3))
+hash(Dual.variable(MI(1)))
+{Dual.variable(MI(1)): 1}

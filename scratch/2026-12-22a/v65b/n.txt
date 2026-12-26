@@ -1,0 +1,82 @@
+L1 bare                            (('[3, 4]'), ('[0]')) | calls 3
+L2 inner sw bare                   (('[0]'), ('[5, 10]')) | calls 3
+L2 in-F sw bare                    (('[0]'), ('[6, 7]')) | calls 3
+L3 mid sw bare                     (('[0]'), ('[8]')) | calls 3
+L3 deep sw bare                    (('[0]'), ('[3]')) | calls 3
+L3 all sw bare                     (('[0]'), ('[3]')) | calls 3
+early ret bare                     (('[1]'), ('[2]')) | calls 3
+L1 fin                             (('[3, 4]'), ('[0]')) | calls 3
+L2 inner sw fin                    (('[0]'), ('[5, 10]')) | calls 3
+L2 in-F sw fin                     (('[0]'), ('[6, 7]')) | calls 3
+L3 mid sw fin                      (('[0]'), ('[8]')) | calls 3
+L3 deep sw fin                     (('[0]'), ('[3]')) | calls 3
+L3 all sw fin                      (('[0]'), ('[3]')) | calls 3
+early ret fin                      (('[1]'), ('[2]')) | calls 3
+L1 sup                             (('[3, 4]'), ('[0]')) | calls 3
+L2 inner sw sup                    (('[0]'), ('[5, 10]')) | calls 3
+L2 in-F sw sup                     (('[0]'), ('[6, 7]')) | calls 3
+L3 mid sw sup                      (('[0]'), ('[8]')) | calls 3
+L3 deep sw sup                     (('[0]'), ('[3]')) | calls 3
+L3 all sw sup                      (('[0]'), ('[3]')) | calls 3
+early ret sup                      (('[1]'), ('[2]')) | calls 3
+raise after swallow                !! builtins.KeyError: 'z' ctx=NoneType | calls 3
+wrapped refusal                    (('[0]'), ('[1, 2]')) | calls 3
+generator                          (('[1]'), ('[1]')) | calls 3
+lru_cache                          (('(-0.8178042666032714, 0.6298819286267558)'), ('[-1, -0.4628276729576118)')) | calls 3
+lru global 1                       (('(8.154845485377136, 29.5562243957226)'), ('(2.718281828459045, 7.38905609893065)')) | calls 3
+lru global 2                       (('(8.154845485377136, 29.5562243957226)'), ('(2.718281828459045, 7.38905609893065)')) | calls 3
+set/dict/in                        (('[6, 8]'), ('[2, 4]')) | calls 3
+any-hasattr                        (('[6, 8]'), ('[2, 4]')) | calls 3
+F threads                          (('(-0.7384478718807049, 4.302329231532426)'), ('[-2, -0.6536436208636118)')) | calls 1
+F threads read                     (('[2]'), ('[1]')) | calls 3
+F threads swallow                  (('[3, 4]'), ('[0]')) | calls 3
+par gradients                      {"(('[6, 8]'), ('[1, 2]'))"} | calls 0
+--- kept
+kept same pass                     ('[3, 4]') | calls 0
+kept two passes mult               !! multiinterval.autodiff._OnePassRefused: a derivative of a gradient or a jacobian that is still running, or of two different ones ctx=NoneType | calls 0
+kept two in gradient               !! multiinterval.autodiff._OnePassRefused: a derivative of a gradient or a jacobian that is still running, or of two different ones ctx=NoneType | calls 2
+kept one in gradient               (('[2, 4]'), ('[2, 3]')) | calls 3
+kept returned                      ((('[1]'), ('[1]')), (('[0]'), ('[0]')), (('[1]'), ('[0]'))) | calls 3
+kept in derivative                 ('[3, 4]') | calls 0
+kept two in derivative             !! multiinterval.autodiff._OnePassRefused: a derivative of a gradient or a jacobian that is still running, or of two different ones ctx=NoneType | calls 0
+kept two pow/sub/div               !! multiinterval.autodiff._OnePassRefused: a derivative of a gradient or a jacobian that is still running, or of two different ones ctx=NoneType | calls 0
+kept last                          ('[1]') | calls 0
+kept list len                      1 | calls 0
+kept pickle                        Dual(('[1, 2]'), ('[1]')) | calls 0
+solve w kept                       (RootBox(box=(Outward('(-0.7071067811865476, -0.7071067811865475)'), Outward('(-0.7071067811865476, -0.7071067811865475)')), unique=True), RootBox(box=(Outward('(0.7071067811865475, 0.7071067811865476)'), Outward('(0.7071067811865 | calls 0
+solve value-keyed cache            !! multiinterval.autodiff._OnePassRefused: a derivative of a gradient or a jacobian that is still running, or of two different ones ctx=NoneType | calls 0
+grad value cache A                 (('(20.085536923187664, 20.08553692318767)'), ('(20.085536923187664, 20.08553692318767)')) | calls 1
+grad value cache B                 (('(2980.957987041728, 2980.9579870417288)'), ('(2980.957987041728, 2980.9579870417288)')) | calls 1
+grad value cache A,B mix           !! multiinterval.autodiff._OnePassRefused: a derivative of a gradient or a jacobian that is still running, or of two different ones ctx=NoneType | calls 1
+stash exc then                     (('[3, 4]'), ('[1, 2]')) | calls 3
+   stashed [('_OnePassRefused', 'a derivative of a gradient or a jacobian that is still running, or of two different ones')]
+--- nesting others
+derivative in grad                 (('[0]'), ('[18]')) | calls 3
+grad in derivative                 ('[25]') | calls 1
+grad in grad in deriv              ('[7]') | calls 1
+newton in grad                     (Outward('[0.0]'), Outward('(1.414213562373095, 1.4142135623730951)')) | calls 1
+newton r in grad                   !! builtins.TypeError: 'Root' object is not subscriptable ctx=NoneType | calls 1
+newton closure x                   !! builtins.TypeError: unsupported operand type(s) for -: 'DecoratedInterval' and 'MultiInterval' ctx=NoneType | calls 1
+solve in grad                      (Outward('[0.0]'), Outward('(0.6180339887498948, 0.6180339887498949)')) | calls 1
+solve closure x                    !! builtins.TypeError: F returned Dual for a MultiInterval, not a MultiInterval or a number ctx=NoneType | calls 1
+solve closure x swallow            (('[0]'), ('[5]')) | calls 1
+grad in newton                     (Root(interval=Outward('(1.414213562373095, 1.4142135623730951)'), unique=True),) | calls 0
+--- numpy
+A@v                                ((('[1.0]'), ('[2.0]')), (('[3.0]'), ('[0.5]'))) | calls 1
+np.sin arr                         ((('(-0.8322936730942848, 1.0806046117362795)'), ('[0.0]')), (('[0.0]'), ('[-2.0, -1.3072872417272237)'))) | calls 1
+np.array auto                      ((('[2/3, 4/3]'), ('[0]')), (('[0]'), ('[2, 8/3]'))) | calls 1
+arr*x                              (('[3.5]'), ('[2.0]')) | calls 1
+arr==arr                           (('[1]'), ('[1]')) | calls 3
+np.sum/prod/dot                    (('[7, 9]'), ('[5, 7]')) | calls 1
+0-d                                (('[2.0]'), ('[1.0]')) | calls 1
+arr const left deriv               (('[2.0]'), ('[0.0]')) | calls 3
+np ret scalars                     ((('[0]'), ('[0]')), (('[0]'), ('[0]')), (('[1]'), ('[0]'))) | calls 1
+mixed kinds                        (Outward('[3, 4]'), Outward('[1, 2]')) | calls 1
+dec bare const                     !! builtins.TypeError: unsupported operand type(s) for +: 'DecoratedInterval' and 'MultiInterval' ctx=NoneType | calls 1
+logging %s                         (('[3, 4]'), ('[1, 2]')) | calls 3
+   log lines 2 stderr noise lines 38 True
+--- call counts
+2 3 {('none', 0): 3, ('none', 1): 39, ('none', 2): 39, ('prev', 0): 16, ('prev', 1): 24, ('prev', 2): 24, ('all', 0): 16, ('all', 1): 24, ('all', 2): 24}
+2 4 {('none', 0): 4, ('none', 1): 120, ('none', 2): 120, ('prev', 0): 36, ('prev', 1): 52, ('prev', 2): 52, ('all', 0): 36, ('all', 1): 52, ('all', 2): 52}
+3 3 {('none', 0): 3, ('none', 1): 84, ('none', 2): 84, ('prev', 0): 29, ('prev', 1): 56, ('prev', 2): 56, ('all', 0): 29, ('all', 1): 56, ('all', 2): 56}
+3 4 {('none', 0): 4, ('none', 1): 340, ('none', 2): 340, ('prev', 0): 92, ('prev', 1): 173, ('prev', 2): 173, ('all', 0): 92, ('all', 1): 173, ('all', 2): 173}

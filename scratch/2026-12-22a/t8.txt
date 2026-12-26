@@ -1,0 +1,8 @@
+== .scratch/2026-12-22a/v65/old
+chain 8 2.300 1 28dee021
+elem 8 2.643 1 ac5b456a
+dense 8 20.972 1 9defe543
+== .
+chain 8 1.918 1 28dee021
+elem 8 1.716 1 ac5b456a
+dense 8 10.406 1 9defe543

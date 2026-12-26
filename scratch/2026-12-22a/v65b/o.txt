@@ -1,0 +1,82 @@
+L1 bare                            (('[3, 4]'), ('[0]')) | calls 2
+L2 inner sw bare                   (('[0]'), ('[5, 10]')) | calls 2
+L2 in-F sw bare                    (('[0]'), ('[6, 7]')) | calls 2
+L3 mid sw bare                     (('[0]'), ('[8]')) | calls 2
+L3 deep sw bare                    (('[0]'), ('[3]')) | calls 2
+L3 all sw bare                     (('[0]'), ('[3]')) | calls 2
+early ret bare                     (('[1]'), ('[2]')) | calls 2
+L1 fin                             (('[3, 4]'), ('[0]')) | calls 2
+L2 inner sw fin                    (('[0]'), ('[5, 10]')) | calls 2
+L2 in-F sw fin                     (('[0]'), ('[6, 7]')) | calls 2
+L3 mid sw fin                      (('[0]'), ('[8]')) | calls 2
+L3 deep sw fin                     (('[0]'), ('[3]')) | calls 2
+L3 all sw fin                      (('[0]'), ('[3]')) | calls 2
+early ret fin                      (('[1]'), ('[2]')) | calls 2
+L1 sup                             (('[3, 4]'), ('[0]')) | calls 2
+L2 inner sw sup                    (('[0]'), ('[5, 10]')) | calls 2
+L2 in-F sw sup                     (('[0]'), ('[6, 7]')) | calls 2
+L3 mid sw sup                      (('[0]'), ('[8]')) | calls 2
+L3 deep sw sup                     (('[0]'), ('[3]')) | calls 2
+L3 all sw sup                      (('[0]'), ('[3]')) | calls 2
+early ret sup                      (('[1]'), ('[2]')) | calls 2
+raise after swallow                !! builtins.KeyError: 'z' ctx=NoneType | calls 2
+wrapped refusal                    (('[0]'), ('[1, 2]')) | calls 2
+generator                          (('[1]'), ('[1]')) | calls 2
+lru_cache                          (('(-0.8178042666032714, 0.6298819286267558)'), ('[-1, -0.4628276729576118)')) | calls 2
+lru global 1                       (('(8.154845485377136, 29.5562243957226)'), ('(2.718281828459045, 7.38905609893065)')) | calls 2
+lru global 2                       (('(8.154845485377136, 29.5562243957226)'), ('(2.718281828459045, 7.38905609893065)')) | calls 2
+set/dict/in                        (('[6, 8]'), ('[2, 4]')) | calls 2
+any-hasattr                        (('[6, 8]'), ('[2, 4]')) | calls 2
+F threads                          (('(-0.7384478718807049, 4.302329231532426)'), ('[-2, -0.6536436208636118)')) | calls 2
+F threads read                     (('[2]'), ('[1]')) | calls 2
+F threads swallow                  (('[3, 4]'), ('[0]')) | calls 2
+par gradients                      {"(('[6, 8]'), ('[1, 2]'))"} | calls 0
+--- kept
+kept same pass                     ('[3, 4]') | calls 0
+kept two passes mult               ('[4, 5]') | calls 0
+kept two in gradient               (('[7, 16]'), ('[5, 11]')) | calls 2
+kept one in gradient               (('[2, 4]'), ('[2, 3]')) | calls 2
+kept returned                      ((('[1]'), ('[1]')), (('[0]'), ('[0]')), (('[1]'), ('[0]'))) | calls 2
+kept in derivative                 ('[3, 4]') | calls 0
+kept two in derivative             ('[15, 20]') | calls 0
+kept two pow/sub/div               Dual(('[1/5, 37/5]'), ('[3/2, 29.545177444479563)')) | calls 0
+kept last                          ('[0]') | calls 0
+kept list len                      2 | calls 0
+kept pickle                        Dual(('[1, 2]'), ('[1]')) | calls 0
+solve w kept                       (RootBox(box=(Outward('(-0.7071067811865476, -0.7071067811865475)'), Outward('(-0.7071067811865476, -0.7071067811865475)')), unique=True), RootBox(box=(Outward('(0.7071067811865475, 0.7071067811865476)'), Outward('(0.7071067811865 | calls 0
+solve value-keyed cache            () | calls 0
+grad value cache A                 (('(20.085536923187664, 20.08553692318767)'), ('(20.085536923187664, 20.08553692318767)')) | calls 2
+grad value cache B                 (('(2980.957987041728, 2980.9579870417288)'), ('(2980.957987041728, 2980.9579870417288)')) | calls 2
+grad value cache A,B mix           (('(54.59815003314423, 54.59815003314424)'), ('(54.59815003314423, 54.59815003314424)')) | calls 2
+stash exc then                     (('[3, 4]'), ('[1, 2]')) | calls 2
+   stashed []
+--- nesting others
+derivative in grad                 (('[0]'), ('[18]')) | calls 2
+grad in derivative                 ('[25]') | calls 1
+grad in grad in deriv              ('[7]') | calls 1
+newton in grad                     (Outward('[0.0]'), Outward('(1.414213562373095, 1.4142135623730951)')) | calls 2
+newton r in grad                   !! builtins.TypeError: 'Root' object is not subscriptable ctx=NoneType | calls 1
+newton closure x                   !! builtins.TypeError: unsupported operand type(s) for -: 'DecoratedInterval' and 'MultiInterval' ctx=NoneType | calls 1
+solve in grad                      (Outward('[0.0]'), Outward('(0.6180339887498948, 0.6180339887498949)')) | calls 2
+solve closure x                    !! builtins.TypeError: F returned Dual for a MultiInterval, not a MultiInterval or a number ctx=NoneType | calls 1
+solve closure x swallow            (('[0]'), ('[5]')) | calls 2
+grad in newton                     (Root(interval=Outward('(1.414213562373095, 1.4142135623730951)'), unique=True),) | calls 0
+--- numpy
+A@v                                ((('[1.0]'), ('[2.0]')), (('[3.0]'), ('[0.5]'))) | calls 2
+np.sin arr                         ((('(-0.8322936730942848, 1.0806046117362795)'), ('[0.0]')), (('[0.0]'), ('[-2.0, -1.3072872417272237)'))) | calls 2
+np.array auto                      ((('[2/3, 4/3]'), ('[0]')), (('[0]'), ('[2, 8/3]'))) | calls 2
+arr*x                              (('[3.5]'), ('[2.0]')) | calls 2
+arr==arr                           (('[1]'), ('[1]')) | calls 2
+np.sum/prod/dot                    (('[7, 9]'), ('[5, 7]')) | calls 2
+0-d                                (('[2.0]'), ('[1.0]')) | calls 2
+arr const left deriv               (('[2.0]'), ('[0.0]')) | calls 2
+np ret scalars                     ((('[0]'), ('[0]')), (('[0]'), ('[0]')), (('[1]'), ('[0]'))) | calls 2
+mixed kinds                        (Outward('[3, 4]'), Outward('[1, 2]')) | calls 2
+dec bare const                     !! builtins.TypeError: unsupported operand type(s) for +: 'DecoratedInterval' and 'MultiInterval' ctx=NoneType | calls 1
+logging %s                         (('[3, 4]'), ('[1, 2]')) | calls 2
+   log lines 2 stderr noise lines 0 False
+--- call counts
+2 3 {('none', 0): 14, ('none', 1): 14, ('none', 2): 14, ('prev', 0): 14, ('prev', 1): 14, ('prev', 2): 14, ('all', 0): 14, ('all', 1): 14, ('all', 2): 14}
+2 4 {('none', 0): 30, ('none', 1): 30, ('none', 2): 30, ('prev', 0): 30, ('prev', 1): 30, ('prev', 2): 30, ('all', 0): 30, ('all', 1): 30, ('all', 2): 30}
+3 3 {('none', 0): 39, ('none', 1): 39, ('none', 2): 39, ('prev', 0): 39, ('prev', 1): 39, ('prev', 2): 39, ('all', 0): 39, ('all', 1): 39, ('all', 2): 39}
+3 4 {('none', 0): 120, ('none', 1): 120, ('none', 2): 120, ('prev', 0): 120, ('prev', 1): 120, ('prev', 2): 120, ('all', 0): 120, ('all', 1): 120, ('all', 2): 120}

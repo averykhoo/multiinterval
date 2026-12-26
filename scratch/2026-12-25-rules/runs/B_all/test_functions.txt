@@ -1,0 +1,138 @@
+........................................................................ [ 13%]
+........................................................................ [ 27%]
+........................................................................ [ 41%]
+........................................................................ [ 55%]
+........................................................................ [ 69%]
+..........................................................FFFF....F..... [ 83%]
+........................................................................ [ 97%]
+...........                                                              [100%]
+=================================== FAILURES ===================================
+_ test_atan2_rounds_a_pair_with_a_float_end_as_float[(0, inf)-[-1.0, 1.0]-(0.0, 3.141592653589793)] _
+
+y = '(0, inf)', x = '[-1.0, 1.0]', want = '(0.0, 3.141592653589793)'
+
+    @pytest.mark.parametrize('y, x, want', [
+        ('(0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # a hole at pi/2: the box (0, inf) x [0] has no float end
+        ('(0.0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # the same set
+        ('(-inf, 0)', '[-1.0, 1.0]', '(-3.141592653589793, 0.0)'),
+        ('[-1.0, 1.0]', '[-2.0, 1.0]', '(-3.141592653589793, 3.141592653589793]'),  # -pi is a limit, from below the axis
+        ('[-1.0, 1.0]', '[-inf, 1.0]', '[-3.141592653589793, 3.141592653589793]'),
+        ('[0.0]', '[-inf, 1]', '{ [0.0] , [3.141592653589793] }'),
+        ('[-1.0, 1.0]', '[0]', '{ [-1.5707963267948966] , [1.5707963267948966] }'),
+    ])
+    def test_atan2_rounds_a_pair_with_a_float_end_as_float(y, x, want):
+        """IV-74: to nearest, whether a box is float is read from the two pieces it was cut from, not from its own ends"""
+>       assert show(atan2(parse(y), parse(x))) == want
+E       AssertionError: assert '(0.0, 3.141592653589793]' == '(0.0, 3.141592653589793)'
+E         
+E         - (0.0, 3.141592653589793)
+E         ?                        ^
+E         + (0.0, 3.141592653589793]
+E         ?                        ^
+
+tests/test_functions.py:829: AssertionError
+_ test_atan2_rounds_a_pair_with_a_float_end_as_float[(0.0, inf)-[-1.0, 1.0]-(0.0, 3.141592653589793)] _
+
+y = '(0.0, inf)', x = '[-1.0, 1.0]', want = '(0.0, 3.141592653589793)'
+
+    @pytest.mark.parametrize('y, x, want', [
+        ('(0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # a hole at pi/2: the box (0, inf) x [0] has no float end
+        ('(0.0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # the same set
+        ('(-inf, 0)', '[-1.0, 1.0]', '(-3.141592653589793, 0.0)'),
+        ('[-1.0, 1.0]', '[-2.0, 1.0]', '(-3.141592653589793, 3.141592653589793]'),  # -pi is a limit, from below the axis
+        ('[-1.0, 1.0]', '[-inf, 1.0]', '[-3.141592653589793, 3.141592653589793]'),
+        ('[0.0]', '[-inf, 1]', '{ [0.0] , [3.141592653589793] }'),
+        ('[-1.0, 1.0]', '[0]', '{ [-1.5707963267948966] , [1.5707963267948966] }'),
+    ])
+    def test_atan2_rounds_a_pair_with_a_float_end_as_float(y, x, want):
+        """IV-74: to nearest, whether a box is float is read from the two pieces it was cut from, not from its own ends"""
+>       assert show(atan2(parse(y), parse(x))) == want
+E       AssertionError: assert '(0.0, 3.141592653589793]' == '(0.0, 3.141592653589793)'
+E         
+E         - (0.0, 3.141592653589793)
+E         ?                        ^
+E         + (0.0, 3.141592653589793]
+E         ?                        ^
+
+tests/test_functions.py:829: AssertionError
+_ test_atan2_rounds_a_pair_with_a_float_end_as_float[(-inf, 0)-[-1.0, 1.0]-(-3.141592653589793, 0.0)] _
+
+y = '(-inf, 0)', x = '[-1.0, 1.0]', want = '(-3.141592653589793, 0.0)'
+
+    @pytest.mark.parametrize('y, x, want', [
+        ('(0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # a hole at pi/2: the box (0, inf) x [0] has no float end
+        ('(0.0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # the same set
+        ('(-inf, 0)', '[-1.0, 1.0]', '(-3.141592653589793, 0.0)'),
+        ('[-1.0, 1.0]', '[-2.0, 1.0]', '(-3.141592653589793, 3.141592653589793]'),  # -pi is a limit, from below the axis
+        ('[-1.0, 1.0]', '[-inf, 1.0]', '[-3.141592653589793, 3.141592653589793]'),
+        ('[0.0]', '[-inf, 1]', '{ [0.0] , [3.141592653589793] }'),
+        ('[-1.0, 1.0]', '[0]', '{ [-1.5707963267948966] , [1.5707963267948966] }'),
+    ])
+    def test_atan2_rounds_a_pair_with_a_float_end_as_float(y, x, want):
+        """IV-74: to nearest, whether a box is float is read from the two pieces it was cut from, not from its own ends"""
+>       assert show(atan2(parse(y), parse(x))) == want
+E       AssertionError: assert '[-3.141592653589793, 0.0)' == '(-3.141592653589793, 0.0)'
+E         
+E         - (-3.141592653589793, 0.0)
+E         ? ^
+E         + [-3.141592653589793, 0.0)
+E         ? ^
+
+tests/test_functions.py:829: AssertionError
+_ test_atan2_rounds_a_pair_with_a_float_end_as_float[[-1.0, 1.0]-[-2.0, 1.0]-(-3.141592653589793, 3.141592653589793]] _
+
+y = '[-1.0, 1.0]', x = '[-2.0, 1.0]'
+want = '(-3.141592653589793, 3.141592653589793]'
+
+    @pytest.mark.parametrize('y, x, want', [
+        ('(0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # a hole at pi/2: the box (0, inf) x [0] has no float end
+        ('(0.0, inf)', '[-1.0, 1.0]', '(0.0, 3.141592653589793)'),  # the same set
+        ('(-inf, 0)', '[-1.0, 1.0]', '(-3.141592653589793, 0.0)'),
+        ('[-1.0, 1.0]', '[-2.0, 1.0]', '(-3.141592653589793, 3.141592653589793]'),  # -pi is a limit, from below the axis
+        ('[-1.0, 1.0]', '[-inf, 1.0]', '[-3.141592653589793, 3.141592653589793]'),
+        ('[0.0]', '[-inf, 1]', '{ [0.0] , [3.141592653589793] }'),
+        ('[-1.0, 1.0]', '[0]', '{ [-1.5707963267948966] , [1.5707963267948966] }'),
+    ])
+    def test_atan2_rounds_a_pair_with_a_float_end_as_float(y, x, want):
+        """IV-74: to nearest, whether a box is float is read from the two pieces it was cut from, not from its own ends"""
+>       assert show(atan2(parse(y), parse(x))) == want
+E       AssertionError: assert '[-3.14159265...592653589793]' == '(-3.14159265...592653589793]'
+E         
+E         - (-3.141592653589793, 3.141592653589793]
+E         ? ^
+E         + [-3.141592653589793, 3.141592653589793]
+E         ? ^
+
+tests/test_functions.py:829: AssertionError
+___________ test_atan2_has_a_gap_only_where_the_exact_result_has_one ___________
+
+    def test_atan2_has_a_gap_only_where_the_exact_result_has_one():
+        """IV-75: a float pair rounds its angle to nearest and an exact pair keeps an open enclosure, so two that overlap by
+        less than an ulp could both be open at one double"""
+        y = '[-inf] | (-1e300, inf]'
+        assert show(_quiet_atan2(y, f'(0, {2 ** 1030})')) == '(-1.5707963267948968, 1.5707963267948966]'
+        tiny = Fraction(1, 10 ** 20)
+    
+        def quadrants(sy, sx, low):  # the angles of y / 1.0 for y in (0, 1.5), and of y / 1 for y in (low, 4)
+            first, second = sorted([0, sy * 1.5]), sorted([sy * low, sy * 4])
+            return atan2(union(normalize([piece(*first, False, False)]), normalize([piece(*second, False, False)])),
+                         normalize([piece(sx, sx)]))
+        gaps = {}
+        for low in (Fraction(3, 2) - tiny, Fraction(3, 2), Fraction(3, 2) + tiny):
+            gaps[low] = [len(quadrants(sy, sx, low)) // 2 for sy in (1, -1) for sx in (1, -1)]
+        assert gaps[Fraction(3, 2) - tiny] == [1, 1, 1, 1]
+        # a gap the exact result has stays, but where the exact pair's open enclosure covers it
+>       assert gaps[Fraction(3, 2)] == gaps[Fraction(3, 2) + tiny] == [2, 1, 2, 1]
+E       assert [1, 1, 1, 1] == [2, 1, 2, 1]
+E         
+E         At index 0 diff: 1 != 2
+E         Use -v to get more diff
+
+tests/test_functions.py:856: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_functions.py::test_atan2_rounds_a_pair_with_a_float_end_as_float[(0, inf)-[-1.0, 1.0]-(0.0, 3.141592653589793)]
+FAILED tests/test_functions.py::test_atan2_rounds_a_pair_with_a_float_end_as_float[(0.0, inf)-[-1.0, 1.0]-(0.0, 3.141592653589793)]
+FAILED tests/test_functions.py::test_atan2_rounds_a_pair_with_a_float_end_as_float[(-inf, 0)-[-1.0, 1.0]-(-3.141592653589793, 0.0)]
+FAILED tests/test_functions.py::test_atan2_rounds_a_pair_with_a_float_end_as_float[[-1.0, 1.0]-[-2.0, 1.0]-(-3.141592653589793, 3.141592653589793]]
+FAILED tests/test_functions.py::test_atan2_has_a_gap_only_where_the_exact_result_has_one
+5 failed, 510 passed in 34.95s

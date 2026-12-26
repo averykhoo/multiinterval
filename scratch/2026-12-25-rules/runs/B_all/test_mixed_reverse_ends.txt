@@ -1,0 +1,1139 @@
+.........FF.FFFFFFFFFFF.F.FFFFFFFF.FF................................... [ 66%]
+....................................                                     [100%]
+=================================== FAILURES ===================================
+____________________________ test_against_mpfr[sqr] ____________________________
+
+name = 'sqr', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sqr', n = None, c = MultiInterval.parse('(0.2857142857142857, 1]')
+x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: sqr_rev[None] of MultiInterval.parse('(0.2857142857142857, 1]') in None: MultiInterval.parse('{ [-1, -0.5345224838248488] , [0.5345224838248488, 1] }')
+E           assert (Cut(-1, Side..., Side.ABOVE)) == (Cut(-1, Side..., Side.ABOVE))
+E             
+E             At index 1 diff: Cut(-0.5345224838248488, Side.ABOVE) != Cut(-0.5345224838248488, Side.BELOW)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='sqr',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(0.2857142857142857, 1]')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+___________________________ test_against_mpfr[cosh] ____________________________
+
+name = 'cosh', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cosh', n = None, c = MultiInterval.parse('[1, 1.0000000000000002)')
+x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: cosh_rev[None] of MultiInterval.parse('[1, 1.0000000000000002)') in None: MultiInterval.parse('[-2.1073424255447014e-08, 2.1073424255447014e-08]')
+E           assert (Cut(-2.10734..., Side.ABOVE)) == (Cut(-2.10734..., Side.BELOW))
+E             
+E             At index 0 diff: Cut(-2.1073424255447014e-08, Side.BELOW) != Cut(-2.1073424255447014e-08, Side.ABOVE)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='cosh',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[1, 1.0000000000000002)')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+__________________________ test_against_mpfr[pown[2]] __________________________
+
+name = 'pown', n = 2
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 2, c = MultiInterval.parse('(0.14285714285714282, 1/7]')
+x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[2] of MultiInterval.parse('(0.14285714285714282, 1/7]') in None: MultiInterval.parse('{ (-0.37796447300922725, -0.3779644730092272] , [0.3779644730092272, 0.37796447300922725) }')
+E           assert (Cut(-0.37796..., Side.BELOW)) == (Cut(-0.37796..., Side.BELOW))
+E             
+E             At index 1 diff: Cut(-0.3779644730092272, Side.ABOVE) != Cut(-0.3779644730092272, Side.BELOW)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='pown',
+E               n=2,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(0.14285714285714282, 1/7]')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+__________________________ test_against_mpfr[pown[3]] __________________________
+
+name = 'pown', n = 3
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 3, c = MultiInterval.parse('(-1.5e-323, 0]'), x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[3] of MultiInterval.parse('(-1.5e-323, 0]') in None: MultiInterval.parse('[-2.4564162998551826e-108, 0]')
+E           assert (Cut(-2.45641..., Side.ABOVE)) == (Cut(-2.45641..., Side.ABOVE))
+E             
+E             At index 0 diff: Cut(-2.4564162998551826e-108, Side.BELOW) != Cut(-2.4564162998551826e-108, Side.ABOVE)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               # The test always failed when commented parts were varied together.
+E               name='pown',
+E               n=3,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(-1.5e-323, 0]')
+E           Explanation:
+E               This is the first line which was always and only run by failing test cases:
+E                   /home/user/multiinterval/multiinterval/_protoB_scratch_not_a_file.py:25
+E               (and 4 more with settings.verbosity >= verbose)
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+__________________________ test_against_mpfr[pown[5]] __________________________
+
+name = 'pown', n = 5
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 5, c = MultiInterval.parse('[0, 4.0)'), x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[5] of MultiInterval.parse('[0, 4.0)') in None: MultiInterval.parse('[0, 1.3195079107728942]')
+E           assert (Cut(0, Side...., Side.ABOVE)) == (Cut(0, Side...., Side.BELOW))
+E             
+E             At index 1 diff: Cut(1.3195079107728942, Side.ABOVE) != Cut(1.3195079107728942, Side.BELOW)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='pown',
+E               n=5,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[0, 4.0)')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+__________________________ test_against_mpfr[pown[8]] __________________________
+
+name = 'pown', n = 8
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 8, c = MultiInterval.parse('[0, 5e-324)'), x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[8] of MultiInterval.parse('[0, 5e-324)') in None: MultiInterval.parse('[-3.861206975615054e-41, 3.861206975615054e-41]')
+E           assert (Cut(-3.86120..., Side.ABOVE)) == (Cut(-3.86120..., Side.BELOW))
+E             
+E             At index 0 diff: Cut(-3.861206975615054e-41, Side.BELOW) != Cut(-3.861206975615054e-41, Side.ABOVE)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='pown',
+E               n=8,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[0, 5e-324)')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+_________________________ test_against_mpfr[pown[-1]] __________________________
+
+name = 'pown', n = -1
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -1, c = MultiInterval.parse('[0, 0.1)'), x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[-1] of MultiInterval.parse('[0, 0.1)') in None: MultiInterval.parse('{ [-inf] , [10.0, inf] }')
+E           assert (Cut(-inf, Si..., Side.ABOVE)) == (Cut(-inf, Si..., Side.ABOVE))
+E             
+E             At index 2 diff: Cut(10.0, Side.BELOW) != Cut(10.0, Side.ABOVE)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='pown',
+E               n=-1,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[0, 0.1)')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+_________________________ test_against_mpfr[pown[-2]] __________________________
+
+name = 'pown', n = -2
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -2, c = MultiInterval.parse('(17.299999999999997, 173/10]')
+x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[-2] of MultiInterval.parse('(17.299999999999997, 173/10]') in None: MultiInterval.parse('{ [-0.24042351841717252, -0.2404235184171725) , (0.2404235184171725, 0.24042351841717252] }')
+E           assert (Cut(-0.24042..., Side.ABOVE)) == (Cut(-0.24042..., Side.BELOW))
+E             
+E             At index 0 diff: Cut(-0.24042351841717252, Side.BELOW) != Cut(-0.24042351841717252, Side.ABOVE)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='pown',
+E               n=-2,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(17.299999999999997, 173/10]')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+_________________________ test_against_mpfr[pown[-3]] __________________________
+
+name = 'pown', n = -3
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -3
+c = MultiInterval.parse('(-8.999999999999998, 1/20240225330731061835249534671891730704955664976414211835690135802743033956...45068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784]')
+x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[-3] of MultiInterval.parse('(-8.999999999999998, 1/202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784]') in None: MultiInterval.parse('{ [-inf, -0.4807498567691362] , [587135645693458306972370149197334256843920637227079967676822742883052256278652110865924749596192175757983744, inf] }')
+E           assert (Cut(-inf, Si..., Side.ABOVE)) == (Cut(-inf, Si..., Side.ABOVE))
+E             
+E             At index 1 diff: Cut(-0.4807498567691362, Side.ABOVE) != Cut(-0.4807498567691362, Side.BELOW)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='pown',
+E               n=-3,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(-8.999999999999998, 1/202402253307310618352495346718917307049556649764142118356901358027430339567995346891960383701437124495187077864316811911389808737385793476867013399940738509921517424276566361364466907742093216341239767678472745068562007483424692698618103355649159556340810056512358769552333414615230502532186327508646006263307707741093494784]')
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+_________________________ test_against_mpfr[pown[-7]] __________________________
+
+name = 'pown', n = -7
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:374: in test_against_mpfr
+    _check(name, n, c)
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -7, c = MultiInterval.parse('[0, 5e-324)'), x = None
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+>           assert result.cuts == inside, where
+E           AssertionError: pown_rev[-7] of MultiInterval.parse('[0, 5e-324)') in None: MultiInterval.parse('{ [-inf] , [1.5367463556376298e+46, inf] }')
+E           assert (Cut(-inf, Si..., Side.ABOVE)) == (Cut(-inf, Si..., Side.ABOVE))
+E             
+E             At index 2 diff: Cut(1.5367463556376298e+46, Side.BELOW) != Cut(1.5367463556376298e+46, Side.ABOVE)
+E             Use -v to get more diff
+E           Failing test case: test_against_mpfr(
+E               name='pown',
+E               n=-7,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[0, 5e-324)')
+E           Explanation:
+E               This is the first line which was always and only run by failing test cases:
+E                   /home/user/multiinterval/multiinterval/_protoB_scratch_not_a_file.py:25
+E               (and 4 more with settings.verbosity >= verbose)
+
+tests/test_mixed_reverse_ends.py:222: AssertionError
+____________________________ test_against_mpfr[sin] ____________________________
+
+name = 'sin', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:372: in test_against_mpfr
+    _check(name, n, c, M(3 * k - 2, 3 * k + 9))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sin', n = None, c = MultiInterval.parse('(0.0, 1]')
+x = MultiInterval.parse('[-2, 9]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: sin_rev[None] of MultiInterval.parse('(0.0, 1]') in MultiInterval.parse('[-2, 9]'): MultiInterval.parse('{ (0.0, 3.141592653589793] , (6.283185307179586, 9] }') holds 3.141592653589793, wider than MultiInterval.parse('{ (0.0, 3.141592653589793) , (6.283185307179586, 9] }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5629690>)
+E           Failing test case: test_against_mpfr(
+E               name='sin',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(0.0, 1]')
+E           Draw 2: 0
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+____________________________ test_against_mpfr[cos] ____________________________
+
+name = 'cos', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:372: in test_against_mpfr
+    _check(name, n, c, M(3 * k - 2, 3 * k + 9))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cos', n = None, c = MultiInterval.parse('[-1, -0.9999999999999999)')
+x = MultiInterval.parse('[-2, 9]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: cos_rev[None] of MultiInterval.parse('[-1, -0.9999999999999999)') in MultiInterval.parse('[-2, 9]'): MultiInterval.parse('(3.141592638688632, 3.1415926684909543]') holds 3.1415926684909543, wider than MultiInterval.parse('(3.141592638688632, 3.1415926684909543)')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5629cf0>)
+E           Failing test case: test_against_mpfr(
+E               name='cos',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[-1, -0.9999999999999999)')
+E           Draw 2: 0
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+____________________________ test_against_mpfr[tan] ____________________________
+
+name = 'tan', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=60, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:366: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:372: in test_against_mpfr
+    _check(name, n, c, M(3 * k - 2, 3 * k + 9))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'tan', n = None
+c = MultiInterval.parse('{ [-1.1102230246251565e-16, 0.0] , (1, 1.0000000000000002) }')
+x = MultiInterval.parse('[-2, 9]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: tan_rev[None] of MultiInterval.parse('{ [-1.1102230246251565e-16, 0.0] , (1, 1.0000000000000002) }') in MultiInterval.parse('[-2, 9]'): MultiInterval.parse('{ [-1.1102230246251565e-16, 0.0] , (0.7853981633974483, 0.7853981633974484] , [3.141592653589793] , (3.9269908169872414, 3.926990816987242) , [6.283185307179586] , [7.0685834705770345] }') holds 0.7853981633974484, wider than MultiInterval.parse('{ [-1.1102230246251565e-16, 0.0] , (0.7853981633974483, 0.7853981633974484) , [3.141592653589793] , (3.9269908169872414, 3.926990816987242) , [6.283185307179586] , [7.0685834705770345] }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c562bab0>)
+E           Failing test case: test_against_mpfr(
+E               name='tan',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('{ [-1.1102230246251565e-16, 0.0] , (1, 1.0000000000000002) }')
+E           Draw 2: 0
+E           Explanation:
+E               This is the first line which was always and only run by failing test cases:
+E                   /home/user/multiinterval/multiinterval/_protoB_scratch_not_a_file.py:25
+E               (and 6 more with settings.verbosity >= verbose)
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+_________ test_against_mpfr_in_an_x_with_ends_beside_a_solution[cosh] __________
+
+name = 'cosh', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cosh', n = None
+c = MultiInterval.parse('[100000000000000011103/100000000000000000000, 1.0000000000000002)')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: cosh_rev[None] of MultiInterval.parse('[100000000000000011103/100000000000000000000, 1.0000000000000002)') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('{ [-2.1073424255447014e-08, -1.4901677757890214e-08) , (1.4901677757890214e-08, 2.1073424255447014e-08] }') holds -2.1073424255447014e-08, wider than MultiInterval.parse('{ (-2.1073424255447014e-08, -1.4901677757890214e-08) , (1.4901677757890214e-08, 2.1073424255447014e-08) }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5d1f890>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='cosh',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[100000000000000011103/100000000000000000000, 1.0000000000000002)')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+________ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[2]] ________
+
+name = 'pown', n = 2
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 2
+c = MultiInterval.parse('(3.1e-322, 3113/100000000000000000000000000000000000000000000000000000000000000000000000000000000...00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[2] of MultiInterval.parse('(3.1e-322, 3113/10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('{ (-1.7643695757975426e-161, -1.7642600626891302e-161] , [1.7642600626891302e-161, 1.7643695757975426e-161) }') holds -1.7642600626891302e-161, wider than MultiInterval.parse('{ (-1.7643695757975426e-161, -1.7642600626891302e-161) , (1.7642600626891302e-161, 1.7643695757975426e-161) }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5d1f450>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=2,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(3.1e-322, 3113/10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+________ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[3]] ________
+
+name = 'pown', n = 3
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 3, c = MultiInterval.parse('(-1.5e-323, 0]')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[3] of MultiInterval.parse('(-1.5e-323, 0]') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('[-2.4564162998551826e-108, 0]') holds -2.4564162998551826e-108, wider than MultiInterval.parse('(-2.4564162998551826e-108, 0]')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5d1f010>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=3,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(-1.5e-323, 0]')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+________ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[5]] ________
+
+name = 'pown', n = 5
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 5
+c = MultiInterval.parse('[-1/100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000...000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, 1e-323)')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[5] of MultiInterval.parse('[-1/10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, 1e-323)') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('[-1/100000000000000000000000000000000000000000000000000000000000000000, 2.5058953515619985e-65]') holds 2.5058953515619985e-65, wider than MultiInterval.parse('[-1/100000000000000000000000000000000000000000000000000000000000000000, 2.5058953515619985e-65)')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5d1d030>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=5,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[-1/10000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000, 1e-323)')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+________ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[8]] ________
+
+name = 'pown', n = 8
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = 8
+c = MultiInterval.parse('(2e-310, 1/50000000000000000000000000000000000000000000000000000000000000000000000000000000000000...00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[8] of MultiInterval.parse('(2e-310, 1/5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('{ (-1.939227447486858e-39, -1.939227447486857e-39] , [1.939227447486857e-39, 1.939227447486858e-39) }') holds -1.939227447486857e-39, wider than MultiInterval.parse('{ (-1.939227447486858e-39, -1.939227447486857e-39) , (1.939227447486857e-39, 1.939227447486858e-39) }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5629360>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=8,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(2e-310, 1/5000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000]')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+_______ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-1]] ________
+
+name = 'pown', n = -1
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -1
+c = MultiInterval.parse('(899411070999.9999, 899411071000]')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[-1] of MultiInterval.parse('(899411070999.9999, 899411071000]') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('[1/899411071000, 1.1118386600335723e-12]') holds 1.1118386600335723e-12, wider than MultiInterval.parse('[1/899411071000, 1.1118386600335723e-12)')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5d1f780>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=-1,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(899411070999.9999, 899411071000]')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+_______ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-2]] ________
+
+name = 'pown', n = -2
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -2, c = MultiInterval.parse('(21.199999999999996, 106/5]')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[-2] of MultiInterval.parse('(21.199999999999996, 106/5]') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('{ [-0.2171861213815347, -0.21718612138153467) , (0.21718612138153467, 0.2171861213815347] }') holds -0.2171861213815347, wider than MultiInterval.parse('{ (-0.2171861213815347, -0.21718612138153467) , (0.21718612138153467, 0.2171861213815347) }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5d1fbc0>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=-2,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('(21.199999999999996, 106/5]')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+_______ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-3]] ________
+
+name = 'pown', n = -3
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -3, c = MultiInterval.parse('[0, 1e-323)')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[-3] of MultiInterval.parse('[0, 1e-323)') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('{ [-inf] , [4.660098708109119e+107, inf] }') holds 4.660098708109119e+107, wider than MultiInterval.parse('{ [-inf] , (4.660098708109119e+107, inf] }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c562a020>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=-3,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[0, 1e-323)')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+_______ test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-7]] ________
+
+name = 'pown', n = -7
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'pown', n = -7, c = MultiInterval.parse('[-3/7, -0.4285714285714263)')
+x = MultiInterval.parse('[-inf, inf]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: pown_rev[-7] of MultiInterval.parse('[-3/7, -0.4285714285714263)') in MultiInterval.parse('[-inf, inf]'): MultiInterval.parse('[-1.1286729380538918, -1.128672938053891)') holds -1.1286729380538918, wider than MultiInterval.parse('(-1.1286729380538918, -1.128672938053891)')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c562adf0>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='pown',
+E               n=-7,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[-3/7, -0.4285714285714263)')
+E           Draw 2: MultiInterval.parse('[-inf, inf]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+__________ test_against_mpfr_in_an_x_with_ends_beside_a_solution[cos] __________
+
+name = 'cos', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'cos', n = None, c = MultiInterval.parse('[4/5, 0.8000000000000002)')
+x = MultiInterval.parse('[-4.356498891206716, 0.6435011087932844]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: cos_rev[None] of MultiInterval.parse('[4/5, 0.8000000000000002)') in MultiInterval.parse('[-4.356498891206716, 0.6435011087932844]'): MultiInterval.parse('{ (-0.6435011087932845, -0.6435011087932841] , [0.6435011087932841, 0.6435011087932844] }') holds -0.6435011087932841, wider than MultiInterval.parse('{ (-0.6435011087932845, -0.6435011087932841) , (0.6435011087932841, 0.6435011087932844] }')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c5d1e350>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='cos',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('[4/5, 0.8000000000000002)')
+E           Draw 2: MultiInterval.parse('[-4.356498891206716, 0.6435011087932844]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+__________ test_against_mpfr_in_an_x_with_ends_beside_a_solution[tan] __________
+
+name = 'tan', n = None
+
+    @pytest.mark.parametrize('name, n', OPS, ids=ids)
+>   @settings(max_examples=100, deadline=None)
+                   ^^^^^^^^^^
+
+tests/test_mixed_reverse_ends.py:378: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+tests/test_mixed_reverse_ends.py:382: in test_against_mpfr_in_an_x_with_ends_beside_a_solution
+    _check(name, n, c, data.draw(_windows(name, n, c)))
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'tan', n = None
+c = MultiInterval.parse('{ (9.999999999999998e-21, 1/100000000000000000000] , [0.9999999999999999, 1] }')
+x = MultiInterval.parse('[9.999999999999998e-21, 1e-20]')
+
+    def _check(name, n, c, x=None):
+        window = M(-INF, INF) if x is None else x
+        result = _rev(name, n, c, *(() if x is None else (x,)))
+        expected, true = _expected(name, n, c, window)
+        where = f'{name}_rev[{n}] of {c!r} in {x!r}: {result!r}'
+        inside = kernel.intersection(expected, window.cuts)
+        if x is None:
+            assert result.cuts == inside, where
+            # types and all: an exact number exactly where an exact end has a rational solution
+            assert [isinstance(c.value, float) for c in result.cuts] == [isinstance(c.value, float) for c in inside], where
+            return
+        assert kernel.is_subset(inside, result.cuts), f'{where} lacks some of {M.from_cuts(inside)!r}'
+        # D-26: besides, only a double that a part of the exact answer rounds onto, where nothing else holds that part
+        parts = kernel.intersection(true, window.cuts)
+        for lo, _, hi, _ in kernel.pieces(kernel.difference(result.cuts, inside)):
+            assert lo == hi == _double(lo), f'{where} is wider than {M.from_cuts(inside)!r}'
+            if name in PERIODIC and not kernel.intersection(parts, _around(lo)):
+                # `reverse._trig_solves`: beside an exact end of c that is no double it is right to within a double only
+                assert kernel.intersection(true, _around(lo)), f'{where} holds {lo}, far from any solution'
+                continue
+>           assert any(_down(a) <= lo <= _up(b) and not kernel.intersection(inside, _closed(a, b))
+                       for a, _, b, _ in kernel.pieces(parts)), f'{where} holds {lo}, wider than {M.from_cuts(inside)!r}'
+E           AssertionError: tan_rev[None] of MultiInterval.parse('{ (9.999999999999998e-21, 1/100000000000000000000] , [0.9999999999999999, 1] }') in MultiInterval.parse('[9.999999999999998e-21, 1e-20]'): MultiInterval.parse('[9.999999999999998e-21, 1e-20]') holds 9.999999999999998e-21, wider than MultiInterval.parse('(9.999999999999998e-21, 1e-20]')
+E           assert False
+E            +  where False = any(<generator object _check.<locals>.<genexpr> at 0x7f65c562a020>)
+E           Failing test case: test_against_mpfr_in_an_x_with_ends_beside_a_solution(
+E               name='tan',
+E               n=None,
+E               data=data(...),
+E           )
+E           Draw 1: MultiInterval.parse('{ (9.999999999999998e-21, 1/100000000000000000000] , [0.9999999999999999, 1] }')
+E           Draw 2: MultiInterval.parse('[9.999999999999998e-21, 1e-20]')
+
+tests/test_mixed_reverse_ends.py:235: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[sqr] - AssertionEr...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[cosh] - AssertionE...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[2]] - Asserti...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[3]] - Asserti...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[5]] - Asserti...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[8]] - Asserti...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[-1]] - Assert...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[-2]] - Assert...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[-3]] - Assert...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[pown[-7]] - Assert...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[sin] - AssertionEr...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[cos] - AssertionEr...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr[tan] - AssertionEr...
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[cosh]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[2]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[3]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[5]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[8]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-1]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-2]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-3]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[pown[-7]]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[cos]
+FAILED tests/test_mixed_reverse_ends.py::test_against_mpfr_in_an_x_with_ends_beside_a_solution[tan]
+24 failed, 84 passed in 21.64s

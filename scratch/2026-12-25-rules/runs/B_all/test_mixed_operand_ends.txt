@@ -1,0 +1,517 @@
+.....F.......FFFFFF.F.......................................F........... [ 67%]
+.......FFF......FFFF..............F                                      [100%]
+=================================== FAILURES ===================================
+________ test_arithmetic_has_a_gap_only_where_the_exact_result_has_one _________
+
+    def test_arithmetic_has_a_gap_only_where_the_exact_result_has_one():
+        """IV-72: `+ - * /` to nearest rounded each box before the union, so two boxes that overlap by less than an ulp
+        could both end open at one double, which was then in neither"""
+        unit, double = _set((0.0, 1.0, False, False)), _set((1.0, 2.0, False, False))
+        assert _ends(unit + _points(0, _NEAR_ONE)) == [((0.0, float, False), (2.0, float, False))]
+        assert _ends(_points(0, _NEAR_ONE) + unit) == [((0.0, float, False), (2.0, float, False))]
+        assert _ends(unit - _points(0, -_NEAR_ONE)) == [((0.0, float, False), (2.0, float, False))]
+        assert _ends(double * _points(1, 2 * _NEAR_ONE)) == [((1.0, float, False), (4.0, float, False))]
+        assert _ends(double / _points(1, F(1, 2) / _NEAR_ONE)) == [((1.0, float, False), (4.0, float, False))]
+        # the same between an exact end and a float one: the start `0.0 + 2 - 10**-17` rounds to 2.0, past the exact end 2 - 10**-18
+        a, b = _set((0.0, 1 - F(1, 10 ** 18), False, False)), _points(1, 2 - F(1, 10 ** 17))
+        assert _ends(a + b) == [((1.0, float, False), (3 - F(1, 10 ** 17) - F(1, 10 ** 18), F, False))]
+        # a gap the exact result has stays, one point or less than an ulp wide
+        for step in (1, 1 + F(1, 10 ** 20)):
+>           assert _ends(unit + _points(0, step)) == [((0.0, float, False), (1.0, float, False)),
+                                                      ((1.0, float, False), (2.0, float, False))]
+E           AssertionError: assert [((0.0, <clas...oat'>, True))] == [((0.0, <clas...at'>, False))]
+E             
+E             At index 1 diff: ((1.0, <class 'float'>, False), (2.0, <class 'float'>, True)) != ((1.0, <class 'float'>, False), (2.0, <class 'float'>, False))
+E             Use -v to get more diff
+
+tests/test_mixed_operand_ends.py:153: AssertionError
+_________ test_all_float_arithmetic_has_no_gap_the_exact_result_lacks __________
+
+    def test_all_float_arithmetic_has_no_gap_the_exact_result_lacks():
+        """D-158, IV-72 (until then the gap stayed, D-134): 0.1 + 0.4 is a hair above the double it rounds to. the whole
+        rule for all-float operands is tested in `test_all_float_gaps.py`"""
+        total = 0.1 + 0.4
+        assert F(0.1) + F(0.4) > F(total)
+        got = _set((0.0, 0.1, False, False)) + _points(0.4, total)
+>       assert _ends(got) == [((0.4, float, False), (0.1 + total, float, False))]
+E       AssertionError: assert [((0.4, <clas...oat'>, True))] == [((0.4, <clas...at'>, False))]
+E         
+E         At index 0 diff: ((0.4, <class 'float'>, False), (0.6, <class 'float'>, True)) != ((0.4, <class 'float'>, False), (0.6, <class 'float'>, False))
+E         Use -v to get more diff
+
+tests/test_mixed_operand_ends.py:248: AssertionError
+_______ test_an_even_power_has_a_gap_only_where_the_exact_result_has_one _______
+
+    def test_an_even_power_has_a_gap_only_where_the_exact_result_has_one():
+        """IV-72: `x ** n` maps the two sides of 0 onto each other for an even n, and rounded each piece before the union"""
+        a = _mirrored(1.1)
+        assert _ends(a) == _ends(M.parse('(-1.1, 0]') | M(F(1.1) - _HAIR, 9, start_closed=False, end_closed=False))
+        for n in (2, 2.0, 4):
+            assert _ends(a ** n) == [((0, int, True), (9 ** int(n), int, False))]
+        for n in (-2, -4):
+            assert _ends(a ** n) == [((F(1, 9 ** -n), F, False), (math.inf, float, True))]
+        # a gap the exact result has stays, one point or less than an ulp wide
+        for low in (F(1.1), F(1.1) + _HAIR):
+            assert len(_ends(_set((-1.1, 0, False, True), (low, 9, False, False)) ** 2)) == 2
+        # an odd power is one-to-one: a piece per piece
+        assert len(_ends(a ** 3)) == len(_ends(a ** -3)) == 2
+        # the double of a point an exact operand gives goes (D-31, as in `/`)
+        assert _ends(_points(-0.1, F(0.1)) ** 2) == [((F(0.1) ** 2, F, True),) * 2]
+        # all floats too: 1.1 itself is missing here
+        a = _set((-1.1, -1.0, False, False), (1.0, math.nextafter(1.1, 0.0), False, False), (1.1, 2.0, False, False))
+>       assert _ends(a ** 2) == [((1.0, float, False), (1.2100000000000002, float, False)),
+                                 ((1.2100000000000002, float, False), (4.0, float, False))]
+E       AssertionError: assert [((1.0, <clas...at'>, False))] == [((1.0, <clas...at'>, False))]
+E         
+E         At index 0 diff: ((1.0, <class 'float'>, False), (4.0, <class 'float'>, False)) != ((1.0, <class 'float'>, False), (1.2100000000000002, <class 'float'>, False))
+E         Right contains one more item: ((1.2100000000000002, <class 'float'>, False), (4.0, <class 'float'>, False))
+E         Use -v to get more diff
+
+tests/test_mixed_operand_ends.py:276: AssertionError
+_ test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[cosh-1.1-9] _
+
+name = 'cosh', v = 1.1, high = 9
+
+    @pytest.mark.parametrize('name, v, high', [('cosh', 1.1, 9), ('sech', 1.2, 9), ('cos', 1.1, Fraction(5, 4)),
+                                               ('sec', 0.9712880809378350, Fraction(5, 4))])
+    def test_an_even_function_has_a_gap_only_where_the_exact_result_has_one(name, v, high):
+        """IV-75: as the even power, `{(-v, 0], (v - 10**-20, high)}` has no gap in |x|, and f had one at the double that
+        both its ends round to (for a v whose f(v) rounds away from the exact piece's open enclosure)"""
+        def f(low, first=(-v, 0, False, True)):
+            return _ends(getattr(_set(first, (low, high, False, False)), name)())
+        got = f(F(v) - _HAIR)
+        assert len(got) == 1
+        assert (1, int, True) in got[0]  # f(0)
+>       assert len(f(F(v))) == len(f(F(v) + _HAIR)) == 2  # a gap the exact result has stays
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert 1 == 2
+E        +  where 1 = len([((1, <class 'int'>, True), (4051.5420254925943, <class 'float'>, False))])
+E        +    where [((1, <class 'int'>, True), (4051.5420254925943, <class 'float'>, False))] = <function test_an_even_function_has_a_gap_only_where_the_exact_result_has_one.<locals>.f at 0x7fd57bb10ea0>((Fraction(2476979795053773, 2251799813685248) + Fraction(1, 100000000000000000000)))
+E        +      where Fraction(2476979795053773, 2251799813685248) = F(1.1)
+
+tests/test_mixed_operand_ends.py:290: AssertionError
+_ test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[sech-1.2-9] _
+
+name = 'sech', v = 1.2, high = 9
+
+    @pytest.mark.parametrize('name, v, high', [('cosh', 1.1, 9), ('sech', 1.2, 9), ('cos', 1.1, Fraction(5, 4)),
+                                               ('sec', 0.9712880809378350, Fraction(5, 4))])
+    def test_an_even_function_has_a_gap_only_where_the_exact_result_has_one(name, v, high):
+        """IV-75: as the even power, `{(-v, 0], (v - 10**-20, high)}` has no gap in |x|, and f had one at the double that
+        both its ends round to (for a v whose f(v) rounds away from the exact piece's open enclosure)"""
+        def f(low, first=(-v, 0, False, True)):
+            return _ends(getattr(_set(first, (low, high, False, False)), name)())
+        got = f(F(v) - _HAIR)
+        assert len(got) == 1
+        assert (1, int, True) in got[0]  # f(0)
+>       assert len(f(F(v))) == len(f(F(v) + _HAIR)) == 2  # a gap the exact result has stays
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert 1 == 2
+E        +  where 1 = len([((0.0002468196044143015, <class 'float'>, False), (1, <class 'int'>, True))])
+E        +    where [((0.0002468196044143015, <class 'float'>, False), (1, <class 'int'>, True))] = <function test_an_even_function_has_a_gap_only_where_the_exact_result_has_one.<locals>.f at 0x7fd57bb94680>((Fraction(5404319552844595, 4503599627370496) + Fraction(1, 100000000000000000000)))
+E        +      where Fraction(5404319552844595, 4503599627370496) = F(1.2)
+
+tests/test_mixed_operand_ends.py:290: AssertionError
+_ test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[cos-1.1-high2] _
+
+name = 'cos', v = 1.1, high = Fraction(5, 4)
+
+    @pytest.mark.parametrize('name, v, high', [('cosh', 1.1, 9), ('sech', 1.2, 9), ('cos', 1.1, Fraction(5, 4)),
+                                               ('sec', 0.9712880809378350, Fraction(5, 4))])
+    def test_an_even_function_has_a_gap_only_where_the_exact_result_has_one(name, v, high):
+        """IV-75: as the even power, `{(-v, 0], (v - 10**-20, high)}` has no gap in |x|, and f had one at the double that
+        both its ends round to (for a v whose f(v) rounds away from the exact piece's open enclosure)"""
+        def f(low, first=(-v, 0, False, True)):
+            return _ends(getattr(_set(first, (low, high, False, False)), name)())
+        got = f(F(v) - _HAIR)
+        assert len(got) == 1
+        assert (1, int, True) in got[0]  # f(0)
+>       assert len(f(F(v))) == len(f(F(v) + _HAIR)) == 2  # a gap the exact result has stays
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert 1 == 2
+E        +  where 1 = len([((0.3153223623952686, <class 'float'>, False), (1, <class 'int'>, True))])
+E        +    where [((0.3153223623952686, <class 'float'>, False), (1, <class 'int'>, True))] = <function test_an_even_function_has_a_gap_only_where_the_exact_result_has_one.<locals>.f at 0x7fd57bb944a0>((Fraction(2476979795053773, 2251799813685248) + Fraction(1, 100000000000000000000)))
+E        +      where Fraction(2476979795053773, 2251799813685248) = F(1.1)
+
+tests/test_mixed_operand_ends.py:290: AssertionError
+_ test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[sec-0.971288080937835-high3] _
+
+name = 'sec', v = 0.971288080937835, high = Fraction(5, 4)
+
+    @pytest.mark.parametrize('name, v, high', [('cosh', 1.1, 9), ('sech', 1.2, 9), ('cos', 1.1, Fraction(5, 4)),
+                                               ('sec', 0.9712880809378350, Fraction(5, 4))])
+    def test_an_even_function_has_a_gap_only_where_the_exact_result_has_one(name, v, high):
+        """IV-75: as the even power, `{(-v, 0], (v - 10**-20, high)}` has no gap in |x|, and f had one at the double that
+        both its ends round to (for a v whose f(v) rounds away from the exact piece's open enclosure)"""
+        def f(low, first=(-v, 0, False, True)):
+            return _ends(getattr(_set(first, (low, high, False, False)), name)())
+        got = f(F(v) - _HAIR)
+        assert len(got) == 1
+        assert (1, int, True) in got[0]  # f(0)
+>       assert len(f(F(v))) == len(f(F(v) + _HAIR)) == 2  # a gap the exact result has stays
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert 1 == 2
+E        +  where 1 = len([((1, <class 'int'>, True), (3.1713576937701036, <class 'float'>, False))])
+E        +    where [((1, <class 'int'>, True), (3.1713576937701036, <class 'float'>, False))] = <function test_an_even_function_has_a_gap_only_where_the_exact_result_has_one.<locals>.f at 0x7fd57bb94d60>((Fraction(2187146319690519, 2251799813685248) + Fraction(1, 100000000000000000000)))
+E        +      where Fraction(2187146319690519, 2251799813685248) = F(0.971288080937835)
+
+tests/test_mixed_operand_ends.py:290: AssertionError
+_ test_a_power_with_a_set_of_exponents_fills_a_false_gap_between_rational_ends _
+
+    def test_a_power_with_a_set_of_exponents_fills_a_false_gap_between_rational_ends():
+        """IV-72: `(2.0, 4.0) ** 1` and `((4 - 10**-20)**2, 20) ** 1/2` overlap below 4; both round to an open 4.0"""
+        a = _set((2.0, 4.0, False, False), ((4 - _HAIR) ** 2, 20, False, False))
+>       assert _ends(a ** _points(F(1, 2), 1)) == [
+            ((1.4142135623730951, float, False), (2.0, float, False)),  # sqrt(4.0) and 2.0 ** 1, both missing: a real gap
+            ((2.0, float, False), (4.47213595499958, float, False)), ((16.0, float, False), (20.0, float, False))]
+E       AssertionError: assert [((1.41421356...at'>, False))] == [((1.41421356...at'>, False))]
+E         
+E         At index 0 diff: ((1.4142135623730951, <class 'float'>, True), (2.0, <class 'float'>, False)) != ((1.4142135623730951, <class 'float'>, False), (2.0, <class 'float'>, False))
+E         Use -v to get more diff
+
+tests/test_mixed_operand_ends.py:307: AssertionError
+_______ test_all_float_and_all_exact_operands_are_unchanged[False-hypot] _______
+
+name = 'hypot', outward = False
+
+    @pytest.mark.parametrize('name', sorted(OPS))
+>   @pytest.mark.parametrize('outward', [True, False])
+                   ^^^^^^^^^^^^^^^^
+
+tests/test_mixed_operand_ends.py:600: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'hypot', outward = False, data = data(...)
+
+    @pytest.mark.parametrize('name', sorted(OPS))
+    @pytest.mark.parametrize('outward', [True, False])
+    @settings(max_examples=60, deadline=None)
+    @given(data=st.data())
+    def test_all_float_and_all_exact_operands_are_unchanged(name, outward, data):
+        """every finite end a float: the exact result rounded once (the 1788 layer's case); none: the exact result. a gap of
+        one double in an all-float `%` is filled where that double lies inside a piece of the exact result (IV-72)"""
+        arity, fn = OPS[name]
+        floats = cut_tuples(values=st.one_of(st.floats(-20, 20, allow_nan=False, allow_infinity=False),
+                                             st.sampled_from([0.0, 0.5, 2.0, -1.0]), infinities), max_pieces=2)
+        exacts = cut_tuples(values=st.one_of(st.integers(-20, 20), st.fractions(-20, 20, max_denominator=6),
+                                             infinities), max_pieces=2)
+        for strategy in (floats, exacts):
+            operands = tuple(data.draw(strategy) for _ in range(arity))
+            result = _quiet(fn, *operands, outward)
+            before = _before(name, operands, outward)
+            assert not ops.mixed(*operands)  # so the per-end machinery is never entered
+            if name == 'mod' and not outward:
+                exact = _quiet(fn, *(exact_cuts(x) for x in operands), outward)
+                for end, start in zip(before[1::2], before[2::2]):
+                    d = end.value
+                    if d == start.value and any(lo < d < hi for lo, _, hi, _ in pieces(exact)):
+                        before = kernel.union(before, kernel.normalize([kernel.piece(d, d)]))
+            typed = [(type(cut.value), cut.value, cut.side) for cut in result]
+>           assert typed == [(type(cut.value), cut.value, cut.side) for cut in before], (name, operands)
+E           AssertionError: ('hypot', ((Cut(0.0, Side.ABOVE), Cut(1.0, Side.BELOW)), (Cut(0.0, Side.ABOVE), Cut(0.125, Side.BELOW))))
+E           assert [(<class 'flo...de.ABOVE: 1>)] == [(<class 'flo...e.BELOW: -1>)]
+E             
+E             At index 1 diff: (<class 'float'>, 1.0077822185373186, <Side.ABOVE: 1>) != (<class 'float'>, 1.0077822185373186, <Side.BELOW: -1>)
+E             Use -v to get more diff
+E           Failing test case: test_all_float_and_all_exact_operands_are_unchanged(
+E               name='hypot',
+E               outward=False,
+E               data=data(...),
+E           )
+E           Draw 1: (Cut(0.0, Side.ABOVE), Cut(1.0, Side.BELOW))
+E           Draw 2: (Cut(0.0, Side.ABOVE), Cut(0.125, Side.BELOW))
+
+tests/test_mixed_operand_ends.py:623: AssertionError
+__________________ test_a_number_between_two_pieces_stays_out __________________
+
+    def test_a_number_between_two_pieces_stays_out():
+        """IV-84: where one exact piece ends and the next one starts at one number, both open, a corner there counts only
+        for the piece its own box lies in. counted for both it filled the gap, or gave an end its neighbour's type"""
+        a, b = _set((F(-8, 5), F(-3, 5), True, False), (0.0, 3.0)), _set((F(8, 5), F(11, 5), False, True))
+        apart = [((0, int, False), (F(8, 5), F, False)), ((1.6, float, False), (5.2, float, True))]
+        for result in (a + b, b + a, a - -b, a.fma(1, b), (-a).fma(-1, b)):
+>           assert _ends(result) == apart, result
+E           AssertionError: MultiInterval.parse('{ (0, 8/5) , [1.6, 5.2] }')
+E           assert [((0, <class ...oat'>, True))] == [((0, <class ...oat'>, True))]
+E             
+E             At index 1 diff: ((1.6, <class 'float'>, True), (5.2, <class 'float'>, True)) != ((1.6, <class 'float'>, False), (5.2, <class 'float'>, True))
+E             Use -v to get more diff
+
+tests/test_mixed_operand_ends.py:805: AssertionError
+___________ test_a_product_or_square_between_two_pieces_stays_out[1] ___________
+
+sign = 1
+
+    @pytest.mark.parametrize('sign', [1, -1])
+    def test_a_product_or_square_between_two_pieces_stays_out(sign):
+        """the same for a product, whose side depends on the factors' signs, and for the root of a sum of squares"""
+        a, b = _set((1, F(6, 5), True, False), (1.5, F(5, 2), False, True)), _set((F(8, 5), 2, False, False))
+        result = (sign * a).fma(sign * b, F(1, 3))  # 6/5 * 2 = 1.5 * 8/5
+>       assert _ends(result) == [((F(29, 15), F, False), (F(41, 15), F, False)),
+                                 ((2.7333333333333334, float, False), (F(16, 3), F, False))]
+E       AssertionError: assert [((Fraction(2...on'>, False))] == [((Fraction(2...on'>, False))]
+E         
+E         At index 1 diff: ((2.7333333333333334, <class 'float'>, True), (Fraction(16, 3), <class 'fractions.Fraction'>, False)) != ((2.7333333333333334, <class 'float'>, False), (Fraction(16, 3), <class 'fractions.Fraction'>, False))
+E         Use -v to get more diff
+
+tests/test_mixed_operand_ends.py:824: AssertionError
+__________ test_a_product_or_square_between_two_pieces_stays_out[-1] ___________
+
+sign = -1
+
+    @pytest.mark.parametrize('sign', [1, -1])
+    def test_a_product_or_square_between_two_pieces_stays_out(sign):
+        """the same for a product, whose side depends on the factors' signs, and for the root of a sum of squares"""
+        a, b = _set((1, F(6, 5), True, False), (1.5, F(5, 2), False, True)), _set((F(8, 5), 2, False, False))
+        result = (sign * a).fma(sign * b, F(1, 3))  # 6/5 * 2 = 1.5 * 8/5
+>       assert _ends(result) == [((F(29, 15), F, False), (F(41, 15), F, False)),
+                                 ((2.7333333333333334, float, False), (F(16, 3), F, False))]
+E       AssertionError: assert [((Fraction(2...on'>, False))] == [((Fraction(2...on'>, False))]
+E         
+E         At index 1 diff: ((2.7333333333333334, <class 'float'>, True), (Fraction(16, 3), <class 'fractions.Fraction'>, False)) != ((2.7333333333333334, <class 'float'>, False), (Fraction(16, 3), <class 'fractions.Fraction'>, False))
+E         Use -v to get more diff
+
+tests/test_mixed_operand_ends.py:824: AssertionError
+____________ test_each_end_to_nearest_is_the_outermost_corner[fma] _____________
+
+name = 'fma'
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+>   @settings(max_examples=300, deadline=None)
+                   ^^^^^^^
+
+tests/test_mixed_operand_ends.py:1089: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'fma', data = data(...)
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+    @settings(max_examples=300, deadline=None)
+    @given(data=st.data())
+    def test_each_end_to_nearest_is_the_outermost_corner(name, data):
+        """IV-83: value, type and flag of every end, against each corner rounded by its own rule, none left out as far"""
+        arity = CLOSED_END_OPS[name][0]
+        operands = data.draw(st.one_of(_close_operands(arity), _operands_leaving_out_a_number(arity)))
+        if name == 'expand':
+            operands = operands[0], _as_distance(operands[1])
+        if not ops.mixed(*operands):
+            return
+        if name in ('add', 'sub', 'expand'):  # of the open corners only a box's own two count
+            a, b = operands if name != 'sub' else (operands[0], _quiet(ops.neg, operands[1]))
+            exact = _quiet(ops.add, exact_cuts(a), exact_cuts(b))
+            wanted = _wanted(exact, _sum_corners(a, b), _corner_value)
+        elif name == 'fma':
+            exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
+        else:
+            exact = _quiet(_squares_sum, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _hypot_corners(*operands), _root_candidate)
+        result = _quiet(CLOSED_END_OPS[name][1], *operands)
+>       assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
+E       AssertionError: ('fma', [[(Fraction(-9, 10), False, Fraction(1, 10), False), (Fraction(1, 10), False, Fraction(11, 10), False)], [(1.0, True, 1.0, True)], [(0.1, True, 0.1, True)]])
+E       assert [(True, -0.8,...de.ABOVE: 1>)] == [(True, -0.8,...e.BELOW: -1>)]
+E         
+E         At index 1 diff: (True, 1.2, <Side.ABOVE: 1>) != (True, 0.2, <Side.BELOW: -1>)
+E         Right contains 2 more items, first extra item: (True, 0.2, <Side.ABOVE: 1>)
+E         Use -v to get more diff
+E       Failing test case: test_each_end_to_nearest_is_the_outermost_corner(
+E           name='fma',
+E           data=data(...),
+E       )
+E       Draw 1: ((Cut(Fraction(-9, 10), Side.ABOVE),
+E         Cut(Fraction(1, 10), Side.BELOW),
+E         Cut(Fraction(1, 10), Side.ABOVE),
+E         Cut(Fraction(11, 10), Side.BELOW)),
+E        (Cut(1.0, Side.BELOW), Cut(1.0, Side.ABOVE)),
+E        (Cut(0.1, Side.BELOW), Cut(0.1, Side.ABOVE)))
+
+tests/test_mixed_operand_ends.py:1110: AssertionError
+___________ test_each_end_to_nearest_is_the_outermost_corner[hypot] ____________
+
+name = 'hypot'
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+>   @settings(max_examples=300, deadline=None)
+                   ^^^^^^^
+
+tests/test_mixed_operand_ends.py:1089: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'hypot', data = data(...)
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+    @settings(max_examples=300, deadline=None)
+    @given(data=st.data())
+    def test_each_end_to_nearest_is_the_outermost_corner(name, data):
+        """IV-83: value, type and flag of every end, against each corner rounded by its own rule, none left out as far"""
+        arity = CLOSED_END_OPS[name][0]
+        operands = data.draw(st.one_of(_close_operands(arity), _operands_leaving_out_a_number(arity)))
+        if name == 'expand':
+            operands = operands[0], _as_distance(operands[1])
+        if not ops.mixed(*operands):
+            return
+        if name in ('add', 'sub', 'expand'):  # of the open corners only a box's own two count
+            a, b = operands if name != 'sub' else (operands[0], _quiet(ops.neg, operands[1]))
+            exact = _quiet(ops.add, exact_cuts(a), exact_cuts(b))
+            wanted = _wanted(exact, _sum_corners(a, b), _corner_value)
+        elif name == 'fma':
+            exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
+        else:
+            exact = _quiet(_squares_sum, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _hypot_corners(*operands), _root_candidate)
+        result = _quiet(CLOSED_END_OPS[name][1], *operands)
+>       assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
+E       AssertionError: ('hypot', [[(Fraction(-9, 10), False, Fraction(1, 10), False), (Fraction(1, 10), False, 2.6, False)], [(Fraction(1, 5), True, Fraction(1, 5), True)]])
+E       assert [(False, Frac...de.ABOVE: 1>)] == [(False, Frac...e.BELOW: -1>)]
+E         
+E         At index 1 diff: (True, 2.6076809620810595, <Side.ABOVE: 1>) != (True, 2.6076809620810595, <Side.BELOW: -1>)
+E         Use -v to get more diff
+E       Failing test case: test_each_end_to_nearest_is_the_outermost_corner(
+E           name='hypot',
+E           data=data(...),
+E       )
+E       Draw 1: ((Cut(Fraction(-9, 10), Side.ABOVE),
+E         Cut(Fraction(1, 10), Side.BELOW),
+E         Cut(Fraction(1, 10), Side.ABOVE),
+E         Cut(2.6, Side.BELOW)),
+E        (Cut(Fraction(1, 5), Side.BELOW), Cut(Fraction(1, 5), Side.ABOVE)))
+
+tests/test_mixed_operand_ends.py:1110: AssertionError
+____________ test_each_end_to_nearest_is_the_outermost_corner[add] _____________
+
+name = 'add'
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+>   @settings(max_examples=300, deadline=None)
+                   ^^^^^^^
+
+tests/test_mixed_operand_ends.py:1089: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'add', data = data(...)
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+    @settings(max_examples=300, deadline=None)
+    @given(data=st.data())
+    def test_each_end_to_nearest_is_the_outermost_corner(name, data):
+        """IV-83: value, type and flag of every end, against each corner rounded by its own rule, none left out as far"""
+        arity = CLOSED_END_OPS[name][0]
+        operands = data.draw(st.one_of(_close_operands(arity), _operands_leaving_out_a_number(arity)))
+        if name == 'expand':
+            operands = operands[0], _as_distance(operands[1])
+        if not ops.mixed(*operands):
+            return
+        if name in ('add', 'sub', 'expand'):  # of the open corners only a box's own two count
+            a, b = operands if name != 'sub' else (operands[0], _quiet(ops.neg, operands[1]))
+            exact = _quiet(ops.add, exact_cuts(a), exact_cuts(b))
+            wanted = _wanted(exact, _sum_corners(a, b), _corner_value)
+        elif name == 'fma':
+            exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
+        else:
+            exact = _quiet(_squares_sum, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _hypot_corners(*operands), _root_candidate)
+        result = _quiet(CLOSED_END_OPS[name][1], *operands)
+>       assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
+E       AssertionError: ('add', [[(-1, False, 0.0, False), (0, False, 1, False)], [(Fraction(3, 10), True, Fraction(3, 10), True)]])
+E       assert [(False, Frac...e.BELOW: -1>)] == [(False, Frac...e.BELOW: -1>)]
+E         
+E         At index 1 diff: (True, 0.3, <Side.ABOVE: 1>) != (True, 0.3, <Side.BELOW: -1>)
+E         Use -v to get more diff
+E       Failing test case: test_each_end_to_nearest_is_the_outermost_corner(
+E           name='add',
+E           data=data(...),
+E       )
+E       Draw 1: ((Cut(-1, Side.ABOVE),
+E         Cut(0.0, Side.BELOW),
+E         Cut(0, Side.ABOVE),
+E         Cut(1, Side.BELOW)),
+E        (Cut(Fraction(3, 10), Side.BELOW), Cut(Fraction(3, 10), Side.ABOVE)))
+
+tests/test_mixed_operand_ends.py:1110: AssertionError
+____________ test_each_end_to_nearest_is_the_outermost_corner[sub] _____________
+
+name = 'sub'
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+>   @settings(max_examples=300, deadline=None)
+                   ^^^^^^^
+
+tests/test_mixed_operand_ends.py:1089: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ 
+
+name = 'sub', data = data(...)
+
+    @pytest.mark.parametrize('name', ['fma', 'hypot', 'add', 'sub', 'expand'])
+    @settings(max_examples=300, deadline=None)
+    @given(data=st.data())
+    def test_each_end_to_nearest_is_the_outermost_corner(name, data):
+        """IV-83: value, type and flag of every end, against each corner rounded by its own rule, none left out as far"""
+        arity = CLOSED_END_OPS[name][0]
+        operands = data.draw(st.one_of(_close_operands(arity), _operands_leaving_out_a_number(arity)))
+        if name == 'expand':
+            operands = operands[0], _as_distance(operands[1])
+        if not ops.mixed(*operands):
+            return
+        if name in ('add', 'sub', 'expand'):  # of the open corners only a box's own two count
+            a, b = operands if name != 'sub' else (operands[0], _quiet(ops.neg, operands[1]))
+            exact = _quiet(ops.add, exact_cuts(a), exact_cuts(b))
+            wanted = _wanted(exact, _sum_corners(a, b), _corner_value)
+        elif name == 'fma':
+            exact = _quiet(ops.fma, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _quiet(_fma_corners, *operands), _corner_value)
+        else:
+            exact = _quiet(_squares_sum, *(exact_cuts(x) for x in operands))
+            wanted = _wanted(exact, _hypot_corners(*operands), _root_candidate)
+        result = _quiet(CLOSED_END_OPS[name][1], *operands)
+>       assert _typed(result) == _typed(wanted), (name, [list(pieces(x)) for x in operands])
+E       AssertionError: ('sub', [[(Fraction(-9, 10), False, Fraction(1, 10), False), (Fraction(1, 10), False, 0.2, False)], [(Fraction(1, 10), True, Fraction(1, 10), True)]])
+E       assert [(False, -1, ...de.ABOVE: 1>)] == [(False, -1, ...e.BELOW: -1>)]
+E         
+E         At index 3 diff: (True, 0.1, <Side.ABOVE: 1>) != (True, 0.1, <Side.BELOW: -1>)
+E         Use -v to get more diff
+E       Failing test case: test_each_end_to_nearest_is_the_outermost_corner(
+E           name='sub',
+E           data=data(...),
+E       )
+E       Draw 1: ((Cut(Fraction(-9, 10), Side.ABOVE),
+E         Cut(Fraction(1, 10), Side.BELOW),
+E         Cut(Fraction(1, 10), Side.ABOVE),
+E         Cut(0.2, Side.BELOW)),
+E        (Cut(Fraction(1, 10), Side.BELOW), Cut(Fraction(1, 10), Side.ABOVE)))
+
+tests/test_mixed_operand_ends.py:1110: AssertionError
+____________ test_a_point_product_plus_a_split_addend_keeps_the_gap ____________
+
+    def test_a_point_product_plus_a_split_addend_keeps_the_gap():
+        """the side of a corner of fma is the addend's where the product is one number (IV-84)"""
+        got = M(F(2, 5)).fma(M(F(1, 2)), M.parse('[-1.0, 0) | (0.0, 1.0)'))
+>       assert repr(got) == repr(M.parse('[-0.8, 1/5) | (0.2, 1.2)'))
+E       assert "MultiInterva...0.2, 1.2] }')" == "MultiInterva...0.2, 1.2) }')"
+E         
+E         - MultiInterval.parse('{ [-0.8, 1/5) , (0.2, 1.2) }')
+E         ?                                      ^        ^
+E         + MultiInterval.parse('{ [-0.8, 1/5) , [0.2, 1.2] }')
+E         ?                                      ^        ^
+
+tests/test_mixed_operand_ends.py:1196: AssertionError
+=========================== short test summary info ============================
+FAILED tests/test_mixed_operand_ends.py::test_arithmetic_has_a_gap_only_where_the_exact_result_has_one
+FAILED tests/test_mixed_operand_ends.py::test_all_float_arithmetic_has_no_gap_the_exact_result_lacks
+FAILED tests/test_mixed_operand_ends.py::test_an_even_power_has_a_gap_only_where_the_exact_result_has_one
+FAILED tests/test_mixed_operand_ends.py::test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[cosh-1.1-9]
+FAILED tests/test_mixed_operand_ends.py::test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[sech-1.2-9]
+FAILED tests/test_mixed_operand_ends.py::test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[cos-1.1-high2]
+FAILED tests/test_mixed_operand_ends.py::test_an_even_function_has_a_gap_only_where_the_exact_result_has_one[sec-0.971288080937835-high3]
+FAILED tests/test_mixed_operand_ends.py::test_a_power_with_a_set_of_exponents_fills_a_false_gap_between_rational_ends
+FAILED tests/test_mixed_operand_ends.py::test_all_float_and_all_exact_operands_are_unchanged[False-hypot]
+FAILED tests/test_mixed_operand_ends.py::test_a_number_between_two_pieces_stays_out
+FAILED tests/test_mixed_operand_ends.py::test_a_product_or_square_between_two_pieces_stays_out[1]
+FAILED tests/test_mixed_operand_ends.py::test_a_product_or_square_between_two_pieces_stays_out[-1]
+FAILED tests/test_mixed_operand_ends.py::test_each_end_to_nearest_is_the_outermost_corner[fma]
+FAILED tests/test_mixed_operand_ends.py::test_each_end_to_nearest_is_the_outermost_corner[hypot]
+FAILED tests/test_mixed_operand_ends.py::test_each_end_to_nearest_is_the_outermost_corner[add]
+FAILED tests/test_mixed_operand_ends.py::test_each_end_to_nearest_is_the_outermost_corner[sub]
+FAILED tests/test_mixed_operand_ends.py::test_a_point_product_plus_a_split_addend_keeps_the_gap
+17 failed, 90 passed in 22.24s

@@ -1,0 +1,33 @@
+bool(TruthSet.NEITHER)
+MI() < MI(1)
+MI(1,2) != MI(1,2), MI(1,2).eq_pointwise(MI(1,2))
+MI(0,1) == 0.5, MI(1) == 1.0, MI(1) != 1
+MI(1) < 2, 2 > MI(1), (MI(0,3) < 2).possibly, (MI(0,3) < 2).certainly
+MI(0,1).contains(0.5), MI(0,1).contains(MI(0.2,0.3)), MI(0,1).within(MI(0,2))
+MI(0,1).overlaps(MI(1,2)), MI(0,1).isdisjoint(MI(1,2)), MI(0,1).adjoins(MI(1,2))
+MI(1,2).mid_rad()
+MI(0.1,0.3).mid(), OMI(0.1,0.3).mid(), MI(0.1,0.3).wid(), OMI(0.1,0.3).wid()
+MI(1,2).mid_rad
+MI(-1e308,1e308).wid(), OMI(-1e308,1e308).wid(), MI(-1e308,1e308).mid()
+MI(0,1).is_empty, MI(0,1).is_empty()
+MI(0,1).hull, MI(0,1).interior, MI(0,1).complement()
+MI(0,1).pieces, MI(0,1).cuts
+MI(3) // MI(0,2)
+MI(7) % 3, MI(7.5) % 2, -7 % MI(3), divmod(MI(7), 2)
+MI(0,10) % 3
+MI(1,2) ** -1, MI(-1,1) ** -1, MI(2) ** 0.5, MI(2) ** 1000, MI(2.0) ** 2000
+MI(2) ** MI(0.5), 2 ** MI(0,1), pow(MI(2), 2, 5)
+MI(1,2).log(0), MI(1,2).log(1), MI(1,2).log(-2), MI(1,2).rootn(0), MI(1,2).rootn(2.0)
+MI(1,2).atan2(MI(1,2)), MI(0).atan2(MI(0)), MI(1).hypot(1)
+MI(0,1).expand(1), MI(0,1).expand(-1), MI(0,1).expand(-0.25)
+MI(0, 1).round(), round(MI(0.5, 2.5)), MI(2.5).round(), MI(2.5).round_ties_away()
+MI(0,1).sign(), MI(-1,1).sign()
+datetime.datetime(2026,1,1) in DateTimeInterval(datetime.datetime(2026,1,1), datetime.datetime(2026,2,1))
+DateTimeInterval(datetime.datetime(2026,1,1), datetime.datetime(2026,2,1)) - DateTimeInterval(datetime.datetime(2026,1,1), datetime.datetime(2026,1,2))
+DateTimeInterval(datetime.date(2026,1,1), datetime.date(2026,1,2))
+DateTimeInterval(datetime.datetime(2026,1,1), datetime.datetime(2026,2,1)) + datetime.timedelta(days=1)
+DateTimeInterval(datetime.datetime(2026,1,1), datetime.datetime(2026,2,1)).size
+TimeDeltaInterval(datetime.timedelta(1), datetime.timedelta(2)) * 2
+TimeDeltaInterval(datetime.timedelta(1), datetime.timedelta(2)) / TimeDeltaInterval(datetime.timedelta(1), datetime.timedelta(2))
+DateTimeInterval.parse('[2026-01-01, 2026-02-01)') if hasattr(DateTimeInterval,'parse') else 'no parse'
+str(DateTimeInterval(datetime.datetime(2026,1,1), datetime.datetime(2026,2,1)))

@@ -1,0 +1,171 @@
+--- a/multiinterval/cuts.py
++++ b/multiinterval/cuts.py
+@@ -25,6 +25,7 @@
+ a TypeError, as a `datetime64` is (`is_numpy_time`; M8's review, 2026-10-04).
+ """
+ import math
++import sys
+ from enum import IntEnum
+ from fractions import Fraction
+ from numbers import Integral
+@@ -53,7 +54,7 @@
+     0.0
+     """
+     if isinstance(value, bool) or not isinstance(value, Real):
+-        raise TypeError(f'expected a real number, got {type(value).__name__}: {value!r}')
++        raise TypeError(f'expected a real number, got {type(value).__name__}: {safe_repr(value)}')
+     if isinstance(value, Integral):
+         if type(value) is not int and is_numpy_time(value):
+             raise TypeError(f'expected a real number, got {type(value).__name__}: {value!r} (a duration, not a number)')
+@@ -81,6 +82,18 @@
+     return value
+ 
+ 
++def safe_repr(value: Any) -> str:
++    """`repr(value)` for an error message; pandas has none for an aware `Timestamp` outside the years 1..9999, shown
++    in UTC (pandas is only looked up, never imported)"""
++    try:
++        return repr(value)
++    except NotImplementedError:
++        pd = sys.modules.get('pandas')
++        if pd is None or not isinstance(value, pd.Timestamp):
++            raise
++        return f"{type(value).__name__}('{value.asm8}+00:00')"
++
++
+ def is_numpy_time(value: Any) -> bool:
+     """
+     a numpy `timedelta64` or `datetime64` (dtype kind 'm' or 'M'). numpy registers `timedelta64` as a
+@@ -185,7 +198,7 @@
+     kind = type(value)
+     if kind.__module__ == 'numpy' and kind.__name__ in ('bool', 'bool_'):  # `bool` from numpy 2, `bool_` before
+         return bool(value)
+-    raise TypeError(f'{name} must be a bool, not {kind.__name__}: {value!r}')
++    raise TypeError(f'{name} must be a bool, not {kind.__name__}: {safe_repr(value)}')
+ 
+ 
+ def as_start(cut: Cut) -> Tuple[Value, bool]:
+--- a/multiinterval/time_interval.py
++++ b/multiinterval/time_interval.py
+@@ -129,6 +129,7 @@
+ from multiinterval.cuts import flag
+ from multiinterval.cuts import is_numpy_time
+ from multiinterval.cuts import normalize_value
++from multiinterval.cuts import safe_repr
+ from multiinterval.cuts import shortened
+ from multiinterval.cuts import start_cut
+ from multiinterval.kernel import Size
+@@ -141,6 +142,7 @@
+ _DAY = 86400
+ _US = 10 ** 6
+ _NS = 10 ** 9
++_NAT = -2 ** 63  # the int64 count pandas keeps for `NaT`, so no Timestamp or Timedelta has it
+ _UNITS = {'s': 1, 'ms': 10 ** 3, 'us': _US, 'ns': _NS}
+ _CLOSED = {(True, True): 'both', (True, False): 'left', (False, True): 'right', (False, False): 'neither'}
+ 
+@@ -338,16 +340,6 @@
+     return shortened(_fraction_text(v))
+ 
+ 
+-def _bound_repr(x: Any) -> str:
+-    """`repr(x)` for an error message; pandas has none for an aware `Timestamp` outside 1..9999, shown in UTC"""
+-    try:
+-        return repr(x)
+-    except NotImplementedError:
+-        if not _is_timestamp(x):
+-            raise
+-        return f"{type(x).__name__}('{x.asm8}+00:00')"
+-
+-
+ def _read_bounds(read: Callable[[Any, bool], '_Bound'], start: Any, end: Any) -> Tuple['_Bound', '_Bound']:
+     """both bounds read by `read(x, is_start)`. a bound of a wrong type is a TypeError also beside a `NaT` start,
+     whose ValueError would hide it"""
+@@ -379,7 +371,7 @@
+     midnight, its own or the next by its flag, so a datetime and a date (which python does not order) compare"""
+     if s.cut.value > e.cut.value:
+         dates = any(isinstance(x, _dt.date) and not isinstance(x, _dt.datetime) for x in (start, end))
+-        raise ValueError(f'interval start {_bound_repr(start)} is after end {_bound_repr(end)}'
++        raise ValueError(f'interval start {safe_repr(start)} is after end {safe_repr(end)}'
+                          + (' as read (a date bound is a midnight: its own, or the next by its flag)' if dates else ''))
+     return (s.cut, e.cut) if s.cut < e.cut else ()
+ 
+@@ -767,6 +759,8 @@
+                              f'{self._pandas_name}; `seconds` gives it exactly')
+         whole = ns % 1000 == 0
+         try:
++            if ns == (_NAT * 1000 if whole else _NAT):
++                raise OverflowError('the count of NaT')
+             if whole:  # a whole microsecond: through datetime, unit 'us' (to year 9999)
+                 scalar = self._pandas_scalar(pd, self._out(v, 'seconds'))
+             else:
+@@ -878,13 +872,13 @@
+             return
+         if end is None:
+             if start_closed != end_closed:
+-                raise ValueError(f'half-open degenerate interval at {_bound_repr(start)}')
++                raise ValueError(f'half-open degenerate interval at {safe_repr(start)}')
+             end = start
+         def read(x: Any, is_start: bool) -> _Bound:
+             return _datetime_bound(x, is_start, start_closed if is_start else end_closed, tz)
+         s, e = _read_bounds(read, start, end)
+         if s.aware is not None and e.aware is not None and s.aware != e.aware:
+-            raise TypeError(f'cannot mix naive and aware ends: {_bound_repr(start)}, {_bound_repr(end)}')
++            raise TypeError(f'cannot mix naive and aware ends: {safe_repr(start)}, {safe_repr(end)}')
+         aware = s.aware if s.aware is not None else e.aware
+         cuts = _piece_cuts(s, e, start, end)
+         self._init(MultiInterval.from_cuts(cuts), aware, tz if tz is not None else s.tz or e.tz)
+@@ -1112,7 +1106,7 @@
+             return
+         if end is None:
+             if start_closed != end_closed:
+-                raise ValueError(f'half-open degenerate interval at {_bound_repr(start)}')
++                raise ValueError(f'half-open degenerate interval at {safe_repr(start)}')
+             end = start
+         def read(x: Any, is_start: bool) -> _Bound:
+             return _timedelta_bound(x, is_start, start_closed if is_start else end_closed)
+--- a/tests/test_time_pandas.py
++++ b/tests/test_time_pandas.py
+@@ -435,3 +435,43 @@
+               T.from_seconds(Fraction(2 ** 63 - 1, 10 ** 6)), T.from_seconds(-Fraction(2 ** 63 - 1, 10 ** 6)),
+               T(pd.Timedelta.max), T(pd.Timedelta.min)):
+         assert type(x).from_pandas(x.to_pandas()) == x
++
++
++@far_cases
++def test_a_number_or_a_flag_that_is_such_a_timestamp_is_a_type_error(x, seconds, shown):
++    """IV-86: the TypeError, not the NotImplementedError of the Timestamp's `repr` (pandas 3.0.5)"""
++    try:
++        shown = repr(x)  # a pandas that has learnt it
++    except NotImplementedError:
++        pass
++    flags = [lambda kw=kw, cls=cls, a=a: cls(a, **{kw: x})
++             for kw in ('start_closed', 'end_closed') for cls, a in ((M, 1), (D, dt(2024, 1, 1)), (T, td(1)))]
++    for f, message in [(lambda: M(x), 'expected a real number, got Timestamp: '),
++                       (lambda: M(0, x), 'expected a real number, got Timestamp: '),
++                       *((f, '_closed must be a bool, not Timestamp: ') for f in flags)]:
++        with pytest.raises(TypeError) as e:
++            f()
++        assert message + shown in str(e.value)
++
++
++def test_safe_repr_lets_another_types_error_through():
++    class NoRepr:
++        def __repr__(self):
++            raise NotImplementedError('mine')
++
++    with pytest.raises(NotImplementedError, match='mine'):
++        M(NoRepr())
++
++
++@pytest.mark.parametrize('x, limit', [
++    (T.from_seconds(-Fraction(2 ** 63, 10 ** 6)), 'Timedelta, below 2**63 microseconds; '),
++    (T.from_seconds(-Fraction(2 ** 63, 10 ** 9)), 'Timedelta, below 2**63 nanoseconds for an end finer'),
++    (D.from_seconds(-Fraction(2 ** 63, 10 ** 9)), 'Timestamp, 1677 to 2262 for an end finer'),
++    (D.from_seconds(-Fraction(2 ** 63, 10 ** 9), tz=UTC), 'Timestamp, 1677 to 2262 for an end finer'),
++    (D.from_seconds(-Fraction(2 ** 63, 10 ** 9), tz=SGT), 'Timestamp, 1677 to 2262 for an end finer'),
++], ids=['us', 'ns', 'naive', 'utc', 'sgt'])
++def test_to_pandas_of_the_count_pandas_keeps_for_nat(x, limit):
++    """IV-86: -2 ** 63 is NaT's count: it was an AssertionError (us) or pd.Interval's own ValueError (ns)"""
++    with pytest.raises(ValueError) as e:
++        x.to_pandas()
++    assert f'is past the range to_pandas() converts to a {limit}' in str(e.value)

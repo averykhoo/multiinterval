@@ -1,0 +1,2 @@
+cd "$(dirname "$0")/new"; export PYTHONPATH=$PWD
+/usr/local/bin/python -m pytest -q -p no:cacheprovider tests/test_autodiff*.py tests/test_nested_derivatives.py tests/test_gradient.py tests/test_solve.py tests/test_solver.py tests/test_warnings_threadsafe.py tests/test_errors.py tests/test_functions.py tests/test_ops_*.py tests/test_applicator.py tests/test_periodic*.py tests/test_reverse.py multiinterval README.md > ../pytest_new2.txt 2>&1; echo exit $? >> ../pytest_new2.txt

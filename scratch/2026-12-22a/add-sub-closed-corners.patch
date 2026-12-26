@@ -1,0 +1,15 @@
+diff --git a/multiinterval/applicator.py b/multiinterval/applicator.py
+index ca42b00..d215c2b 100644
+--- a/multiinterval/applicator.py
++++ b/multiinterval/applicator.py
+@@ -189,6 +189,10 @@ def evaluate_box(desc: OpDescriptor, box: Box) -> Optional[Piece]:
+     else:
+         corners = (tuple(e[0] if d > 0 else e[-1] for e, d in zip(ends, desc.monotone)),
+                    tuple(e[-1] if d > 0 else e[0] for e, d in zip(ends, desc.monotone)))
++        if desc.settle is not None and desc.rounded is None and len({isinstance(v, float) for p in box for v in (p[0], p[2]) if not is_infinite(v)}) == 2:
++            # `+` and `-` to nearest, floats and exact ends mixed: each corner rounds by its own type, so a closed one an
++            # ulp or less inside the monotone corner can end up further out: `[1/10, 0.1] + 1/5`
++            corners += tuple(corner for corner in product(*ends) if all(closed for _, closed, _ in corner))
+     lows: List[Any] = []
+     highs: List[Any] = []
+     for corner in corners:
