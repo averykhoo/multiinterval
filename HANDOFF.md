@@ -7,31 +7,17 @@ The banner is written at the first clean close by `context-engine banner set --s
 which puts a `## Banner (<session key>)` section before this note's first section. Do not
 write that heading by hand.
 
-## Banner (2026-12-22a)
+## Banner (2026-12-26a)
 
 - The context-engine is adopted (`.context-engine/env`, pin `8e253bb`, framework 0.6): the board, the decisions and
   the session ledger go through it; the old board rows are IV-1 to IV-22, found by their old names too.
-- 2.1.1 is on PyPI (2026-12-13). Session 2026-12-22a's work is on `master` since 2026-12-23 (`b8524f2`)
-  and is not released: that waits for the owner's go. Every publish gets the D-93 installed trial.
-- Session 2026-12-23c's work (IV-72, IV-81, IV-88, IV-90, IV-91, IV-95) is on `master` (D-167); the release of
-  2.2.0 waits for the owner's go (D-158, D-159).
-- IV-95 (approved in D-164): derivatives nest; built and verified.
-- IV-96 (D-168): built and verified, on `master` (ASK-12).
-- IV-97 (D-169, D-170): the Fable review of the library: built and verified, on `master`
-  (ASK-12). 38 of 44 confirmed findings fixed, 6 left on purpose; ci and fuzz green at `198c6c1`,
-  the full CORE-MATH check passed (2026-12-24, 0 mismatches). IV-98 came out of it.
-- Release 2.2.0: the owner pushes the tag from their own machine, the cloud cannot.
-- No decision awaits review: D-166 was accepted with that change (D-168).
-- IV-93 (D-171) and the two derivative warnings (D-172; IV-98 closed, IV-92 keeps the real fix): built and verified,
-  on `master` (ASK-16).
-- Left on the board: IV-75 (NOW only because NOW holds one; item 1, D-26's), IV-94 (after 2.2.0), IV-21 (the gmpy2 3
-  check only), IV-66, IV-92.
-- ASK-15 / D-173 (the Fable behaviour review): IV-99 to IV-102, IV-104 (a regression on `master` since IV-87),
-  IV-105 and the wide-`x` hull end of IV-75 are built and verified, on `master` since 2026-12-25 (ASK-16, used up).
-  ci, macos and fuzz x10 were green at `a6f0374`. For 3.0: IV-103.
-- 2.2.0 is ready to prepare and needs the owner's go; `CHANGELOG.md`'s Unreleased is written and checked. Before the
-  tag: `tools/coremath.py check` (`elementary` changed since `4751a05`, warning names only).
-- Owner's choices, not urgent: IV-106 (the solving double at an open end), IV-75 item 1 (D-26).
+- 2.2.0 is prepared and on `master` at `9f09e2a` (2026-12-26, ASK-19, used up): CORE-MATH clean, ci, fuzz x10, docs
+  and macos results in the last close. The owner pushes the tag `v2.2.0` on that commit from their own machine, the
+  cloud cannot. Until `publish.yml` has run, 2.1.1 is the newest on PyPI.
+- Once 2.2.0 is live: the installed trial (D-93), then close IV-108.
+- Next: IV-106 for 2.3.0 (D-175): to nearest, close an open end when its double is in the exact set.
+- Won't do (D-174): IV-103 (`MultiInterval(1) == 1` stays False); IV-75 and IV-107 closed unchanged.
+- Left on the board: IV-21 (the gmpy2 3 check only), IV-66, IV-92.
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
   lint (D-146).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the

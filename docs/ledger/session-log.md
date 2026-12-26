@@ -14,12 +14,38 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-26a · kind: open
+## 2026-12-26a · kind: close
 
-- **opened:** 2026-12-26T02:45:04+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-23c
+- **rows:** IV-94 (closed); IV-103 (closed: won't do); IV-75 (closed); IV-107 (closed); IV-106
+  (NEXT, for 2.3.0); IV-108 (open: the owner's tag, then the trial); D-174, D-175 (recorded); ASK-17
+  to ASK-19 (answered)
+- **receipts:**
+  - guards: not run locally (D-146): ci run 51898297467 and fuzz 51898297498 on master 9f09e2a
+    green; test_reverse.py 261 passed; tools/lint.sh green; context-engine lint clean
+  - read: orient, HANDOFF banner, D-26, D-40, D-47, D-155, IV-75, IV-94, IV-103, IV-106, IV-107,
+    docs/runbooks/release.md
+  - asked: none open: ASK-17 to ASK-19 were answered in chat
+  - granted: ASK-19
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+  - pushed: 11c90f2: records only (the close of 2026-12-23c), engine lint clean before it
+- **summary** (the owner digest):
+  - ASK-19 granted: "But yes let's file the objections into 103 and close it as won't do for those
+    reasons Then go do the rest of the things and get 2.2.0 ready for publication"
+  - 2.2.0 is prepared and on master at 9f09e2a (ASK-19, used up); ci, fuzz x10, docs and macos are
+    green there
+  - IV-94 is in it: the far hull of a periodic reverse op, about 1 s to 5 ms at 1e300, results
+    identical in a second agent's checks
+  - CORE-MATH on the release code: 17959805 inputs, 0 mismatches; the sdist and wheel hold the same
+    files as 2.1.1; type completeness 98.8%
+  - D-174: a set never equals a number (IV-103 won't be done, the README says so); IV-75 and IV-107
+    closed unchanged
+  - D-175: IV-106, an open end closes when its double is in the exact set, is 2.3.0's main change
+- **Still owed:**
+  - the owner pushes the tag v2.2.0 on 9f09e2a
+  - after publishing: the installed trial (D-93), then close IV-108
 - **start head:** 11c90f2023bab2e350171b14e3f59478b8630e87
-- **granted:** ASK-19
 
 ---
 
