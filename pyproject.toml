@@ -57,7 +57,7 @@ test = ["pytest", "hypothesis", "python-flint>=0.9", "gmpy2>=2.3,<3",
 # job red by itself; bump them on purpose. never a runtime dependency. numpy and pandas are here so the type checkers see
 # the optional integrations typed (gmpy2 is replaced by Any in [tool.pyrefly]; mypy ignores it). pyright is only for the
 # manual `pyright --verifytypes` check (docs/runbooks/release.md); lint.sh does not run it
-lint = ["ruff==0.17.7", "mypy==2.4.1", "pyrefly==1.5.3", "zizmor==1.33.1", "pyright==1.1.414", "numpy", "pandas"]
+lint = ["ruff==0.17.8", "mypy==2.4.1", "pyrefly==1.5.3", "zizmor==1.33.1", "pyright==1.1.414", "numpy", "pandas"]
 
 # the API reference site (tools/build_docs.py, .github/workflows/docs.yml; IV-55): pinned, as `lint` is. never a runtime dependency
 docs = ["pdoc==16.0.0"]
