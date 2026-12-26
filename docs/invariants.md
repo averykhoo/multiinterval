@@ -173,3 +173,10 @@ code changes. Ids are `RISK-n`, never reused.
 - **why not eliminated:** a simple repair gives a silent wrong infinity instead; the real one follows every chain rule
 - **control:** reduce: the derivative warnings of D-172 and the limits written in autodiff's docstring; OutwardMultiInterval holds the true value
 - **from:** IV-98, session 2026-12-23c
+
+## RISK-25: a solution at an int or Fraction closed end of x that rounds to a double just outside x can be missing where another part of the result is one double away
+
+- **affects:** users of to-nearest reverse ops with an exact end of x
+- **why not eliminated:** older than IV-109, 12 of about 3900 aimed cases; needs a rule for doubles x excludes
+- **control:** individual: README says the result can hold it, not that it does
+- **from:** IV-109, session 2026-12-26e

@@ -3,7 +3,7 @@ type: Task
 id: IV-113
 title: 'Release 2.3.0: IV-106 and IV-109; version, checks, tag, then the installed trial'
 brief: master, the tag and PyPI wait for the owner's go
-pri: NEXT
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-26e
