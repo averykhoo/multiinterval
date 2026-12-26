@@ -29,7 +29,11 @@ write that heading by hand.
 - Rules for gate, commit, push and CORE-MATH are `CLAUDE.md`'s. Before a commit, `tools/gate.py status
   --require commit`; before a push, `tools/prepush.sh` and a CI watcher after it.
 
-## Pushed state (2026-12-24; `git log origin/master..origin/claude/ecstatic-euler-uypenz` regenerates it)
+## Pushed state (2026-12-26; `git log origin/master..origin/claude/intelligent-ritchie-rlqc0v` regenerates it)
+
+- The work branch is `claude/intelligent-ritchie-rlqc0v` since 2026-12-26. It holds all of
+  `claude/ecstatic-euler-uypenz` (last commit `7bf8ed3`, its ci green), which was then deleted on the owner's word;
+  older records that name that branch mean this history.
 
 - `master` was fast-forwarded from `b617cc7` to the branch on 2026-12-24 on the owner's go (ASK-12): IV-96 and IV-97.
   ci and fuzz x10 were green on the branch for that code (`198c6c1`).
