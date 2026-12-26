@@ -97,6 +97,7 @@ from numbers import Real
 from typing import Any
 from typing import Callable
 from typing import Iterable
+from typing import Iterator
 from typing import NamedTuple
 from typing import Optional
 from typing import Sequence
@@ -799,10 +800,10 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
     walking inward from the piece's end
 
     the walk leaps over the branches whose rounded preimage misses the ray from the piece's end inward
-    (`_leap`, trig-rev-far): to nearest, every branch within half an ulp of the end rounds onto that one
-    double, which an open end does not hold (ulp/(2 pi) branches, 2**942 at 1e300), and past the doubles
-    onto ±inf, which a finite end never holds. it lands on the branch the step-by-step walk would reach
-    first, so the result is the same
+    (`_leap`, trig-rev-far; far out it starts at a guess of `_hints`, IV-94): to nearest, every branch within half
+    an ulp of the end rounds onto that one double, which an open end does not hold (ulp/(2 pi) branches, 2**942
+    at 1e300), and past the doubles onto ±inf, which a finite end never holds. it lands on the branch the
+    step-by-step walk would reach first, so the result is the same
 
     the branches may also all round outside the piece (IV-74): to nearest, over a gap between two far
     doubles, or past MAX, each rounds onto a double (or ±inf) the piece does not hold. so the walk ends, empty, at
@@ -858,7 +859,7 @@ def _periodic_hull(fn: _Periodic, c: Cuts, part: Cuts, first: Optional[int], las
         return preimages[k]
 
     def walk(k: int, step: int, ray: Cuts, back: Cuts) -> Cuts:
-        k = _leap(lambda j: not kernel.intersection(preimage(j), ray), k, step)
+        k = _leap(lambda j: not kernel.intersection(preimage(j), ray), k, step, _hints(fn, k, step, ray))
         while kernel.intersection(preimage(k), back) or kernel.intersection(preimage(k + step), back):
             found = kernel.intersection(preimage(k), part)
             if found:
@@ -916,7 +917,32 @@ def _to_own_ends(fn: _Periodic, c: Cuts, part: Cuts, hull: Cuts) -> Cuts:
 _PAST_DOUBLES = 2 ** 1026 + 4
 
 
-def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
+def _hints(fn: _Periodic, k: int, step: int, ray: Cuts) -> Iterator[int]:
+    """
+    guesses for `_leap`, largest first, of how many branches from k on round onto doubles outside the ray: those
+    up to the middle of the ray's first gap between doubles, and of its second, less 4. none below 2**60, where
+    there are few, or past the doubles. `_leap` checks a guess before it uses it, so it sets only the speed (IV-94)
+
+    a generator: nothing is computed unless `_leap` has a branch to pass
+    """
+    try:
+        d = float(ray[0 if step == 1 else -1].value)
+    except OverflowError:  # an exact end past the doubles
+        return
+    if math.isinf(d) or abs(d) < 2.0 ** 60:
+        return
+    guesses = []
+    for _ in range(2):
+        following = math.nextafter(d, step * INF)  # inward
+        if math.isinf(following):
+            break
+        middle = (Fraction(d) + Fraction(following)) / 2
+        guesses.append(abs(elementary.floor_over_pi(middle, fn.offset)[0] - k) - 4)
+        d = following
+    yield from (n for n in reversed(guesses) if n > 1)
+
+
+def _leap(misses: Callable[[int], bool], k: int, step: int, hints: Iterable[int] = ()) -> int:
     """
     the first branch from k on (in the direction `step`) that `misses` does not hold for, or one before
     it: `misses(j)` says branch j's rounded preimage misses the ray from the piece's end inward, so it
@@ -932,6 +958,9 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     never after it, and over all j so does "j and j + step both miss". the ray is closed at its
     infinite end: past the doubles a branch rounds onto that infinity, which must not count as missing
 
+    a hint is a guess at how far the gallop will get: the first at which both miss starts it there, any other is
+    dropped. by the above, the branch returned is the same for any hints (IV-94)
+
     from `_PAST_DOUBLES` on, every branch of one parity and sign of j rounds alike, whatever j is, so the gallop starts
     there: for an x that ends at 10**10000 it had 10**10000 branches to double its way over (IV-75)
     """
@@ -944,8 +973,14 @@ def _leap(misses: Callable[[int], bool], k: int, step: int) -> int:
     if k * step < 0 and abs(k) > _PAST_DOUBLES:  # inward from past the doubles: every branch there misses as k does
         k += (abs(k) - _PAST_DOUBLES) * step
         high = _PAST_DOUBLES // 2  # the first that may not miss is about 2 pi times nearer to 0
+    else:
+        for n in hints:
+            if both(n):
+                low, high = n, n + 1
+                break
+    start = low
     while both(high):
-        low, high = high, 2 * high
+        low, high = high, start + 2 * (high - start)
     while high - low > 1:
         middle = (low + high) // 2
         if both(middle):

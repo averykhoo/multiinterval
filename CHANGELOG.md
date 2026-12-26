@@ -202,6 +202,9 @@ where a bullet says otherwise.
 * reverse ops: quadratic in the pieces for a bounded `x` no more (`abs_rev` with 2400 pieces 0.05 s, was 3.7 s; IV-97),
   and `sin_rev`, `cos_rev` and `tan_rev` no longer slow down with how far past the doubles `x` ends (`sin_rev(0.5,
   MultiInterval(0, 10**10000))` took over 20 s, now about 0.2 s; IV-75).
+* `sin_rev`, `cos_rev` and `tan_rev` to nearest over an `x` that ends far out: `sin_rev(0.5, x)` for `x` from -1e300
+  to 1e300, both ends open, takes about 5 ms, was about 1 s, and to 1e50 about 2 ms, was 60 ms (one run each, on a
+  busy 4-core machine). same results (IV-94).
 * `minimum` and `maximum` of sets of many pieces: 100 by 100 pieces 0.2 ms, was 66 ms (IV-79).
 * `acot` and `acoth` of a huge exact number answer at once: `OutwardMultiInterval(2**3000000).acot()` is `(0.0,
   5e-324)`, was `(-5e-324, 5e-324)` with a `PrecisionLimitWarning`, and `acoth` took half a minute (IV-97).
@@ -296,6 +299,8 @@ other:
   changed (IV-77, IV-89).
 * the README says what works between sets and a pandas `Series` or `DataFrame` (IV-86), and which functions a `Dual`
   does not have and what the third field of `size` counts (IV-97).
+* the README says that `==` compares sets, so `MultiInterval(1) == 1` is `False`, and names `eq_pointwise` and `in`
+  (D-174).
 
 ## 2.1.1 (2026-12-13)
 

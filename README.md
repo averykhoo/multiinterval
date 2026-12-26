@@ -127,7 +127,9 @@ Interval(float('-inf'), float('inf'))
   `.NEITHER` for an empty operand; `repr` evaluates back, `print` shows the bare name); `before after adjoins overlaps contains within` return bool; `allen()` gives the Allen
   relation of two contiguous sets, and `allen_matrix()` and `allen_relations()` that of every pair
   of pieces, as a matrix or as the set of relations holding; `weakly_less()` and `strictly_less()` are 1788's interval orders, on the ends (the
-  hull's), and return bool. `==` is structural and `MultiInterval` is hashable and immutable
+  hull's), and return bool. `==` asks whether two sets are the same, so `MultiInterval(1) == 1` is `False`, as
+  `{1} == 1` is; `eq_pointwise(1)` compares values and `1 in x` asks membership. `MultiInterval` is hashable and
+  immutable
 * **arithmetic**: `+ - * /`, `reciprocal()`, `abs`, `**`, `%`, `//`, `divmod`,
   `minimum()`, `maximum()`, `fma()`, for every sign combination including zero-crossing and
   infinite operands. a result is

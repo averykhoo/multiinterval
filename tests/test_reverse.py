@@ -1817,6 +1817,42 @@ def test_trig_rev_far_x_leaps_from_the_edge_of_the_doubles(monkeypatch, name, di
             assert far == TRIG[name](M(0.5), M(*((0, 10 ** 320) if x.sup else (-10 ** 320, 0))))
 
 
+# IV-94: from far out `_leap` starts at a guess of `_hints`, which it checks first: the guess sets the speed only
+
+
+@given(k=st.integers(-10 ** 6, 10 ** 6), step=st.sampled_from([1, -1]), shift=st.sampled_from([0, 1]),
+       n=st.one_of(st.integers(0, 50), st.integers(0, 2 ** 200)), data=st.data())
+def test_leap_returns_the_same_branch_for_any_hints(k, step, shift, n, data):
+    """`misses` holds for the first n branches from k on (one more on one parity): any guesses, right, wrong or
+    negative, give the branch that none gives"""
+    def misses(j):
+        off = (j - k) * step
+        return off < n + (shift if off % 2 else 0)
+    guess = st.one_of(st.integers(-10, 10).map(lambda d: n + d), st.integers(-2 ** 20, 2 ** 210))
+    hints = data.draw(st.lists(guess, max_size=3), 'hints')
+    assert reverse._leap(misses, k, step, hints) == reverse._leap(misses, k, step)
+
+
+def _open(lo, hi):
+    return M.from_cuts(one(lo, hi, False, False))
+
+
+@pytest.mark.parametrize('x, want', [
+    (_open(-1e50, 1e50), (-9.999999999999999e49, 9.999999999999999e49)),
+    (_open(-1e300, 1e300), (-9.999999999999999e299, 9.999999999999999e299)),
+    (_open(-10 ** 300, 10 ** 300), (-9.999999999999999e299, 9.999999999999999e299)),
+    (_open(1e19, 1e300), (1.0000000000000002e19, 9.999999999999999e299)),
+], ids=['1e50', '1e300', 'exact 10**300', '1e19 to 1e300'])
+@pytest.mark.parametrize('name', ['sin', 'cos', 'tan'])
+def test_trig_rev_far_hull_ends_in_few_branches(monkeypatch, name, x, want):
+    """a far hull of floats to nearest takes a few dozen branches: the gallop without `_hints` took about 790 at
+    1e50 and 6600 at 1e300 (IV-94)"""
+    _bounded_branches(monkeypatch, 100)
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore', HullWarning)
+        assert TRIG[name](M(0.5), x) == M(*want)
+
+
 def test_no_warning_of_an_empty_operand_at_an_open_tie(recwarn):
     """IV-75: x starts just past a tie, so no point of it rounds down; asking an op about none warned of `abs`"""
     d = 1.5
