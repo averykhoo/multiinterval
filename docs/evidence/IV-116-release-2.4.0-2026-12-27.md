@@ -37,3 +37,10 @@ Corrected there: `du` is used as it is where it is no Dual. Against the closed f
 sums, both of `derivative` and `gradient`, points and intervals, bare and decorated: the old code raised on 295 of 1814,
 the new on 0 of 5080, all of which enclose the true value. Pinned: the fuzz's case and
 `test_a_third_derivative_of_a_far_power` (7 failures with the old code).
+
+## green, on `master`, not published
+
+`f215273`: `ci` 52163327341 and `fuzz` 52163327354 green on the work branch, then `master` moved from `20b9576` to it
+(ASK-21). The sdist and wheel built from its tracked files pass `twine check` and hold only the package, its licence,
+README, changelog and metadata. Extra local fuzz (x10) of the derivative and reverse test files: 853 passed. `master`'s
+own runs: `ci` 52173954315, `fuzz` 52173954269. The tag `v2.4.0` goes on `f215273` and waits for the owner's go.
