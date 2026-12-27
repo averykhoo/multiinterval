@@ -7,7 +7,7 @@ The banner is written at the first clean close by `context-engine banner set --s
 which puts a `## Banner (<session key>)` section before this note's first section. Do not
 write that heading by hand.
 
-## Banner (2026-12-27b)
+## Banner (2026-12-27c)
 
 - The context-engine is adopted (`.context-engine/env`, pin `8e253bb`, framework 0.6): the board, the decisions and
   the session ledger go through it; the old board rows are IV-1 to IV-22, found by their old names too.
@@ -15,6 +15,8 @@ write that heading by hand.
   `docs/evidence/IV-113-release-2.3.0-2026-12-27.md`. It holds IV-106 (D-175) and IV-109 (D-176).
 - On `master` since 2026-12-27 (`4a58ba2`), in no release yet: IV-115 (D-177) and IV-112, the speed of open ends:
   `docs/evidence/IV-112-build-2026-12-27.md`.
+- On the work branch, not on `master` yet: IV-110 (D-178), the short README, the guide page of the docs site and
+  `help()` texts: `docs/evidence/IV-110-build-2026-12-27.md`. No behaviour change.
 - Won't do (D-174): IV-103 (`MultiInterval(1) == 1` stays False); IV-75 and IV-107 closed unchanged.
 - The cloud cannot push a tag or delete a branch (403): the owner's desktop session does.
 - The pinned CORE-MATH files are also in this repo's GitHub release `coremath-284b3b0`, for when gitlab.inria.fr is

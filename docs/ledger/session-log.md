@@ -4,12 +4,33 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-27c · kind: open
+## 2026-12-27c · kind: close
 
-- **opened:** 2026-12-27T08:54:02+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-27b
-- **start head:** b5e63c987d1112465f5e98c82910c71b1fb6247d
 - **tasks:** IV-110
+- **rows:** IV-110 (closed)
+- **receipts:**
+  - guards: gate on d5be004: 27878 passed, 10562 passed; docs phase green on 137d1af, docstrings
+    only since; context-engine lint: clean
+  - read: HANDOFF.md, IV-110, D-178
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+  - pushed: b5e63c9: handoff and close records only, markdown; its ci was green afterwards
+- **summary** (the owner digest):
+  - IV-110 built: README 592 to 97 lines, the detail in a doctested guide page on the docs site
+    (D-178, owner)
+  - help() texts for the bare public methods; the nine rounding reverse functions say when a float x
+    gives {}
+  - changelog upgrade notes in plain words; tests and layout notes moved to CONTRIBUTING.md
+  - no behaviour change: the code without docstrings is identical; verified by a second agent, its 8
+    findings fixed
+- **Still owed:**
+  - ci and fuzz on the work branch with IV-110, pushed at this close and watched
+  - master's fuzz on 4a58ba2, still running
+  - the owner's go for master with IV-110, then a release with IV-115, IV-112 and IV-110
+  - the owner's look at D-177
+  - ASK-26 in context-engine: the owner's laptop copies
+- **start head:** b5e63c987d1112465f5e98c82910c71b1fb6247d
 
 ---
 
