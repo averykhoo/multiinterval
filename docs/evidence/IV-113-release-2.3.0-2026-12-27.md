@@ -6,8 +6,10 @@ ACTIVE-PLAN (IV-113), until the installed trial is in. Release code: `a28fc25` o
   all green.
 * sdist and wheel built from the tracked files: 27 modules, `py.typed`, licence, README, changelog and packaging files,
   nothing else. `pyright --verifytypes`: 98.8%, as before.
-* CORE-MATH: not run on this code when this was written (last full check `20ad57a`); IV-106 changed `rounding.py` and
-  `applicator.py`.
+* CORE-MATH full check at `609c1ed` (the same code; 2026-12-27): 17959805 inputs, 3 directions, 0 mismatches, 2121 s at
+  4 jobs. gitlab.inria.fr answered "busy server" for over an hour, so the pinned files came from this repo's release
+  `coremath-284b3b0` (owner's idea; a copy made from the laptop's cache), all 24 with the manifest's sha256. The tool does
+  not know that copy yet.
 
 ## `master`'s red fuzz run (51967514907 at `a0ff6c6`, the 2.2.0 code)
 
