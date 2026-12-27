@@ -4,13 +4,34 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-27b · kind: open
+## 2026-12-27b · kind: close
 
-- **opened:** 2026-12-27T03:08:18+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-27a
-- **start head:** 2c6a66c3ca95a276a767a24ea3c7d1601312f989
-- **granted:** ASK-20
 - **tasks:** IV-115, IV-112
+- **rows:** IV-115 (closed); IV-112 (closed); IV-110 (NOW)
+- **receipts:**
+  - guards: fuzz x10 on 25dc7ac: 38435 passed, 0 failed, 0 errors, 0 skipped; floor 34415; ci green
+    on 4a58ba2; CORE-MATH 0 mismatches; context-engine lint: clean
+  - read: HANDOFF.md, IV-115, IV-112, D-175, D-176
+  - asked: none (no ASK open)
+  - granted: ASK-20
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - IV-115 fixed and IV-112 built, on the owner's "Okay to both"; both on master at 4a58ba2, in one
+    push
+  - D-177 (agent's call, PROVISIONAL): a 0 taken as a limit beside a float is a float, outward too;
+    atan2 left as it is
+  - open float ends: 30 to 60% less time than in 2.3.0, reverse ops a fifth to a third less;
+    sqr_rev, sin_rev, expand unchanged
+  - an old crash of mul_rev (unbounded set, bound outside the float range) is fixed too
+  - IV-110 (first-user docs) moved to NOW by the agent, provisional: the owner may pick another
+- **Still owed:**
+  - master's ci, macos and fuzz on 4a58ba2, being watched
+  - the owner's word on a release with IV-115 and IV-112
+  - the owner's look at D-177
+  - ASK-26 in context-engine: the owner's laptop copies
+- **start head:** 2c6a66c3ca95a276a767a24ea3c7d1601312f989
 
 ---
 
