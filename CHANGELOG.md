@@ -4,10 +4,13 @@
 
 what can change for your code, by release; each release's section has the details.
 
+* **2.4.0**: a 0 that comes from a float 0 at `0 * inf` or `0 / 0` is a float, no longer the exact `0`, in
+  `OutwardMultiInterval` and in `//`, `divmod`, `derivative` and `newton` of both classes: a later op with an exact
+  number can give an enclosure where it gave an exact value. operations on open float ends are faster.
 * **2.3.0**: with a float operand, a reverse operation (`mul_rev`, `sqr_rev`, ...) asked about an `x` that only
   reaches a rounded solution (the single point, or an interval ending at that double) no longer returns that double:
   a point `x` gives `{}`. some float results gain a closed end. operations on open float ends are slower (partly won
-  back since: see "Unreleased").
+  back since: see 2.4.0).
 * **2.2.0**: needs python 3.12.5 or later; a `Dual` kept from an old derivative raises; numpy time types are refused
   as numbers; a naive and an aware time set with no finite end raise `TypeError` together, and `to_pandas()` raises
   `ValueError` where it would have moved an end; `newton` and `solve` check their limits; there are new warnings and
@@ -15,12 +18,8 @@ what can change for your code, by release; each release's section has the detail
 * **2.1.1 and 2.1.0**: with floats and exact numbers mixed, some ends are exact where they were rounded.
 * **2.0.0**: a rewrite of v1: see "changed from v1" and "removed".
 
-## Unreleased
+## 2.4.0 (2026-12-27)
 
-* documentation, no change in behaviour: the README is short, and the detail is in a new
-  [guide](https://averykhoo.github.io/multiinterval/guide.html); public methods that showed nothing in `help()` have a
-  description; the reverse operations say that a float point `x` can give the empty set; and how to format ends, and
-  which `str` outputs cannot be read back, are written down.
 * `OutwardMultiInterval`: a 0 that `*` or `/` takes from a float 0 at `0 * inf` or `0 / 0` is a float. it was
   the exact `0`: `(-inf, -2.0) * 0.0` was `[0]` and is now `[0.0]`, as with finite ends and in `MultiInterval`. the
   numbers and flags are the same, but a later op with an exact number sees the difference: `x.fma(0.0, Fraction(1, 3))`
@@ -35,6 +34,10 @@ what can change for your code, by release; each release's section has the detail
 * `mul_rev` with an unbounded `b` no longer raises where a bound of `x` or `c` is outside the float range:
   `mul_rev([1.0, inf), [0.0, 1.0], [Fraction(1, 10**400), 1])` raised `ValueError: nan is not a point of the extended
   reals`, and a huge bound raised `OverflowError`
+* documentation, no change in behaviour: the README is short, and the detail is in a new
+  [guide](https://averykhoo.github.io/multiinterval/guide.html); public methods that showed nothing in `help()` have a
+  description; the reverse operations say that a float point `x` can give the empty set; and how to format ends, and
+  which `str` outputs cannot be read back, are written down.
 
 ## 2.3.0 (2026-12-27)
 
@@ -93,7 +96,7 @@ whose result reaches no end of `x`, and calls without `x`, are about as before.
   give a `PrecisionLimitWarning` for it
 * the cost of that, measured on small calls: with open float ends, `+ - * /` take about twice as long, the elementary
   functions up to 3 times and the reverse ops up to about 3.5 times. with closed ends, up to about 20% longer, and
-  `expand` 55% (partly won back since: see "Unreleased")
+  `expand` 55% (partly won back since: see 2.4.0)
 
 ## 2.2.0 (2026-12-26)
 
