@@ -25,3 +25,4 @@ Release 2.3.0: IV-106 and IV-109; version, checks, tag, then the installed trial
 ## Log
 
 - 2026-12-26e (claude-code/claude-opus-5-6): Checks before the tag: docs/evidence/IV-113-release-2.3.0-2026-12-27.md. master's red fuzz (a0ff6c6) is a wrong test oracle, corrected in d09eff1. Worth pinning that sin_rev case as an example with the next code change.
+- 2026-12-26e (claude-code/claude-opus-5-6): Owner, 2026-12-27, asked about the CORE-MATH check and the release (master, then the tag v2.3.0 from the desktop, which publishes to PyPI): "Yes test everything then push to master then release".
