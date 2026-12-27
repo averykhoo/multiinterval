@@ -2,8 +2,8 @@
 type: Task
 id: IV-118
 title: newton over an unbounded X can return thousands of unproved roots where f overflows
-brief: not wrong (StepLimitWarning), but the answer drowns in junk
-pri: SOMEDAY
+brief: 'before 2.4.0 (owner): drop slivers beside a proved zero, unite abutting unproved pieces; design what is returned'
+pri: NEXT
 state: open
 deps: []
 source: session 2026-12-27d
