@@ -1,5 +1,15 @@
 # changelog
 
+## Unreleased
+
+* `OutwardMultiInterval`: a 0 that `*` or `/` takes from a float 0 at `0 * inf` or `0 / 0` is a float (IV-115). it was
+  the exact `0`: `(-inf, -2.0) * 0.0` was `[0]` and is now `[0.0]`, as with finite ends and in `MultiInterval`. the
+  numbers and flags are the same, but a later op with an exact number sees the difference: `x.fma(0.0, Fraction(1, 3))`
+  for that `x` was the exact `[1/3]` and is now the enclosure `(0.3333333333333333, 0.33333333333333337)`
+* the same in what divides or multiplies outward inside. `//` and `divmod`, in both classes: `[0.0] // [0, 3]` was `[0]`
+  and is now `[0.0]`. `derivative` and `newton` of an f with a float 0 in it, over a set out to infinity or a quotient
+  at 0: an exact slope can now be its enclosure, as it was over a bounded set
+
 ## 2.3.0 (2026-12-27)
 
 ### upgrade note: some reverse op calls that returned a point now return `{}`

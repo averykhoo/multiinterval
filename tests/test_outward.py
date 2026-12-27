@@ -320,9 +320,44 @@ _TINY = Fraction(1, 10 ** 400)
              Fraction(5, 3), 0, 0)),
     # a point one end of which an exact corner gives (D31): 2.1.0 split `hypot(10**-400, {0, [4.2e-257, 7.0]})`
     ('hypot', (M(_TINY).cuts, kernel.union(M(0).cuts, M(4.2e-257, 7.0).cuts), 0, 0)),
+    # IV-115: 0.0 times an unbounded set was the exact [0] outward (master's fuzz at f5f6181)
+    ('fma', ((Cut(-INF, Side.ABOVE), Cut(-2.0, Side.BELOW)), 0.0, Fraction(1, 3), 0)),
 ])
 def test_nearest_lies_in_the_closure_of_outward_examples(name, operands):
     check_nearest_in_the_closure(name, operands)
+
+
+def zero_types(cuts):
+    return [type(cut.value) for cut in cuts if cut.value == 0]
+
+
+@pytest.mark.parametrize('op', [operator.mul, operator.truediv])
+def test_a_zero_is_a_float_in_both_classes_or_in_neither(op):
+    """a 0 of `*` and `/` is exact only where exact ends give it (D-31), also where it is the limit at `0 * inf` or
+    `0 / 0`, which outward took exactly and left exact (IV-115): every pair of pieces with these ends"""
+    ends = [-INF, -2.0, 0.0, 0, Fraction(1, 3), INF]
+    pieces = {repr(p): p for lo in ends for hi in ends for lc in (True, False) for hc in (True, False)
+              if lo < hi or lo == hi and type(lo) is type(hi) and lc and hc
+              for p in [kernel.normalize([kernel.piece(lo, hi, lc, hc)])]}.values()
+    with warnings.catch_warnings():
+        warnings.simplefilter('ignore')
+        for a in pieces:
+            for b in pieces:
+                nearest, outward = (op(cls.from_cuts(a), cls.from_cuts(b)).cuts for cls in (M, O))
+                assert zero_types(nearest) == zero_types(outward), (format_cuts(a), format_cuts(b))
+
+
+def test_a_zero_a_float_gives_is_a_float_outward():
+    below = O(-INF, -2.0, start_closed=False, end_closed=False)
+    assert format_cuts((below * 0.0).cuts) == '[0.0]'
+    assert format_cuts((below * 0).cuts) == '[0]'  # no float gives it
+    assert format_cuts((O(0.0) / O(0.0, 2.0)).cuts) == '[0.0]'
+    third = Fraction(1, 3)
+    enclosure = (Cut(1 / 3, Side.ABOVE), Cut(math.nextafter(1 / 3, 1), Side.BELOW))
+    assert below.fma(0.0, third).cuts == enclosure == O(-3.0, -2.0).fma(0.0, third).cuts
+    for cls in (M, O):  # `//` reads its types off the outward quotient
+        assert format_cuts((cls(0.0) // cls(0, 3)).cuts) == '[0.0]' == format_cuts((cls(0.0) // cls(1, 3)).cuts)
+        assert format_cuts((cls(0) // cls(0, 3)).cuts) == '[0]'
 
 
 def test_a_negative_power_rounds_once():

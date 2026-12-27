@@ -263,8 +263,11 @@ def evaluate_box(desc: OpDescriptor, box: Box) -> Optional[Piece]:
         # no value here: the limit along each non-degenerate edge leaving the corner
         for i, d in enumerate(dirs):
             if d:
-                limit = _value(desc, _put(args, i, _stand_ins(box[i])[0]), _put(dirs, i, 0))
+                beside = _put(args, i, _stand_ins(box[i])[0])
+                limit = _value(desc, beside, _put(dirs, i, 0))
                 if limit is not None:
+                    if limit == 0 and _rounds(beside):
+                        limit = 0.0  # a float's 0 is a float outward too, as at a corner: `(-inf, -2.0) * 0.0` (IV-115)
                     lows.append(limit)
                     highs.append(limit)
     if not lows:
