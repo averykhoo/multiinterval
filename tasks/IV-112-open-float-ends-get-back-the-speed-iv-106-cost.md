@@ -32,3 +32,4 @@ docs/evidence/IV-106-build-2026-12-26.md; multiinterval/functions.py, reverse.py
 ## Log
 
 - 2026-12-26e (claude-code/claude-opus-5-6): IV-109 (D-176) adds a cost of its own, also for here: each end of x that a result reaches is asked about. Small calls 1 to 5 times as long; abs_rev over 2400 pieces 0.47 s (was 9 ms), pow_rev1 over 1000 Fraction pieces 2.0 s (was 23 ms), linear in the pieces. No safe cheap cut was found; table in docs/evidence/IV-109-build-2026-12-26.md.
+- 2026-12-26e (claude-code/claude-opus-5-6): With the next code change, pin the sin_rev case that master's fuzz found at a0ff6c6 (test_far_hull_ends.py; inputs in docs/evidence/IV-113-release-2.3.0-2026-12-27.md).

@@ -36,6 +36,8 @@ write that heading by hand.
   older records that name that branch mean this history. `archive/cloud-2026-12-26` is kept: the only copy of 409
   scratch notes and scripts and of 48 agent draft commits; never to be merged. The cloud cannot delete a branch (403).
 
+- `master` was fast-forwarded to `f5f6181` on 2026-12-27 on the owner's go: 2.3.0. its fuzz run at `a0ff6c6` is red: a
+  wrong test oracle, corrected in 2.3.0 (the evidence doc above).
 - `master` was fast-forwarded from `b617cc7` to the branch on 2026-12-24 on the owner's go (ASK-12): IV-96 and IV-97.
   ci and fuzz x10 were green on the branch for that code (`198c6c1`).
 - `master` up to `9e4d0cc` (all its runs green) holds all work up to session 2026-12-23b: session 2026-12-22a's
@@ -58,8 +60,8 @@ write that heading by hand.
 
 - 2.2.0 is on PyPI (2026-12-26, tag `v2.2.0` at `9f09e2a`, IV-108): the installed trial and the fresh-user trial are
   in `docs/evidence/IV-108-release-2.2.0-2026-12-26.md`. The cloud cannot push a tag: the owner's desktop did.
-- 2.3.0 (IV-113) holds IV-106 (D-175) and IV-109 (D-176): built, and green in ci, macos and fuzz x10 at `a28fc25`. what
-  is left waits for the owner's go: `master`, the tag `v2.3.0` (from the desktop), then the installed trial (D-93).
+- 2.3.0 is on PyPI (2026-12-27, tag `v2.3.0` at `f5f6181`, IV-113): IV-106 (D-175) and IV-109 (D-176). its checks and
+  both trials: `docs/evidence/IV-113-release-2.3.0-2026-12-27.md`.
 
 ## Where things live
 

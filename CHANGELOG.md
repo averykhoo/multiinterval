@@ -21,9 +21,9 @@ return `{}`:
 `tan_rev` over all the reals that is a hull, so give the `x` around the point:
 `cos_rev(0.0, MultiInterval(1.0, 2.0)) & MultiInterval(math.pi/2)`.
 
-what this takes out is only at the ends of `x`. `OutwardMultiInterval`, operands with no float among them and calls
-without `x` are as before. a closed solution still gives its double (`mul_rev(3.0, 1.0, MultiInterval(1/3, 1.0))`), and
-a part of the answer that rounds wholly onto one double can still be that double (D-26). one point can be new: with a
+what this takes out is only at the ends of `x`. it does not change `OutwardMultiInterval`, operands with no float among
+them or calls without `x` (a call without `x` can still gain a closed end from IV-106, below). a closed solution still
+gives its double (`mul_rev(3.0, 1.0, MultiInterval(1/3, 1.0))`), and a part of the answer that rounds wholly onto one double can still be that double (D-26). one point can be new: with a
 removed double out of the way, D-26's point at the next double can be found (the two fixes below add or remove points
 too). the hull of a periodic op over a wide `x` can start or end further in. where it cannot be decided within the work
 budget, the double stays, with a `PrecisionLimitWarning`.

@@ -5,7 +5,7 @@ title: To nearest, a reverse op checks x first, then rounds (IV-109), in 2.3.0
 actor: owner
 decided: 2026-12-26
 session: 2026-12-26e
-decision_status: ACCEPTED
+decision_status: BUILT
 body_sha: sha256:07099c52a73d6a349e8de70216ef1850eae6d7ebadc7cb990e2ea47009ccd5cf
 ---
 

@@ -5,7 +5,7 @@ title: To nearest, an open end closes when its double is in the exact set (IV-10
 actor: owner
 decided: 2026-12-26
 session: 2026-12-26a
-decision_status: ACCEPTED
+decision_status: BUILT
 answers: ASK-18
 body_sha: sha256:99c4211fda439ffdfb9a78d4e9b91e9f5f9a00dfcd30a30308cf327b52094501
 ---
