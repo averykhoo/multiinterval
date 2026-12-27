@@ -12,3 +12,17 @@ Holds IV-115 (D-177), IV-112 and IV-110 (D-178). Owner, asked to push IV-110 to 
 * CORE-MATH: the full check at `25dc7ac` (17959805 inputs, 0 mismatches) still holds: the scalar evaluator changed
   only in docstrings since.
 * `pyright --verifytypes` on the installed wheel: 98.8%, as before.
+* `master`'s own runs at `20b9576`: `ci` 52127375778 and `fuzz` 52127375899 green.
+* with the new guide (IV-117), `ci` 52134726779 at `f7c0597` green; `fuzz` 52134650264 at `f0df4ad` red: 38448 passed,
+  1 failed, a wrong test oracle.
+
+## the red fuzz run
+
+`test_far_hull_ends.py::test_the_hull_against_mpfr[sin]`: `sin_rev(c, x)` for `c` the union of `(-1/2, 0)` and `(0.0,
+1.0]` and `x` from the float -1.1307821214581662e+74 to an int equal to the float -1.130782121458166e+74. 2.3.0 gives the
+same answer. Value and flag agreed; the library's upper end is the int, the test wanted the float. The library is right:
+a later branch's float solution rounds onto `x`'s exact end, and an end reached by an exact and a float value of one
+number is exact (D-31). The oracle's intersection had the int, but its step that closes the end used its own float
+copy. Corrected in the test, the case pinned (`NEXT_CLOSES_EXACT`): the old oracle fails it, the new one passes it and
+still catches a result with the float. 4947 random cases of this shape (4 seeds, exact ends equal to doubles): 0
+differences.

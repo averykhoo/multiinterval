@@ -88,6 +88,11 @@ NEXT_CLOSES_HIGH = ('cos', _piece(0.9999999999999999, 1.0, False), M(26626639140
 IMAGE_END = ('sin', _piece(F(-1, 2), 0, False, False) | _piece(0.0, 1.0, False),
              M(-4.102918456915194e+16, -4.102918456914493e+16))
 
+# a later branch's float solution meets x's exact end of the same number: the end is that exact number (D-31, a tie), which
+# the oracle's flag alone lost (the fuzz at f0df4ad, a wrong oracle then)
+NEXT_CLOSES_EXACT = ('sin', _piece(F(-1, 2), 0, False, False) | _piece(0.0, 1.0, False),
+                     M(-1.1307821214581662e+74, int(-1.130782121458166e+74)))
+
 # not far out: the solutions of the last branch in x lie wholly in the slack of the rounding, a period short of 7000
 NEAR = 'sin', _piece(0.5068854299491697, F(9, 10), False), M(0, 7000)
 
@@ -189,8 +194,9 @@ def _check(name, c, x):
     hull = kernel.hull(kernel.union(expected, *solution_ends))
     after = kernel.union(*later)
     for cut in (hull[0], hull[-1]):  # the flag alone: an open end that a later branch holds is closed
-        if kernel.contains_point(after, cut.value):
-            hull = kernel.union(hull, kernel.normalize([kernel.piece(cut.value, cut.value)]))
+        held = kernel.intersection(after, kernel.normalize([kernel.piece(cut.value, cut.value)]))
+        if held:  # in the branch's own type: x's exact end met by a float solution is exact (D-31, a tie)
+            hull = kernel.union(hull, held)
     for cut in (hull[0], hull[-1]):  # D-175: an open end whose double is a solution in x is closed
         d = cut.value
         if isinstance(d, float) and math.isfinite(d) and kernel.contains_point(x.cuts, d) and _solves(name, c, d):
@@ -257,9 +263,9 @@ def test_the_hull_against_mpfr(name, data):
 
 
 @pytest.mark.parametrize('case', [ONE_PIECE, SEVERAL, IN_NO_BRANCH, FEW_DOUBLES, NEXT_CLOSES_LOW, NEXT_CLOSES_HIGH,
-                                  IMAGE_END],
+                                  NEXT_CLOSES_EXACT, IMAGE_END],
                          ids=['one piece', 'several', 'in no branch', 'a few doubles', 'next closes low', 'next closes high',
-                              'image end'])
+                              'next closes at an exact end', 'image end'])
 def test_the_examples_against_mpfr(case):
     pytest.importorskip('gmpy2')
     _check(*case)
