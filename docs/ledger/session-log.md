@@ -4,6 +4,27 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-27a · kind: close
+
+- **continues:** 2026-12-26e
+- **rows:** IV-115 (filed, LATER)
+- **receipts:**
+  - guards: gate not run (records only, no code changed); context-engine lint: G-W5 only (NOW is
+    empty)
+  - read: the failed run 52040615306, ops.fma
+  - asked: none (no ASK open)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-26e
+- **summary** (the owner digest):
+  - master's fuzz on 2.3.0 is red from an old mismatch in fma, in 2.2.0 too, both answers right:
+    IV-115 filed
+- **Still owed:**
+  - the owner's pick for NOW
+  - the records after the tag to master, on the owner's go
+- **start head:** d2dfedd56b4b5603655348b1147c37b1dee3e41b
+
+---
+
 ## 2026-12-26e · kind: close
 
 - **continues:** 2026-12-26d
