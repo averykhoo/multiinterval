@@ -34,6 +34,9 @@ What can change for your code, by release. Each release's section has the detail
 * `mul_rev` with an unbounded `b` no longer raises where a bound of `x` or `c` is outside the float range:
   `mul_rev([1.0, inf), [0.0, 1.0], [Fraction(1, 10**400), 1])` raised `ValueError: nan is not a point of the extended
   reals`, and a huge bound raised `OverflowError`
+* A derivative nested three deep no longer raises `AttributeError: ... has no attribute '_value'` for a power with a
+  tiny or huge base and a set as its exponent, such as the third derivative of `(w + w) ** MultiInterval(5.5)` near
+  `1e-111`. This was so in 2.3.0 too.
 * Documentation, no change in behaviour: the README is short, and the detail is in a new
   [guide](https://averykhoo.github.io/multiinterval/guide.html) with a tutorial, concepts, how-to recipes and a
   behaviour reference, also published as [llms.txt](https://averykhoo.github.io/multiinterval/llms.txt); public

@@ -26,3 +26,14 @@ number is exact (D-31). The oracle's intersection had the int, but its step that
 copy. Corrected in the test, the case pinned (`NEXT_CLOSES_EXACT`): the old oracle fails it, the new one passes it and
 still catches a result with the float. 4947 random cases of this shape (4 seeds, exact ends equal to doubles): 0
 differences.
+
+## the second red fuzz run: a library bug (IV-119)
+
+`fuzz` 52148170808 at `e53e2fe`: 38449 passed, 1 failed (`ci` 52148170805 green). `test_nested_derivatives.py::
+test_a_nested_derivative_encloses`: `AttributeError: 'DecoratedInterval' object has no attribute '_value'`, from
+`autodiff._with_slope.part`, which took `du` for a Dual whenever `x` is one. In a third derivative `du` can be a plain
+number's set (the 2 of `w + w`). It needs a set as the exponent and a power that leaves the doubles. The same in 2.3.0.
+Corrected there: `du` is used as it is where it is no Dual. Against the closed form in arb, random `x`, exponents and
+sums, both of `derivative` and `gradient`, points and intervals, bare and decorated: the old code raised on 295 of 1814,
+the new on 0 of 5080, all of which enclose the true value. Pinned: the fuzz's case and
+`test_a_third_derivative_of_a_far_power` (7 failures with the old code).

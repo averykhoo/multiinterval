@@ -1660,7 +1660,9 @@ def _with_slope(slope: Any, u: Any, v: Any) -> Any:
             if not _brings_back(du, x, large, small):
                 return old
             if isinstance(x, Dual):  # a third derivative: the halves' own slopes may leave the doubles, so it stays
-                return _new(part(du._value, old._value, x._value), old._derivative)
+                if not isinstance(old, Dual):
+                    return old
+                return _new(part(du._value if isinstance(du, Dual) else du, old._value, x._value), old._derivative)
             return _by_sides(x, lambda x: _by_sides(v, lambda v: halves(du, x, v)))
         parts = [part(du, old, x) for du, old in zip(u._derivative.parts, t.parts)]
     return _new(slope._value, t._made(parts))

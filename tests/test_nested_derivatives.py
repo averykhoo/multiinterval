@@ -402,12 +402,18 @@ def sets(draw):
     return lo, hi, Q(lo) + draw(st.sampled_from([Q(0), Q(1), Q(1, 2), Q(1, 3)])) * (Q(hi) - Q(lo))
 
 
+# a third derivative of a power of a tiny base whose inner derivative, 2, is a number and no Dual (the fuzz at e53e2fe)
+FAR_POWER = ('*', _d('x', _d('y', ('**', ('+', X, X), ('pow', ('x', 'y'), Q(-2))),
+                                  ('+', ('pow', ('c', Q(-1)), Q(3)), ('pow', TWO, Q(1, 2))), 1), ('+', X, X)), ('+', X, X))
+
+
 @settings(max_examples=300, deadline=None)
 @given(nested(rational=False), sets())
 @example(_d('y', ('sin', _times(X, ('x', 'y'))), X), (1.0, 2.0, Q(4, 3)))
 @example(_d('y', ('**', ('x', 'y'), X), ('exp', X)), (0.5, 0.6, Q(1, 2)))
 @example(_d('y', ('/', ('x', 'y'), X), TWO), (1.0, 2.0, Q(3, 2)))
 @example(_d('y', _d('x', ('exp', ('*', X, ('x', 'y'))), ('x', 'y')), X), (0.25, 0.25, Q(1, 4)))
+@example(FAR_POWER, (1.631607007362617e-111, 1.631607007362617e-111, Q(1.631607007362617e-111)))
 def test_a_nested_derivative_encloses(e, box):
     """
     in the outward class the derivative over a set holds the true one at each point where every op is differentiable. at
@@ -512,6 +518,19 @@ def test_pins(f, x, true, kind):
     assert d == M(true) and type(d) is kind
     assert derivative(f, x) == M(true)
     assert gradient(lambda x, w: f(x) + w, [kind(x), 1]) == (M(true), M(1))
+
+
+@pytest.mark.parametrize('x', [1e-111, 1e-60, 0.3, 1e80, 1e200])
+@pytest.mark.parametrize('p', [5.83, 2.5, 0.5, -1.5])
+@pytest.mark.parametrize('kind', [M, O, lambda v: DecoratedInterval(O(v))], ids=['nearest', 'outward', 'decorated'])
+def test_a_third_derivative_of_a_far_power(kind, p, x):
+    """`(2 w) ** p` three deep, `w' = 2` a number: it raised AttributeError where the power left the doubles"""
+    d = derivative(lambda x: derivative(lambda t: derivative(lambda w: (w + w) ** kind(p), t + t), x + x), kind(x))
+    with ctx.workprec(300):
+        true = 64 * _arb(Q(p)) * (_arb(Q(p)) - 1) * (_arb(Q(p)) - 2) * (8 * _arb(Q(x))) ** (_arb(Q(p)) - 3)
+        d = d.interval if isinstance(d, DecoratedInterval) else d
+        if kind is not M:
+            assert _inside(d, true), (d, true)
 
 
 def test_the_parts_of_what_an_inner_derivative_gives():
