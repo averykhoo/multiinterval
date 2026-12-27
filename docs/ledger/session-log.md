@@ -4,10 +4,34 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-26e · kind: open
+## 2026-12-26e · kind: close
 
-- **opened:** 2026-12-26T08:35:11+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-26d
+- **rows:** IV-106 (closed); IV-109 (closed); IV-113 (closed); IV-112 (filed, LATER); IV-114 (filed,
+  LATER); IV-110 (comment)
+- **receipts:**
+  - guards: ci on f5f6181: 15 of 15 jobs green; fuzz x10 on a28fc25 (the same code): 38411 passed, 0
+    failed; since then only markdown and records; context-engine lint: G-W5 only (NOW is empty)
+  - read: orient, HANDOFF.md, BTN-1, IV-106, IV-109, D-175, D-176
+  - asked: none (no ASK open; IV-109, the check and the release were asked and answered in chat)
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - 2.3.0 is on PyPI (tag v2.3.0 at f5f6181): IV-106 closes open ends, IV-109 checks x first (D-175,
+    D-176)
+  - Checks: ci, macos, fuzz x10, CORE-MATH 0 mismatches; installed trial 38234 passed; fresh-user
+    trial, nothing broken
+  - Two older defects of the reverse ops are fixed in it: a lost solution, and a double that solves
+    nothing
+  - Speed was paid for it: IV-112 (LATER). CORE-MATH files kept in the release coremath-284b3b0:
+    IV-114 (LATER)
+  - master's fuzz at a0ff6c6 was red from a wrong test oracle, corrected in 2.3.0
+  - NOW is empty and a rerank is due: the owner picks what is next
+- **Still owed:**
+  - the owner's pick for NOW
+  - master's own fuzz run 52040615306 on f5f6181 was still running (the same code is green on the
+    branch)
+  - the records after the tag are on the work branch only: to master on the owner's go
 - **start head:** 7bf8ed3b82ff84b0e34c96df2dffd6cdc3e19fc1
 
 ---
