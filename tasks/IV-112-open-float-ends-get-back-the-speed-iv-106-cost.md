@@ -3,13 +3,13 @@ type: Task
 id: IV-112
 title: 'Open float ends: get back the speed IV-106 cost (1.4 to 2.6 times slower)'
 brief: 'owner: handled separately from 2.3.0; same results, flags included; 2 to 3.3 times slower alone'
-pri: LATER
+pri: NEXT
 state: open
 deps: []
 source: session 2026-12-26e
 created: 2026-12-26
-moved: 2026-12-26e
-updated: 2026-12-26e
+moved: 2026-12-27b
+updated: 2026-12-27b
 ---
 
 Since IV-106, a to-nearest op on a set with open float ends decides whether each end closes, and pays for it. The

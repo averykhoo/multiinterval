@@ -3,13 +3,13 @@ type: Task
 id: IV-115
 title: 'An unbounded set times a float 0.0 is the exact [0] outward and [0.0] to nearest: a red fuzz draw in fma'
 brief: old, in 2.2.0 too; both answers right, only the types differ; can turn any fuzz run red
-pri: LATER
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-27a
 created: 2026-12-27
-moved: 2026-12-27a
-updated: 2026-12-27a
+moved: 2026-12-27b
+updated: 2026-12-27b
 ---
 
 `master`'s fuzz x10 at `f5f6181` (2.3.0; run 52040615306, 1 failed, 38410 passed) is red in
