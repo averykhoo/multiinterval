@@ -1,12 +1,12 @@
 # Tutorial: your first multi-intervals
 
-[Guide](../guide.md) · **Tutorial** · [Concepts](concepts.md) · [How-to](how-to.md) · [Reference](reference.md) ·
+[Guide](../guide.md) · [Concepts](concepts.md) · **Tutorial** · [How-to](how-to.md) · [Reference](reference.md) ·
 [IEEE 1788](ieee-1788.md) · [API reference](https://averykhoo.github.io/multiinterval/multiinterval.html)
 
 In this tutorial you build sets of numbers with the Python package `multiinterval`, calculate with them, and then
 find a meeting time. Type each line at a Python prompt and compare what you see. Each step is small.
 
-You do not need to know interval arithmetic. For the ideas behind each step, read [concepts](concepts.md).
+You do not need to know interval arithmetic. [Concepts](concepts.md) explains the ideas; read it first if you can.
 
 ## 1. Install
 
@@ -101,8 +101,8 @@ fraction, because the inputs were integers.
 
 ## 6. Floats
 
-With a float, the result is a float, and may be rounded. When the true value must be inside the result, use
-`OutwardMultiInterval`.
+A result computed from a float is usually a float, and may be rounded. When the true value must be inside the result,
+use `OutwardMultiInterval`.
 
 ```python
 >>> from multiinterval import OutwardMultiInterval
@@ -195,4 +195,5 @@ The meeting can start at 13:00.
 * A comparison of sets can be `BOTH`.
 * The same ideas work for dates and times.
 
-Next: [concepts](concepts.md) explains why it behaves this way. [How-to](how-to.md) has recipes for other jobs.
+Next: [how-to](how-to.md) has recipes for other jobs. If you skipped [concepts](concepts.md), it explains why the
+package behaves this way.

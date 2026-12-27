@@ -22,9 +22,9 @@ SITE_URL = 'https://averykhoo.github.io/multiinterval/'
 # the guide's pages in reading order, each with what llms.txt says it is for
 PAGES = {
     'guide.md': 'which page serves which need; install, and why Python 3.12.5 or later',
-    'guide/concepts.md': 'what a multi-interval is, open and closed ends, infinities, rounding, comparisons; read first',
+    'guide/concepts.md': 'what a multi-interval is, open and closed ends, infinity, rounding, comparisons; read first',
     'guide/tutorial.md': 'step by step from a first set to finding a free meeting time',
-    'guide/how-to.md': 'recipes: enclose, format, save and reload, solve, invert, dates, numpy, pandas, warnings',
+    'guide/how-to.md': 'recipes: enclose, decimals, tighter bounds, sort, format, save, solve, invert, dates, numpy',
     'guide/reference.md': 'the exact rules, to look up',
     'guide/ieee-1788.md': "IEEE 1788's text forms, decorations and layer, and where this package departs from 1788",
 }
@@ -38,6 +38,12 @@ PREFACE = """# multiinterval
 Install with `pip install multiinterval` (Python 3.12.5 or later, no dependencies) and import with
 `from multiinterval import MultiInterval, OutwardMultiInterval`. Do not assume it behaves like another interval
 library: check these first.
+
+* A float is the exact binary number it holds, in both classes: `MultiInterval(0.1)` does not contain 1/10. Pass
+  `Fraction('0.1')`. `Decimal` is refused with a `TypeError`.
+* `newton(f, X)` returns intervals that hold every zero, not one per zero: several can abut over one zero, and one with
+  `unique` `False` may hold none. Give it a bounded `X`.
+* Inside `f` for `newton` or `derivative`, call functions as methods (`t.sin()`, `t.exp()`); `math.sin(t)` raises.
 """
 PITFALLS_HEADING = '## Things that may surprise you'
 PAGE = """<!doctype html>

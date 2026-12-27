@@ -1,6 +1,6 @@
 # Concepts
 
-[Guide](../guide.md) · [Tutorial](tutorial.md) · **Concepts** · [How-to](how-to.md) · [Reference](reference.md) ·
+[Guide](../guide.md) · **Concepts** · [Tutorial](tutorial.md) · [How-to](how-to.md) · [Reference](reference.md) ·
 [IEEE 1788](ieee-1788.md) · [API reference](https://averykhoo.github.io/multiinterval/multiinterval.html)
 
 This page explains the ideas behind the Python package `multiinterval`. It assumes you know Python and school maths.
@@ -120,14 +120,25 @@ This matters for two reasons. Sets can fit together with no overlap and no gap. 
 
 ```
 
-An end at infinity is closed when the result really reaches it. `1 / x` over `[0, 1]` includes the value at 0, which
-is infinity on the side the piece is on:
+An end at infinity is closed when the result reaches it. `1 / x` has no value at 0 by itself, so how can it reach
+infinity there? Inside a piece, the package takes the limit from the side the piece is on. In `[0, 1]` the numbers
+beside 0 are positive, so `1 / x` goes to `inf`. A 0 that stands alone has no side, so it gives nothing.
 
 ```python
 >>> print(1 / MultiInterval(0, 1))
 [1, inf]
 >>> print(1 / MultiInterval(0, 1, start_closed=False))    # 0 left out, so inf is never reached
 [1, inf)
+>>> print(1 / MultiInterval(-1, 1))                       # 0 has a side on the left and one on the right
+{ [-inf, -1] , [1, inf] }
+
+```
+
+With floats there is one more way to reach infinity: a result to nearest that is too large for a float is `inf`.
+
+```python
+>>> print(MultiInterval(1e308) * 10, OutwardMultiInterval(1e308) * 10)
+[inf] (1.7976931348623157e+308, inf)
 
 ```
 
@@ -137,22 +148,29 @@ from `a` on".
 ## Empty results
 
 Some inputs have no value at all, such as `1 / 0` when 0 stands alone, or the square root of a negative number. They
-add nothing to a result. If no input has a value, the result is the empty set. No exception is raised: you get a
-warning that says what was left out.
+add nothing to a result. If no input has a value, the result is the empty set. No exception is raised.
+
+You get a warning when a function is given numbers outside its domain, or when a whole part of the operands has no
+value. A single pair of numbers without a value inside a larger set, such as `0 / 0` in `[0, 1] / [0, 1]`, is left out
+silently.
 
 ```python
 >>> import warnings
->>> with warnings.catch_warnings(action='ignore'):     # each of these warns
+>>> with warnings.catch_warnings(action='ignore'):     # each of these three warns
 ...     print(1 / MultiInterval(0))
 ...     print(MultiInterval(-4, -1).sqrt())
 ...     print(MultiInterval(-4, 4).sqrt())              # the negative part is dropped
 {}
 {}
 [0, 2]
+>>> with warnings.catch_warnings(action='error'):      # no warning here, though 0 / 0 has no value
+...     print(MultiInterval(0, 1) / MultiInterval(0, 1))
+[0, inf]
 
 ```
 
-The empty set is falsy and prints as `{}`. Every other set is truthy, including `MultiInterval(0)`.
+An empty `MultiInterval` is falsy and prints as `{}`. Every other `MultiInterval` is truthy, including
+`MultiInterval(0)`.
 
 ## Exact numbers and floats
 
@@ -173,8 +191,16 @@ tenth. The set keeps the exact value of the double you gave it:
 
 ```
 
-A calculation with a float operand gives a float, so its true result usually has to be **rounded** to a double. The
-package has two classes, which round differently.
+An end computed from a float is usually a float, so its true value usually has to be **rounded** to a double. An end
+that is known exactly stays exact:
+
+```python
+>>> print(MultiInterval(1, 2.0) + 1, MultiInterval(0.0).cos())    # 2 and 1 are known exactly
+[2, 3.0] [1]
+
+```
+
+The package has two classes, which round differently.
 
 | | `MultiInterval` | `OutwardMultiInterval` |
 |---|---|---|
@@ -194,7 +220,7 @@ A set that is sure to hold the true result is called an **enclosure**. For one o
 gives the tightest enclosure with float ends, and warns in the rare case where it cannot. An end that rounding moved
 is open, because the true value is not there.
 
-**`MultiInterval` is not an enclosure.** With floats, the true value can lie just outside it:
+**`MultiInterval` is not an enclosure.** With floats, the true value can lie outside it:
 
 ```python
 >>> exact_sum = Fraction(0.1) + Fraction(0.2)

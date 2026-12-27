@@ -117,7 +117,7 @@ whose result reaches no end of `x`, and calls without `x`, are about as before.
 
 * **python 3.12.5 or later is required.** older 3.12 rounds the base of `Fraction ** interval` to a float before the
   library sees it, so `Fraction(1, 3) ** OutwardMultiInterval(2)` did not contain 1/9. details and a workaround are in
-  the [guide](https://averykhoo.github.io/multiinterval/guide.html#install-and-python-version).
+  the [guide](https://averykhoo.github.io/multiinterval/guide/reference.html#python-versions-before-3125).
 * **a `Dual` now belongs to the derivative that made it.** (`Dual` is the number type `derivative` passes to your f.)
   * using one after that derivative is over, in a later derivative, `newton` or `solve`, or as the point of one, raises
     the new `NestedDerivativeError` (a `TypeError`). a cache of `Dual`s keyed by `x.value` gave the right `derivative`

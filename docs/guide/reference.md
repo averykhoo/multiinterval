@@ -1,6 +1,6 @@
 # Behaviour reference
 
-[Guide](../guide.md) · [Tutorial](tutorial.md) · [Concepts](concepts.md) · [How-to](how-to.md) · **Reference** ·
+[Guide](../guide.md) · [Concepts](concepts.md) · [Tutorial](tutorial.md) · [How-to](how-to.md) · **Reference** ·
 [IEEE 1788](ieee-1788.md) · [API reference](https://averykhoo.github.io/multiinterval/multiinterval.html)
 
 The exact rules of the Python package `multiinterval`, arranged to look things up. For the ideas, read
@@ -11,6 +11,7 @@ The exact rules of the Python package `multiinterval`, arranged to look things u
 * [values](#values)
 * [set algebra](#set-algebra)
 * [comparisons and relations](#comparisons-and-relations)
+* [decimal inputs](#decimal-inputs)
 * [printing, parsing and formatting](#printing-parsing-and-formatting)
 * [arithmetic](#arithmetic)
 * [powers](#powers)
@@ -22,6 +23,7 @@ The exact rules of the Python package `multiinterval`, arranged to look things u
 * [numpy and pandas](#numpy-and-pandas)
 * [warnings and errors](#warnings-and-errors)
 * [backends](#backends)
+* [Python versions before 3.12.5](#python-versions-before-3125)
 * [stability](#stability)
 
 Decorated intervals, 1788's text forms and the 1788 layer are on the [IEEE 1788 page](ieee-1788.md).
@@ -73,7 +75,8 @@ Two limits make a value that should be exact, or tight, come out otherwise. Both
 
 #### A power too long to build
 
-The limit is 2\*\*22 bits. It applies to pown, pow, `exp2`, `exp10`, and a literal's end whose magnitude is `10**k`
+The limit is 2\*\*22 bits. It applies to pown (a power with a whole-number exponent), pow (any other
+[power](#powers)), `exp2`, `exp10`, and a literal's end whose magnitude is `10**k`
 with `|k| > 1048576`, or `2**k` with `|k| > 2097152` for a hex end (k is the real magnitude, the mantissa's zeros
 counted: `[1e100000000]` is `(MAX, inf)`, MAX being the largest double).
 
@@ -106,14 +109,15 @@ The library then gives up with a `PrecisionLimitWarning`, which is not ignored b
 |---|---|
 | `\|` `&` `^` `~` | union, intersection, symmetric difference, complement |
 | `difference()` | set difference. There is no set `-`: `-` subtracts values |
-| `issubset()`, `in` | subset, membership |
+| `issubset()`, `in` | `B.issubset(A)` and `B in A` ask for a subset, `x in A` for a number's membership |
 | `x[a:b]` | `x` restricted to `[a, b]` |
 | `hull` | the smallest single interval holding the set |
 | `interior` | every end opened |
 | `expand(distance)` | every piece widened by a finite `distance >= 0` on both sides |
 | `size` | rays, length, extra endpoints: 1/2 for each closed end, -1/2 for each open one; ordered lexicographically |
 
-A set also has a size, a midpoint and the like.
+Examples, with `mid()` and the other [numbers of a set](#numbers-of-a-set), and
+[`cancel_minus`](#cancellation):
 
 ```python
 >>> from multiinterval import MultiInterval as MI
@@ -136,7 +140,15 @@ Size(rays=0, length=2, points=0)
 
 `< <= > >=` and `eq_pointwise()` compare the points, so they return a `TruthSet`: `TruthSet.TRUE`, `.FALSE`,
 `.BOTH`, or `.NEITHER` for an empty operand. `repr` evaluates back; `print` shows the bare name. Ask it `.certainly`
-or `.possibly`. Using it in an `if` raises `ValueError` unless it holds exactly one value.
+or `.possibly`. Using it in an `if` raises `ValueError` unless it holds exactly one value. A plain number compares as
+the set of that one number.
+
+### Sorting
+
+`sorted()`, `min()` and `max()` use `<`, so they can raise `ValueError` for sets that overlap. `sort_key` gives a fixed
+order: the lowest end first (a closed end before an open one at the same number), then that piece's upper end, then the
+next pieces; the empty set first. `A.maximum(B)` is every `max(x, y)`. Examples:
+[sort sets](how-to.md#sort-sets-or-take-the-larger-one).
 
 ### Equality
 
@@ -153,7 +165,8 @@ compares values and `1 in x` asks membership.
 | `allen_relations()` | the relations holding between pairs of pieces | a set |
 | `weakly_less()` `strictly_less()` | 1788's interval orders, on the ends (the hull's) | `bool` |
 
-Comparisons ask about the points, and there are relations between whole sets and between their pieces.
+Ends that touch are told apart from ends that overlap: `[1, 2]` and `[2, 3]` share the number 2, so `allen()` says
+`OVERLAPS`; `[1, 2)` and `[2, 3]` share nothing, so it says `MEETS`.
 
 ```python
 >>> from multiinterval import MultiInterval as MI
@@ -161,6 +174,8 @@ Comparisons ask about the points, and there are relations between whole sets and
 BOTH
 >>> MI(1, 3).strictly_less(MI(2, 4))   # 1788's interval order, on the ends
 True
+>>> MI(1, 2).allen(MI(2, 3)).name, MI(1, 2, end_closed=False).allen(MI(2, 3)).name
+('OVERLAPS', 'MEETS')
 >>> A = MI(0, 1) | MI(3, 5)
 >>> [[r.name for r in row] for row in A.allen_matrix(MI(1, 4))]   # allen() of each pair of pieces
 [['OVERLAPS'], ['OVERLAPPED_BY']]
@@ -168,6 +183,13 @@ True
 ['BEFORE', 'DURING']
 
 ```
+
+## Decimal inputs
+
+A float is taken as the exact number it holds, by `OutwardMultiInterval` too: no input is widened. `parse` reads a
+decimal such as `0.1` as a float; write `1/10` for the exact number. `text_to_interval` reads `0.1` as exactly 1/10. A
+`Decimal` is refused with a `TypeError`; pass `Fraction(d)`. Examples:
+[enter decimals and tolerances](how-to.md#enter-decimals-and-tolerances).
 
 ## Printing, parsing and formatting
 
@@ -207,8 +229,8 @@ A result is the set of values attained:
 
 * an infinite endpoint is closed exactly when it is attained;
 * a pole at a closed zero attains the infinity of its piece's sign;
-* a box that *is* an indeterminate point (`1/[0]`, `[0]*[inf]`, `[inf]-[inf]`) is empty, with an
-  `IndeterminateResultWarning`.
+* a box (one piece from each operand) that *is* an indeterminate point, one with no value (`1/[0]`, `[0]*[inf]`,
+  `[inf]-[inf]`) is empty, with an `IndeterminateResultWarning`.
 
 **Each use of a variable counts on its own.** The expression is evaluated one operation at a time, so a variable that
 appears twice is treated as two: `x * x` on `[-1, 1]` is `[-1, 1]`, while `x ** 2` is `[0, 1]`.
@@ -300,8 +322,7 @@ matters. The result is always a float, also for int and `Fraction` operands (an 
 enclosure of the exact result, and an end that rounding moved is open.
 
 **Mixing** the two gives an `OutwardMultiInterval`, by an operator or by a method taking another set
-(`MI(0.1).hypot(OMI(0.1))` is outward, as `OMI(0.1).hypot(MI(0.1))`). Floats go through a rounding hook (the identity
-by default).
+(`MI(0.1).hypot(OMI(0.1))` is outward, as `OMI(0.1).hypot(MI(0.1))`).
 
 ```python
 >>> from multiinterval import OutwardMultiInterval as OMI
@@ -312,16 +333,20 @@ by default).
 
 ### When a subset keeps a subset
 
-An end that only exact numbers give stays exact where it is rational, and a rounded end can lie an ulp past it.
+**In the outward class, `A ⊆ B` does not always give `f(A) ⊆ f(B)`.** `f(A)` can stick out by an ulp (the gap to the
+next float). To keep the subset, round the inputs first: `A.rounded()` is `A` with every finite end moved outward to a
+float.
 
-So in the outward class `A ⊆ B` gives, for an `f` that works point by point (the ops and functions, not `finite`, the
-complement, `^`, or the set that `difference`, `cancel_minus` or `cancel_plus` takes away), `f(A)` within
+The reason: an end that only exact numbers give stays exact where it is rational, and a rounded end can lie an ulp past
+it.
+
+What always holds, for an `f` that works point by point (the ops and functions, not `finite`, the complement, `^`, or
+the set that `difference`, `cancel_minus` or `cancel_plus` takes away): `A ⊆ B` gives `f(A)` within
 `f(B).rounded()`, the tightest double cover of `f(B)`.
 
 `f(A)` is sure to lie within `f(B)` itself only:
 
-* when every finite end of every operand is a float (`A.rounded()` makes them so, outward: round the inputs first, an
-  exact constant too), or
+* when every finite end of every operand is a float (`A.rounded()` makes them so; an exact constant needs it too), or
 * when no end of `f(A)` was rounded. An overflow to `inf` is a rounding, and a rounded end counts also where it does
   not show, because two parts of the image met over it and closed a gap.
 
@@ -438,10 +463,10 @@ a set or a number, is a constant; in the function given to `newton` or `solve`, 
 `derivative(f, X)` encloses `f'` at the points of `X` where every op of `f` is differentiable at its argument.
 Elsewhere `f'` can be missing, even where `f` itself is differentiable (`x.cbrt() * x` at 0 gives `{}`, not 0).
 
-With `DecoratedInterval` parts the decorations prove `f` C¹ (continuously differentiable) on `X` (dac or better on
-both), so nothing is missing, except at an isolated point of `X`, where every function is continuous (`abs` at `[0]`
-alone is dac). An enclosure of `f'` alone does not prove it. Points outside an op's domain give no derivative (`log`
-over `[-2, 1]` has `[1, inf]`).
+With `DecoratedInterval` parts the [decorations](ieee-1788.md#decorated-intervals) prove `f` C¹ (continuously
+differentiable) on `X` (`dac`, defined and continuous, or better on both), so nothing is missing, except at an isolated
+point of `X`, where every function is continuous (`abs` at `[0]` alone is dac). An enclosure of `f'` alone does not
+prove it. Points outside an op's domain give no derivative (`log` over `[-2, 1]` has `[1, inf]`).
 
 ### Nesting
 
@@ -480,7 +505,8 @@ one. `OutwardMultiInterval` gives an enclosure.
 
 `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as
 `interval, unique = root`) holding every zero of `f` in `X` (any multi-interval, unbounded included), `unique` when
-exactly one zero is proved.
+exactly one zero is proved. A result that is not `unique` may hold one zero, several or none, and one zero can come
+back as several abutting results. An empty result proves there is no zero.
 
 Both `newton` and `solve` take two keyword arguments: `tol` (default `1e-10`), an absolute width in the units of `X`,
 and `max_steps` (default 10000).
@@ -591,9 +617,9 @@ no values, so Python's default filter shows one line's warning once. The values 
 particular ones, are strings in its `operands` (and, under an `error` filter, in a note of the traceback).
 
 1788's `UndefinedOperation` raises `UndefinedOperationError`, a `ValueError`, so a 1788 constructor or
-`DecoratedInterval` given invalid input stops, as `MI(2, 1)` does; hence there is no NaI. `PossiblyUndefinedOperation`
-would be `PossiblyUndefinedOperationWarning`, an `IntervalWarning`, with the result returned; the exact parser can
-always decide validity, so it is never emitted today.
+`DecoratedInterval` given invalid input stops, as `MI(2, 1)` does; hence there is no NaI (1788's "not an interval"
+value). `PossiblyUndefinedOperation` would be `PossiblyUndefinedOperationWarning`, an `IntervalWarning`, with the result
+returned; the exact parser can always decide validity, so it is never emitted today.
 
 ## Backends
 
@@ -601,13 +627,29 @@ The default backend is pure Python. `pip install "multiinterval[fast]"` adds gmp
 `MULTIINTERVAL_BACKEND=gmpy2` (or `auto`: gmpy2 when it imports, else the pure path, silently) picks it at
 `import multiinterval`. How to: [use the faster backend](how-to.md#use-the-faster-backend).
 
-It computes the same doubles as the default, only faster, and changes no flag, so every result is the same either way,
-with one exception: a value the pure path gives up on (a `PrecisionLimitWarning`, under
-[a value too close to call](#a-value-too-close-to-call)) gmpy2 may return as the tight double, without the warning.
-That is so for the functions it answers in MPFR, at short exact dyadic arguments (up to 2\*\*20 bits; `atan`, `acot`
-and `atan2`: any rational of that size).
+It computes the same doubles as the default, only faster, with the same open and closed ends, so every result is the
+same either way, with one exception: a value the pure path gives up on (a `PrecisionLimitWarning`, under [a value too
+close to call](#a-value-too-close-to-call)) gmpy2 may return as the tight double, without the warning. That is so for
+the functions it answers in MPFR, at short exact dyadic arguments (up to 2\*\*20 bits; `atan`, `acot` and `atan2`: any
+rational of that size).
 
 `multiinterval.backend.name()` is `'python'` or `'gmpy2'`.
+
+## Python versions before 3.12.5
+
+The package needs Python 3.12.5 or later, and the `.5` matters.
+
+On Python 3.12.0 to 3.12.4 (and on 3.11), `Fraction.__pow__` turns its base into a float before this library sees it,
+so a `Fraction` raised to an interval is computed from a rounded base: `Fraction(1, 3) ** OutwardMultiInterval(2)`
+gives `(0.11111111111111109, 0.1111111111111111)`, which does not contain 1/9. From 3.12.5 it is exactly `[1/9]`. The
+library cannot detect or undo this, and gives no warning.
+
+If you force an install on an older 3.12 anyway (`pip install --ignore-requires-python`), expect `Fraction ** interval`
+to be off, for every class here (`MultiInterval`, `OutwardMultiInterval`, `DecoratedInterval`, `Dual`,
+`ieee1788.Interval`): usually in the last digit, but a base too small or too big for a float becomes 0 or raises
+`OverflowError`, and an outward or 1788 result may not enclose the true value. Put the base in an interval first and it
+is right: `OutwardMultiInterval(Fraction(1, 3)) ** 2`. No other operator is affected, and it is the only fault the test
+suite showed on 3.12.3 (2026-12-22); those versions are not tested otherwise.
 
 ## Stability
 

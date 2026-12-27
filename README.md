@@ -11,11 +11,9 @@ the set of values attained: divide by an interval around zero and you get two pi
 **[Changelog](https://github.com/averykhoo/multiinterval/blob/master/CHANGELOG.md)** ·
 **[Source](https://github.com/averykhoo/multiinterval)**
 
-New to multi-intervals? Start with the
-[tutorial](https://averykhoo.github.io/multiinterval/guide/tutorial.html) or the
-[concepts](https://averykhoo.github.io/multiinterval/guide/concepts.html). For one job, see the
-[how-to recipes](https://averykhoo.github.io/multiinterval/guide/how-to.html). Language models and other programs can
-read [llms.txt](https://averykhoo.github.io/multiinterval/llms.txt).
+New to multi-intervals? Read the [concepts](https://averykhoo.github.io/multiinterval/guide/concepts.html), then the
+[tutorial](https://averykhoo.github.io/multiinterval/guide/tutorial.html), then [how-to recipes](https://averykhoo.github.io/multiinterval/guide/how-to.html) as you need them.
+Language models and other programs can read [llms.txt](https://averykhoo.github.io/multiinterval/llms.txt).
 
 ## Install
 
@@ -25,7 +23,7 @@ pip install "multiinterval[fast]"   # optional: adds gmpy2 for a faster backend
 ```
 
 Python 3.12.5 or later
-([why the `.5`](https://averykhoo.github.io/multiinterval/guide.html#install-and-python-version)). Pure Python, no
+([why the `.5`](https://averykhoo.github.io/multiinterval/guide/reference.html#python-versions-before-3125)). Pure Python, no
 dependencies. The `[fast]` backend is off until you set `MULTIINTERVAL_BACKEND=auto`
 (or `gmpy2`).
 
@@ -40,7 +38,7 @@ dependencies. The `[fast]` backend is off until you set `MULTIINTERVAL_BACKEND=a
 (False, True)
 >>> print(1 / MI(-2, 2))                  # split at zero, the gap is kept
 { [-inf, -1/2] , [1/2, inf] }
->>> print(MI(1) / MI(3), MI(1.0) / 3)     # exact stays exact; float in, float out
+>>> print(MI(1) / MI(3), MI(1.0) / 3)     # ints stay exact; from a float, a float
 [1/3] [0.3333333333333333]
 >>> print(MI.parse('[0, 4) | [9]').sqrt())
 { [0, 2) , [3] }
@@ -65,7 +63,7 @@ and an interval Newton solver; sets of datetimes and timedeltas; decorated inter
 >>> from multiinterval import sqr_rev, newton
 >>> print(sqr_rev(MI(1, 4)))              # every t with t ** 2 in [1, 4]
 { [-2, -1] , [1, 2] }
->>> for root in newton(lambda t: t ** 2 - 2, MI(-10, 10)):
+>>> for root in newton(lambda t: t ** 2 - 2, MI(-10, 10)):   # intervals holding every zero
 ...     print(root.unique, root.interval)
 True (-1.4142135623730951, -1.414213562373095)
 True (1.414213562373095, 1.4142135623730951)

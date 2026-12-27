@@ -1,15 +1,20 @@
 # How-to
 
-[Guide](../guide.md) · [Tutorial](tutorial.md) · [Concepts](concepts.md) · **How-to** · [Reference](reference.md) ·
-[IEEE 1788](ieee-1788.md) · [API reference](https://averykhoo.github.io/multiinterval/multiinterval.html)
+[Guide](../guide.md) · [Concepts](concepts.md) · [Tutorial](tutorial.md) · **How-to** ·
+[Reference](reference.md) · [IEEE 1788](ieee-1788.md) ·
+[API reference](https://averykhoo.github.io/multiinterval/multiinterval.html)
 
 Short recipes for the Python package `multiinterval`, one per task. Each shows its own imports. The full rules are
-in the [reference](reference.md). New to multi-intervals? Read [concepts](concepts.md) first.
+in the [reference](reference.md). New to multi-intervals? Read [concepts](concepts.md), then the
+[tutorial](tutorial.md).
 
 * [get a result that is sure to hold the true value](#get-a-guaranteed-enclosure)
 * [keep numbers exact, or turn them into floats](#choose-exact-or-float-numbers)
+* [enter decimals and tolerances](#enter-decimals-and-tolerances)
+* [tighten the bounds of a formula](#tighten-the-bounds-of-a-formula)
 * [remove one set from another](#remove-one-set-from-another)
 * [test a condition that may be true only in part](#test-a-condition-on-two-sets)
+* [sort sets, or take the larger one](#sort-sets-or-take-the-larger-one)
 * [show rounded ends](#format-ends-for-display)
 * [save a set and load it again](#save-and-reload-a-set)
 * [find which inputs give a value](#invert-a-function)
@@ -23,8 +28,9 @@ in the [reference](reference.md). New to multi-intervals? Read [concepts](concep
 
 ## Get a guaranteed enclosure
 
-Use `OutwardMultiInterval`. It rounds every float result outward, so the true value is inside.
-`MultiInterval` rounds to nearest, and does not promise that.
+An **enclosure** is a result that is sure to hold the true value. Use `OutwardMultiInterval`: it rounds the ends of
+every set it returns outward. `MultiInterval` rounds to nearest, and does not promise that. A single number taken from
+a set keeps its own rounding in both classes: `mid()` rounds to nearest.
 
 ```python
 >>> from fractions import Fraction
@@ -49,19 +55,91 @@ If a number is known only as decimal text, do not write it as a float. Pass it a
 
 ## Choose exact or float numbers
 
-`int` and `Fraction` operands stay exact. One float operand makes the result a float.
+`int` and `Fraction` operands stay exact. An end computed from a float is usually a float; an end that is known
+exactly stays exact.
 
 ```python
 >>> from fractions import Fraction
 >>> from multiinterval import MultiInterval as MI
 >>> print(MI(1) / MI(3))           # int and Fraction stay exact
 [1/3]
->>> print(MI(1.0) / 3)             # one float operand makes it a float
+>>> print(MI(1.0) / 3)             # computed from a float, so a float
 [0.3333333333333333]
+>>> print(MI(1, 2.0) + 1, MI(0.0).cos())     # 2 and 1 are known exactly
+[2, 3.0] [1]
 >>> print(MI(Fraction(1, 3), Fraction(2, 3)) + 0.0)   # to get floats back from exact ends, add 0.0
 [0.3333333333333333, 0.6666666666666666]
 >>> print(MI(0, 10) // 4)          # floor of the exact quotient, enumerated
 { [0] , [1] , [2] }
+
+```
+
+## Enter decimals and tolerances
+
+A float such as `9.95` is not exactly 9.95. To mean the decimal you wrote, pass a `Fraction` made from text:
+
+```python
+>>> from fractions import Fraction
+>>> from multiinterval import MultiInterval
+>>> length = MultiInterval(Fraction('9.95'), Fraction('10.05'))        # 10 mm, give or take 0.05
+>>> print(length)
+[199/20, 201/20]
+>>> print(length + MultiInterval(Fraction('-0.02'), Fraction('0.02')))
+[993/100, 1007/100]
+
+```
+
+`OutwardMultiInterval` does not widen an input: it takes the float as the exact number it holds. Text is read two
+ways. `MultiInterval.parse` reads `0.1` as a float, and `text_to_interval` reads it as exactly 1/10. In `parse`, write
+`1/10` for the exact number. A `Decimal` is refused with a `TypeError`: pass `Fraction(d)`.
+
+```python
+>>> from decimal import Decimal
+>>> from fractions import Fraction
+>>> from multiinterval import MultiInterval, OutwardMultiInterval, text_to_interval
+>>> Fraction('0.1') in OutwardMultiInterval(0.1)          # the float 0.1 is above 1/10
+False
+>>> print(MultiInterval.parse('[0.1]'), MultiInterval.parse('[1/10]'), text_to_interval('[0.1]'))
+[0.1] [1/10] [1/10]
+>>> MultiInterval(Decimal('0.1'))
+Traceback (most recent call last):
+    ...
+TypeError: expected a real number, got Decimal: Decimal('0.1')
+>>> print(MultiInterval(Fraction(Decimal('0.1'))))
+[1/10]
+
+```
+
+## Tighten the bounds of a formula
+
+A variable that appears twice is treated as two
+([the dependency problem](concepts.md#the-dependency-problem)), so the result can be far too wide. First try to
+rewrite the formula so the variable appears once:
+
+```python
+>>> from multiinterval import MultiInterval
+>>> x = MultiInterval(0, 4)
+>>> print(x * x - 4 * x)           # too wide
+[-16, 16]
+>>> print((x - 2) ** 2 - 4)        # the same function, x once: exact
+[-4, 0]
+
+```
+
+If you cannot, cut the input into small pieces, calculate on each, and unite the results. Smaller pieces give tighter
+bounds, and the true values stay inside. Here `t * exp(-t)` on `[0, 3]` has largest value `1/e`, about 0.368:
+
+```python
+>>> from fractions import Fraction
+>>> from multiinterval import OutwardMultiInterval
+>>> def bound(n):
+...     result = OutwardMultiInterval()
+...     for i in range(n):
+...         t = OutwardMultiInterval(Fraction(3 * i, n), Fraction(3 * (i + 1), n))
+...         result |= t * (-t).exp()
+...     return result
+>>> [round(float(bound(n).sup), 3) for n in (1, 4, 16, 256)]
+[3.0, 0.75, 0.443, 0.372]
 
 ```
 
@@ -98,6 +176,48 @@ True
 
 To ask about the sets as wholes, use `==`, `issubset()`, `before()`, `overlaps()` and the like. They return a `bool`.
 
+## Sort sets, or take the larger one
+
+`<` compares the values, so `sorted()` and `max()` can raise `ValueError` when two sets overlap: neither is smaller.
+
+```python
+>>> from multiinterval import MultiInterval
+>>> a, b = MultiInterval(0, 2), MultiInterval(1, 3)
+>>> max(a, b)
+Traceback (most recent call last):
+    ...
+ValueError: the comparison is true for some points and false for others; use .certainly or .possibly
+
+```
+
+To put sets in a fixed order, sort by `sort_key`. It looks at the lowest end first (a closed end before an open one at
+the same number), then that piece's upper end, then the next pieces. The empty set comes first.
+
+```python
+>>> from multiinterval import MultiInterval
+>>> sets = [MultiInterval(1, 3), MultiInterval(0, 2), MultiInterval(0, 1) | MultiInterval(5), MultiInterval()]
+>>> for s in sorted(sets, key=lambda s: s.sort_key):
+...     print(s)
+{}
+{ [0, 1] , [5] }
+[0, 2]
+[1, 3]
+
+```
+
+For the larger of two unknown values, use `maximum()`: every `max(x, y)`. A comparison with a plain number works too.
+`x in A` asks whether the number `x` is in `A`, and `B in A` whether the set `B` is a subset of `A`.
+
+```python
+>>> from multiinterval import MultiInterval
+>>> a, b = MultiInterval(0, 2), MultiInterval(1, 3)
+>>> print(a.maximum(b), a.minimum(b))
+[1, 3] [0, 2]
+>>> print(a < 5, 1 in a, MultiInterval(1, 2) in a, a in MultiInterval(1, 2))
+TRUE True True False
+
+```
+
 ## Format ends for display
 
 A set takes no format spec: `f'{x:.3f}'` is a `TypeError`. `f'{x!s:>30}'` pads its text. Each end is a plain `int`,
@@ -119,8 +239,8 @@ Formatting rounds each end to nearest, so the text can leave points out. `[1.000
 the set.
 
 Where the shown interval must still enclose the set, round the lower end down and the upper end up, in exact
-arithmetic. This helper does that. It raises `ValueError` for an end of more than 4300 digits, which is Python's
-limit on writing an int.
+arithmetic. This helper does that. It raises `ValueError` when an end's digits before the point, plus the decimals
+shown, are more than 4300, which is Python's limit on writing an int.
 
 ```python
 >>> import math
@@ -187,7 +307,7 @@ A **reverse operation** answers "which `t` give a value in `c`?". `sqr_rev(c)` f
 ```python
 >>> from multiinterval import MultiInterval as MI
 >>> from multiinterval import sqr_rev, mul_rev, sin_rev
->>> print(sqr_rev(MI(1, 4)))         # reverse ops: the t with t ** 2 in [1, 4], not 1788's hull
+>>> print(sqr_rev(MI(1, 4)))         # reverse ops: the t with t ** 2 in [1, 4]
 { [-2, -1] , [1, 2] }
 >>> print(mul_rev(MI(-1, 1), MI(1, 2)))   # the t with t * y in [1, 2] for some y in [-1, 1]
 { (-inf, -1] , [1, inf) }
@@ -197,13 +317,17 @@ A **reverse operation** answers "which `t` give a value in `c`?". `sqr_rev(c)` f
 ```
 
 The second argument of `sin_rev` limits the search. Without it the search is over everything, and a periodic function
-then gives only a hull, with a `HullWarning`. The rules, including what happens with a float point, are in the
-[reference](reference.md#reverse-operations).
+then gives only a hull (the smallest single interval holding every answer), with a `HullWarning`. The rules, including
+what happens with a float point, are in the [reference](reference.md#reverse-operations).
 
 ## Solve an equation
 
-`newton(f, X)` finds every zero of `f` in the set `X`. Each result is a `Root`: an interval, and `unique`, which is
-`True` when exactly one zero in it is proved. `solve(F, xs)` does the same for a square system.
+`newton(f, X)` returns intervals that between them hold every zero of `f` in the set `X`. Each result is a `Root`: an
+`interval`, and `unique`. `unique` `True` means exactly one zero in that interval is proved. `unique` `False` is a
+place where a zero could not be ruled out or proved single: it may hold one, several or none. `solve(F, xs)` does the
+same for a square system.
+
+Inside `f`, call functions as methods: `t.sin()`, `t.exp()`, `t.sqrt()`. `math.sin(t)` raises `TypeError`.
 
 ```python
 >>> from multiinterval import MultiInterval as MI
@@ -219,19 +343,48 @@ True (1.414213562373095, 1.4142135623730951)
 >>> from multiinterval import MultiInterval as MI
 >>> from multiinterval import gradient, solve
 >>> for root in solve(lambda x, y: (x ** 2 + y ** 2 - 1, x - y), [MI(-10, 10), MI(-10, 10)]):
-...     print(root.unique, *root.box)                            # a square system: Krawczyk proves
+...     print(root.unique, *root.box)                            # a square system
 True (-0.7071067811865476, -0.7071067811865475) (-0.7071067811865476, -0.7071067811865475)
 True (0.7071067811865475, 0.7071067811865476) (0.7071067811865475, 0.7071067811865476)
 
 ```
 
-An equation `g(t) = h(t)` is the zeros of `g(t) - h(t)`. No zeros gives an empty tuple. See
+An equation `g(t) = h(t)` is the zeros of `g(t) - h(t)`. An empty tuple proves there is no zero in `X`.
+
+**One zero can come back as several abutting results.** Unite the intervals to see the separate places. This cubic has
+three zeros. A united piece can hold more than one zero when zeros are very close.
+
+```python
+>>> from multiinterval import MultiInterval, newton
+>>> roots = newton(lambda t: t ** 3 - 6 * t ** 2 + 11 * t - 6, MultiInterval(0, 4))
+>>> len(roots)
+5
+>>> found = MultiInterval()
+>>> for root in roots:
+...     found |= root.interval
+>>> [round(piece.inf, 6) for piece in found.pieces]
+[1.0, 2.0, 3.0]
+
+```
+
+**Give a bounded `X`.** Over all the real numbers, `t.exp() - 3 * t` gives thousands of unproved results and a
+`StepLimitWarning`. Over `[-10, 10]` it gives its two zeros, both proved:
+
+```python
+>>> from multiinterval import MultiInterval, newton
+>>> [root.unique for root in newton(lambda t: t.exp() - 3 * t, MultiInterval(-10, 10))]
+[True, True]
+
+```
+
+See
 [derivatives and solving](reference.md#derivatives-and-solving) for `tol`, `max_steps` and what `f` may use.
 
 ## Differentiate a function
 
 `derivative(f, X)` encloses `f'` over the set `X`. `gradient(f, xs)` gives every partial derivative at once. Both
-work by automatic differentiation: `f` must be built from the library's operations.
+work by automatic differentiation: `f` must be built from the library's operations, with functions as methods
+(`t.sin()`, not `math.sin(t)`).
 
 ```python
 >>> from multiinterval import MultiInterval as MI, derivative
@@ -347,8 +500,8 @@ Which operations fail, and how, is in the [reference](reference.md#numpy-and-pan
 `import multiinterval`.
 
 It computes the same doubles as the default pure Python path, only faster: a few times for the elementary functions at
-a float, less over a whole set, little for arithmetic. It changes no flag, so every result is the same either way,
-with [one exception](reference.md#backends).
+a float, less over a whole set, little for arithmetic. Open and closed ends are the same too, so every result is the
+same either way, with [one exception](reference.md#backends).
 
 ```python
 >>> from multiinterval import OutwardMultiInterval
