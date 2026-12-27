@@ -523,7 +523,7 @@ def test_underflow_and_overflow():
 def test_a_value_given_up_on_leaves_the_end_open(monkeypatch):
     real = elementary.rounded
 
-    def gives_up(name, x, direction, base=None, op=None):
+    def gives_up(name, x, direction, base=None, op=None, told=None):  # tells nothing, so the directed value is asked
         if direction != elementary.NEAREST:
             mi.applicator.warn(PrecisionLimitWarning, 'given up')
         return real(name, x, direction, base, op)

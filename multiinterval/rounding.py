@@ -14,12 +14,15 @@ from fractions import Fraction
 from typing import Any
 from typing import Callable
 from typing import Iterator
+from typing import Optional
+from typing import Sequence
 from typing import Tuple
 
 from multiinterval import kernel
 from multiinterval.kernel import Cuts
 
 DOWN, NEAREST, UP = -1, 0, 1
+Told = Tuple[float, Fraction, Fraction]  # a double to nearest and an enclosure of the value rounded to it
 
 MAX = sys.float_info.max
 INF = math.inf
@@ -101,6 +104,22 @@ def close_ends(cuts: Cuts, holds: Callable[[Any], bool]) -> Cuts:
             hi_closed = changed = True
         out.append(kernel.piece(lo, hi, lo_closed, hi_closed))
     return kernel.normalize(out) if changed else cuts
+
+
+def told_past(told: Sequence[Told], d: float, want: int) -> Optional[bool]:
+    """
+    whether a value is below the double d (`want` DOWN) or above it (UP), from what its rounding to nearest told
+    (`elementary._ziv_telling`): the double r and an enclosure of the value. rounding is monotone, so d = r alone needs
+    the side, but an enclosure that holds r answers nothing (None), as does nothing told (IV-112)
+    """
+    if not told:
+        return None
+    r, lo, hi = told[0]
+    if lo > r:
+        return r < d if want == DOWN else r >= d
+    if hi < r:
+        return r <= d if want == DOWN else r > d
+    return None
 
 
 def close_inward(p: Any, below: Callable[[float], bool], above: Callable[[float], bool]) -> Tuple[Any, bool, Any, bool]:

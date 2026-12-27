@@ -3,7 +3,7 @@ type: Task
 id: IV-112
 title: 'Open float ends: get back the speed IV-106 cost (1.4 to 2.6 times slower)'
 brief: 'owner: handled separately from 2.3.0; same results, flags included; 2 to 3.3 times slower alone'
-pri: NEXT
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-26e
@@ -34,3 +34,4 @@ docs/evidence/IV-106-build-2026-12-26.md; multiinterval/functions.py, reverse.py
 - 2026-12-26e (claude-code/claude-opus-5-6): IV-109 (D-176) adds a cost of its own, also for here: each end of x that a result reaches is asked about. Small calls 1 to 5 times as long; abs_rev over 2400 pieces 0.47 s (was 9 ms), pow_rev1 over 1000 Fraction pieces 2.0 s (was 23 ms), linear in the pieces. No safe cheap cut was found; table in docs/evidence/IV-109-build-2026-12-26.md.
 - 2026-12-26e (claude-code/claude-opus-5-6): With the next code change, pin the sin_rev case that master's fuzz found at a0ff6c6 (test_far_hull_ends.py; inputs in docs/evidence/IV-113-release-2.3.0-2026-12-27.md).
 - 2026-12-27b (claude-code/claude-opus-5-6): The sin_rev pin asked for above is in tests/test_far_hull_ends.py (IMAGE_END), added with IV-115.
+- 2026-12-27b (claude-code/claude-opus-5-6): Asked whether to push IV-115 to master now or hold it for IV-112, the owner, 2026-12-27: "Let's not burden GitHub with so many fuzz runs for now, even if it's free, so push them together? Then again it is free and unlimited so I'll just let you or fable decide". Agent call: together, in one push to master, once the checks are clean and the branch ci and fuzz are green on that code. No release in this.

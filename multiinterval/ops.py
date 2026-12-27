@@ -337,25 +337,56 @@ def _exactly_valued(v: Value) -> Value:
     return Fraction(v) if is_float(v) else v
 
 
-def _compare_exact(fn: Callable[..., Any]) -> Callable[[tuple, float, int], bool]:
-    """`OpDescriptor.compare` for an op that is exact on exact numbers"""
-    def compare(args: tuple, d: float, want: int) -> bool:
-        v = fn(*(_exactly_valued(a) for a in args))
-        if isinstance(v, float):  # ±inf
-            return v < d if want < 0 else v > d
-        (p, q), (r, s) = v.as_integer_ratio(), d.as_integer_ratio()  # cross-multiplied: no Fraction of d is built
+def _compare_exact(fn: Callable[..., Any], ratio: Callable[..., Tuple[int, int]]) -> Callable[[tuple, Any, int], bool]:
+    """
+    `OpDescriptor.compare` for an op that is exact on exact numbers. `ratio` is the op on finite operands' integer
+    ratios `(numerator, denominator)`, the denominator > 0: compared cross-multiplied, so no Fraction is built
+    """
+    def compare(args: tuple, d: Any, want: int) -> bool:
+        try:
+            ratios = [a.as_integer_ratio() for a in args]
+        except OverflowError:  # an operand is ±inf
+            v = fn(*(_exactly_valued(a) for a in args))
+            if isinstance(v, float):  # ±inf
+                return v < d if want < 0 else v > d
+            p, q = v.as_integer_ratio()
+        else:
+            p, q = ratio(*ratios)
+        r, s = d.as_integer_ratio()
         return p * s < r * q if want < 0 else p * s > r * q
     return compare
 
 
+def _ratio_add(a: Tuple[int, int], b: Tuple[int, int]) -> Tuple[int, int]:
+    return a[0] * b[1] + b[0] * a[1], a[1] * b[1]
+
+
+def _ratio_sub(a: Tuple[int, int], b: Tuple[int, int]) -> Tuple[int, int]:
+    return a[0] * b[1] - b[0] * a[1], a[1] * b[1]
+
+
+def _ratio_mul(a: Tuple[int, int], b: Tuple[int, int]) -> Tuple[int, int]:
+    return a[0] * b[0], a[1] * b[1]
+
+
+def _ratio_div(a: Tuple[int, int], b: Tuple[int, int]) -> Tuple[int, int]:
+    p, q = a[0] * b[1], a[1] * b[0]  # b != 0: a corner with a value
+    return (p, q) if q > 0 else (-p, -q)
+
+
+def _ratio_reciprocal(a: Tuple[int, int]) -> Tuple[int, int]:
+    return _ratio_div((1, 1), a)
+
+
+_ADD_PAST = _compare_exact(_add, _ratio_add)  # finite ends only in `_sum_box`, whose D-175 question it is
 ADD = OpDescriptor('add', _add, monotone=(1, 1), settle=_settle_nearest, written='+',  # mixed to nearest: `mixed_sum`
-                   compare=_compare_exact(_add))
-SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest, written='-', compare=_compare_exact(_sub))
-MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest, written='*', compare=_compare_exact(_mul))
+                   compare=_ADD_PAST)
+SUB = OpDescriptor('sub', _sub, monotone=(1, -1), settle=_settle_nearest, written='-', compare=_compare_exact(_sub, _ratio_sub))
+MUL = OpDescriptor('mul', _mul, split_points=(0,), settle=_settle_nearest, written='*', compare=_compare_exact(_mul, _ratio_mul))
 DIV = OpDescriptor('div', _div, split_points=(0,), pole=_div_pole, settle=_settle_nearest, written='/',
-                   compare=_compare_exact(_div))
+                   compare=_compare_exact(_div, _ratio_div))
 RECIPROCAL = OpDescriptor('reciprocal', _reciprocal, split_points=(0,), pole=_reciprocal_pole,
-                          compare=_compare_exact(_reciprocal))
+                          compare=_compare_exact(_reciprocal, _ratio_reciprocal))
 NEG = OpDescriptor('neg', _neg, written='-')
 POS = OpDescriptor('pos', _pos, written='+')
 ABS = OpDescriptor('abs', _abs, split_points=(0,))
@@ -734,9 +765,9 @@ def _sum_box(x: Piece, y: Piece) -> Optional[Pair]:
         low, high = _finite(operator.add, lo, other_lo), _finite(operator.add, hi, other_hi)
     # D-175: a float end rounded into the sum (never on the exact path, whose ends are Fractions)
     if not low_closed and is_float(low) and low < high and closing():
-        low_closed = Fraction(lo) + Fraction(other_lo) < low
+        low_closed = _ADD_PAST((lo, other_lo), low, DOWN)
     if not high_closed and is_float(high) and low < high and closing():
-        high_closed = Fraction(hi) + Fraction(other_hi) > high
+        high_closed = _ADD_PAST((hi, other_hi), high, UP)
     return kernel.piece(low, high, low_closed, high_closed)
 
 

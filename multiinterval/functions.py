@@ -83,6 +83,7 @@ from multiinterval.kernel import Pair
 from multiinterval.rounding import DOWN
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
+from multiinterval.rounding import Told
 from multiinterval.rounding import close_inward
 from multiinterval.rounding import exact_cuts
 from multiinterval.rounding import has_finite_float
@@ -90,6 +91,7 @@ from multiinterval.rounding import is_float
 from multiinterval.rounding import is_infinite
 from multiinterval.rounding import round_rational
 from multiinterval.rounding import round_value
+from multiinterval.rounding import told_past
 
 INF = math.inf
 
@@ -275,6 +277,7 @@ class _Function:
         self.poles_hit = False  # a piece that is the point 0 of a pole with a side each way
         self.where: Optional[str]
         self.too_long = False  # exp2/exp10 of an exact int past elementary.EXACT_RESULT_LIMIT
+        self.told: Dict[Any, List[Told]] = {}  # by a float x, what `end`'s rounding of f(x) to nearest told
         if name == 'rootn':
             self.where = 'never' if base > 0 else 'always' if base % 2 == 0 else 'pole'
         elif name in POLE_AT_ZERO:
@@ -303,6 +306,9 @@ class _Function:
             if not as_float and self.name in elementary.EXP_BASES and not is_infinite(x) \
                     and Fraction(x).denominator == 1:
                 self.too_long = True
+            if direction == NEAREST and not closed:  # an open end is asked about again (D-175), so keep what it tells
+                told = self.told[x] = []
+                return elementary.rounded(self.name, exact_x, direction, self.base, told=told), False
             return elementary.rounded(self.name, exact_x, direction, self.base), closed and direction == NEAREST
         if is_infinite(value) or not as_float:
             return value, closed
@@ -313,6 +319,9 @@ class _Function:
 
     def past(self, x: Any, d: float, want: int) -> bool:
         """whether f(x) is below d (`want` DOWN) or above it (UP), exactly; False where that is not known"""
+        answer = told_past(self.told.get(x, ()), d, want)
+        if answer is not None:
+            return answer
         exact_x = Fraction(x) if is_float(x) else x
         value = elementary.exact(self.name, exact_x, self.base, elementary.EXACT_POWER_LIMIT)
         if value is None:  # irrational, so no double: it is below d iff it rounded down is
@@ -872,12 +881,15 @@ def _angle_box(py: Piece, px: Piece, as_float: bool, outward: bool) -> Any:
     if ends is None:
         return None
     (low, low_attained), (high, high_attained) = ends
-    lo, lo_moved = _rounded_angle(low, DOWN, as_float, outward)
-    hi, hi_moved = _rounded_angle(high, UP, as_float, outward)
+    low_told: List[Told] = []
+    high_told: List[Told] = []
+    lo, lo_moved = _rounded_angle(low, DOWN, as_float, outward, None if low_attained else low_told)
+    hi, hi_moved = _rounded_angle(high, UP, as_float, outward, None if high_attained else high_told)
     piece = _settled(lo, low_attained and not lo_moved, hi, high_attained and not hi_moved)
     if outward or not as_float:
         return piece
-    return close_inward(piece, lambda d: _angle_past(low, d, DOWN), lambda d: _angle_past(high, d, UP))  # D-175
+    return close_inward(piece, lambda d: _angle_past(low, d, DOWN, low_told),
+                        lambda d: _angle_past(high, d, UP, high_told))  # D-175
 
 
 def _angle_ends(py: Piece, px: Piece) -> Any:
@@ -909,17 +921,23 @@ def _angle_ends(py: Piece, px: Piece) -> Any:
     return ends
 
 
-def _rounded_angle(a: Any, want: int, as_float: bool, outward: bool) -> Tuple[Value, bool]:
-    """`(value, moved)`: the angle 0 is exact (0.0 when float); any other is rounded"""
+def _rounded_angle(a: Any, want: int, as_float: bool, outward: bool,
+                   told: Optional[List[Told]]) -> Tuple[Value, bool]:
+    """`(value, moved)`: the angle 0 is exact (0.0 when float); any other is rounded, to nearest into `told`"""
     q, m = a
     if q == 0 and m == 0:
         return (0.0 if as_float else 0), False
     direction = (want if outward else NEAREST) if as_float else want
-    return elementary.rounded_angle(q, m, direction), direction != NEAREST
+    if direction != NEAREST:
+        return elementary.rounded_angle(q, m, direction), True
+    return elementary.rounded_angle(q, m, direction, told=told), False
 
 
-def _angle_past(a: Any, d: float, want: int) -> bool:
+def _angle_past(a: Any, d: float, want: int, told: List[Told]) -> bool:
     """whether the angle `(q, m)` is below the double d (`want` DOWN) or above it (UP); False where not known"""
+    answer = told_past(told, d, want)
+    if answer is not None:
+        return answer
     q, m = a
     value = 0 if q == 0 and m == 0 else certain(elementary.rounded_angle, q, m, want)  # irrational but the angle 0
     if value is None:
@@ -1049,6 +1067,10 @@ def without_false_gaps(result: Cuts, pieces: List[Piece], parts: List[Any]) -> C
 
 def _tagged_parts(p: Piece, parts: Any) -> List[Tuple[Any, Piece]]:
     """the piece cut into its parts, each with the part's tag"""
+    if p[0] != p[2] or type(p[0]) is type(p[2]):  # a point of two types comes out of `restrict` as one
+        for tag, part in parts:
+            if part[0].value < p[0] and p[2] < part[1].value:  # inside one part, so in no other: no set is built
+                return [(tag, p)]
     return [(tag, q) for tag, part in parts for q in kernel.pieces(kernel.restrict(_cuts(p), part))]
 
 
@@ -1064,14 +1086,16 @@ def _power_box(px: Piece, py: Piece, sx: Any, sy: int, as_float: bool, outward: 
     if sy == 0:  # x ** 0
         return _point(1, as_float) if _has_finite(px) else None
     least, greatest = _power_extremes(px, py, sx, sy)
+    least_told: List[Told] = []
+    greatest_told: List[Told] = []
     (lo, lo_closed), (hi, hi_closed) = (
-        _power_corner(x, y, sx, sy, want, attained, as_float, outward, too_long)
-        for want, (x, y, attained) in zip((DOWN, UP), (least, greatest)))
+        _power_corner(x, y, sx, sy, want, attained, as_float, outward, too_long, told)
+        for want, (x, y, attained), told in zip((DOWN, UP), (least, greatest), (least_told, greatest_told)))
     piece = _settled(lo, lo_closed, hi, hi_closed)
     if outward or not as_float:
         return piece
-    return close_inward(piece, lambda d: _power_past(*least[:2], sx, sy, d, DOWN),
-                        lambda d: _power_past(*greatest[:2], sx, sy, d, UP))  # D-175
+    return close_inward(piece, lambda d: _power_past(*least[:2], sx, sy, d, DOWN, least_told),
+                        lambda d: _power_past(*greatest[:2], sx, sy, d, UP, greatest_told))  # D-175
 
 
 def _power_extremes(px: Piece, py: Piece, sx: int, sy: int) -> List[Tuple[Value, Value, bool]]:
@@ -1092,12 +1116,13 @@ def _point(v: Value, as_float: bool) -> Piece:
 
 
 def _power_corner(x: Any, y: Any, sx: int, sy: int, want: int, attained: bool, as_float: bool, outward: bool,
-                  too_long: Optional[list] = None) -> Any:
+                  too_long: Optional[list] = None, told: Optional[List[Told]] = None) -> Any:
     """
     `(value, closed)` at a corner of a box with x on side `sx` of 1 and y of sign `sy`. exact operands
     build a rational power while it is at most `elementary.EXACT_RESULT_LIMIT` bits, the limit pown and
     exp2/exp10 share, and past it round it like an irrational one (appending to `too_long`); with a float
-    operand the limit is `elementary.EXACT_POWER_LIMIT`, a speed choice: the double is the same
+    operand the limit is `elementary.EXACT_POWER_LIMIT`, a speed choice: the double is the same. `told` takes
+    what a rounding to nearest tells, for `_power_past`
     """
     direction = (want if outward else NEAREST) if as_float else want
     value = _exact_corner(x, y, sx, sy, elementary.EXACT_POWER_LIMIT if as_float else elementary.EXACT_RESULT_LIMIT)
@@ -1106,6 +1131,8 @@ def _power_corner(x: Any, y: Any, sx: int, sy: int, want: int, attained: bool, a
         if too_long is not None and not as_float:
             too_long.append((x, y))
     if value is None:  # irrational, or too long
+        if direction == NEAREST and not attained:
+            return elementary.rounded_pow(Fraction(x), Fraction(y), direction, told=told), False
         return elementary.rounded_pow(Fraction(x), Fraction(y), direction), attained and direction == NEAREST
     if is_infinite(value) or not as_float:
         return value, attained
@@ -1113,8 +1140,11 @@ def _power_corner(x: Any, y: Any, sx: int, sy: int, want: int, attained: bool, a
     return rounded, attained and (direction == NEAREST or rounded == value)
 
 
-def _power_past(x: Any, y: Any, sx: int, sy: int, d: float, want: int) -> bool:
+def _power_past(x: Any, y: Any, sx: int, sy: int, d: float, want: int, told: List[Told]) -> bool:
     """whether the power at a corner is below the double d (`want` DOWN) or above it (UP); False where not known"""
+    answer = told_past(told, d, want)
+    if answer is not None:
+        return answer
     value = _exact_corner(x, y, sx, sy, elementary.EXACT_POWER_LIMIT)
     if value is None or value is _TOO_LONG:  # irrational, or too long to build: no double
         value = certain(elementary.rounded_pow, Fraction(x), Fraction(y), want)

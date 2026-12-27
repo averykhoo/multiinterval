@@ -122,8 +122,10 @@ from multiinterval.applicator import warn
 from multiinterval.cuts import Value
 from multiinterval.cuts import above
 from multiinterval.cuts import below
+from multiinterval.cuts import end_cut
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import mirror
+from multiinterval.cuts import start_cut
 from multiinterval.decorated import DecoratedInterval
 from multiinterval.decorated import _quietly
 from multiinterval.decorated import _trivial
@@ -585,6 +587,21 @@ def _cosh_holds(c: Cuts, s: Cuts) -> Optional[bool]:
     return _point_meets('cosh', abs(s[0].value), c)
 
 
+def _once_each_size(holds: Callable[[Cuts, Cuts], Optional[bool]]) -> Callable[[Cuts, Cuts], Optional[bool]]:
+    """
+    `holds(c, s)` of an even f, asked once for t and -t. for one call of a reverse op, whose c it does not look at
+    again; the answer is kept, not the work, so nothing turns on what ran before (IV-112)
+    """
+    answers: Dict[Any, Optional[bool]] = {}
+
+    def once(c: Cuts, s: Cuts) -> Optional[bool]:
+        size = abs(s[0].value)
+        if size not in answers:
+            answers[size] = holds(c, s)
+        return answers[size]
+    return once
+
+
 def _without_given_up(name: str, s: Cuts, image: Cuts) -> Cuts:
     """
     f's outward image of a piece s without the values that are not known to be f's: where f was given up on at an end t
@@ -831,7 +848,7 @@ def cosh_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]
     MultiInterval.parse('[0, 1.3169578969248168)')
     """
     return _reverse('cosh_rev', c, x, lambda cuts, outward: _even(cuts, _ACOSH, outward), _cosh_solves,
-                    holds=_cosh_holds)
+                    holds=_once_each_size(_cosh_holds))
 
 
 def _cosh_solves(c: Cuts, s: Cuts) -> Optional[bool]:
@@ -908,16 +925,22 @@ def _mul_solves(b: Cuts, c: Cuts, s: Cuts) -> bool:
 
 
 def _mul_holds(b: Cuts, c: Cuts, s: Cuts) -> bool:
-    """`_mul_solves` at the one point of s: `t * b` piece by piece, its ends exact, without a library product"""
+    """
+    `_mul_solves` at the one point of s: `t * b` piece by piece, its ends exact, each found in c by one bisection
+    (c may have many pieces, IV-97) and no set built (IV-112)
+    """
     t = s[0].value
     if t == 0:  # 0 * ±inf has no value: the product's own rules
         return _mul_solves(b, c, s)
-    for lo, lo_closed, hi, hi_closed in kernel.pieces(b):
-        ends = [(t * (y if is_infinite(y) else Fraction(y)), closed) for y, closed in ((lo, lo_closed), (hi, hi_closed))]
+    for lo, lo_closed, hi, hi_closed in kernel.pieces(b):  # t != 0 keeps the piece's shape
+        # the sign alone times ±inf: a Fraction too small or too large for a float has no product with it
+        ends = [((y if t > 0 else -y) if is_infinite(y) else t * Fraction(y), closed)
+                for y, closed in ((lo, lo_closed), (hi, hi_closed))]
         if t < 0:
             ends.reverse()
-        (low, low_closed), (high, high_closed) = ends
-        if _meets(c, _one(low, high, low_closed, high_closed)):
+        start, stop = start_cut(*ends[0]), end_cut(*ends[1])
+        i = bisect_right(c, start)  # odd: start is inside a piece of c; else c[i] starts the next one
+        if i % 2 == 1 or (i < len(c) and c[i] < stop):
             return True
     return False
 

@@ -39,6 +39,7 @@ from multiinterval.rounding import DOWN
 from multiinterval.rounding import MAX
 from multiinterval.rounding import NEAREST
 from multiinterval.rounding import UP
+from multiinterval.rounding import Told
 from multiinterval.rounding import is_infinite
 from multiinterval.rounding import round_rational
 from multiinterval import backend
@@ -978,10 +979,12 @@ _AT_INFINITY = {
 
 # ROUNDING
 
-def rounded(name: str, x: Any, direction: int, base: Any = None, op: Optional[str] = None) -> float:
+def rounded(name: str, x: Any, direction: int, base: Any = None, op: Optional[str] = None,
+            told: Optional[List[Told]] = None) -> float:
     """
     f(x) rounded to a double (DOWN, NEAREST or UP) for an exact x inside the domain. `op` is the operation the caller
-    used, for the give-up warning (the name by default)
+    used, for the give-up warning (the name by default). an empty `told` list, with NEAREST, may be given what
+    `rounding.told_past` reads (`_ziv_telling`); it is left empty where that did not come for free
 
     >>> rounded('exp', 1, DOWN), rounded('exp', 1, UP)
     (2.718281828459045, 2.7182818284590455)
@@ -1013,7 +1016,7 @@ def rounded(name: str, x: Any, direction: int, base: Any = None, op: Optional[st
             def enclose(p: int) -> Tuple[Fraction, Fraction]:
                 return _enclose(name, x, p, base)
         try:
-            answer = _ziv(enclose, direction)
+            answer = _ziv_telling(enclose, direction, told)
         except _Resolved as resolved:
             return _round_outside(resolved.where, direction)
     if answer is not None:
@@ -1071,6 +1074,27 @@ def _ziv(enclose: Callable[[int], Any], direction: int, cap: Optional[int] = Non
                 return None
         p *= 2
     raise ArithmeticError('the enclosure never narrowed to one double: an exact case was missed')
+
+
+def _ziv_telling(enclose: Callable[[int], Any], direction: int, told: Optional[List[Told]],
+                 cap: Optional[int] = None) -> Optional[float]:
+    """
+    `_ziv`, and into `told` (NEAREST only) the double and the enclosure that settled it, only where that was the first
+    iteration, at `_START_PRECISION`. where the enclosure also leaves the double out, a directed rounding of the same
+    value settles at that iteration too, with no work to give up on, so `rounding.told_past` says from the two what
+    that rounding would have said (IV-112)
+    """
+    if told is None:
+        return _ziv(enclose, direction, cap)
+    seen: List[Tuple[int, Tuple[Fraction, Fraction]]] = []
+
+    def kept(p: int) -> Tuple[Fraction, Fraction]:
+        seen.append((p, enclose(p)))
+        return seen[-1][1]
+    answer = _ziv(kept, direction, cap)
+    if answer is not None and len(seen) == 1 and seen[0][0] == _START_PRECISION:
+        told.append((answer, *seen[0][1]))
+    return answer
 
 
 def _give_up(last: Tuple[Fraction, Fraction], direction: int, op: str, subject: str, cause: str, remedy: str) -> float:
@@ -1425,10 +1449,11 @@ def _settle_at_a_double(x: Fraction, y: Fraction, direction: int, enclosure: Any
     return None
 
 
-def rounded_pow(x: Any, y: Any, direction: int, name: str = '**') -> float:
+def rounded_pow(x: Any, y: Any, direction: int, name: str = '**', told: Optional[List[Told]] = None) -> float:
     """
     `x ** y` rounded to a double, for the operands of `exact_pow`: exp(y ln x) enclosed, or known to
-    round like a value past the float range. `name` is the operation the caller used, for the give-up warning
+    round like a value past the float range. `name` is the operation the caller used, for the give-up warning; `told`
+    is `rounded`'s
 
     >>> rounded_pow(2, Fraction(1, 2), DOWN), rounded_pow(2, Fraction(1, 2), UP)
     (1.414213562373095, 1.4142135623730951)
@@ -1453,7 +1478,7 @@ def rounded_pow(x: Any, y: Any, direction: int, name: str = '**') -> float:
         q = p + extra
         return _exp_fix(_mul(_log_rational(x, q), _fix(y, q), q), q)
     with _metered(None):  # unmetered to the cap, as IV-45 has it: the meter starts past it
-        answer = _ziv(enclose, direction, _ZIV_EXACT_CAP)
+        answer = _ziv_telling(enclose, direction, told, _ZIV_EXACT_CAP)
     if answer is not None:
         return answer
     # ziv stalled: the power is within 2**-_ZIV_EXACT_CAP of a breakpoint, or exact and long (IV-5)
@@ -1505,11 +1530,11 @@ def _ln_bracket(x: Fraction) -> Tuple[Fraction, Fraction]:
 
 # ANGLES, FOR ATAN2
 
-def rounded_angle(q: Any, m: int, direction: int) -> float:
+def rounded_angle(q: Any, m: int, direction: int, told: Optional[List[Told]] = None) -> float:
     """
     `atan(q) + m * pi/2` rounded to a double, for an exact q and an int m: every value of atan2 is one
     (`atan2(y, x)` = atan(y/x) + {0, pi, -pi} by quadrant, and ±pi/2 on the axis). it is rational only
-    at q = 0, m = 0, so ziv's loop ends everywhere else
+    at q = 0, m = 0, so ziv's loop ends everywhere else. `told` is `rounded`'s
 
     >>> rounded_angle(0, 2, DOWN), rounded_angle(-1, 0, NEAREST)
     (3.141592653589793, -0.7853981633974483)
@@ -1518,7 +1543,7 @@ def rounded_angle(q: Any, m: int, direction: int) -> float:
     if q == 0 and m == 0:
         return 0.0
     if m == 0:  # atan2's value there is atan q: `rounded` has the tiny rows, and gmpy2's atan of any rational
-        return rounded('atan', q, direction, op='atan2')
+        return rounded('atan', q, direction, op='atan2', told=told)
     fast = backend.fast
     if fast is not None and (answer := fast.rounded_angle(q, m, direction)) is not None:
         return answer
@@ -1527,7 +1552,7 @@ def rounded_angle(q: Any, m: int, direction: int) -> float:
         lo, hi = _fractions(_add(_atan_rational(q, p), _scale(_shift(_pi(p), -1), m)), p)
         return lo, hi
     with _metered(_Work()) as work:
-        answer = _ziv(enclose, direction)
+        answer = _ziv_telling(enclose, direction, told)
     if answer is not None:
         return answer
     # gmpy2 answers these m by atan2 of two ints (`_gmpy2.rounded_angle`), any rational q within its bound
