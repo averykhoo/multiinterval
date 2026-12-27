@@ -351,7 +351,7 @@ class Size(NamedTuple):
         return f'{type(self).__name__}(rays={self.rays!r}, length={_value_repr(self.length)}, points={self.points!r})'
 
     def __add__(self, other: Any) -> 'Size':
-        """componentwise, so disjoint sets add: `size(A) + size(B) == size(A | B)`"""
+        """componentwise, so disjoint sets add: `size(A) + size(B) == size(A | B)`, up to rounding where a length is a float"""
         if not isinstance(other, Size):
             return NotImplemented
         a, b = self.length, other.length

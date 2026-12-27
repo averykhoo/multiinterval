@@ -4,12 +4,14 @@
 
 what can change for your code, by release; each release's section has the details.
 
-* **2.3.0**: with a float operand, a reverse operation (`mul_rev`, `sqr_rev`, ...) asked about a single point `x` that
-  is only a rounded solution now returns `{}`. some float results gain a closed end. operations on open float ends are
-  slower (partly won back since: see "Unreleased").
+* **2.3.0**: with a float operand, a reverse operation (`mul_rev`, `sqr_rev`, ...) asked about an `x` that only
+  reaches a rounded solution (the single point, or an interval ending at that double) no longer returns that double:
+  a point `x` gives `{}`. some float results gain a closed end. operations on open float ends are slower (partly won
+  back since: see "Unreleased").
 * **2.2.0**: needs python 3.12.5 or later; a `Dual` kept from an old derivative raises; numpy time types are refused
-  as numbers; `newton` and `solve` check their limits; there are new warnings and new warning texts; some float
-  results differ.
+  as numbers; a naive and an aware time set with no finite end raise `TypeError` together, and `to_pandas()` raises
+  `ValueError` where it would have moved an end; `newton` and `solve` check their limits; there are new warnings and
+  new warning texts; some float results differ.
 * **2.1.1 and 2.1.0**: with floats and exact numbers mixed, some ends are exact where they were rounded.
 * **2.0.0**: a rewrite of v1: see "changed from v1" and "removed".
 

@@ -52,6 +52,8 @@ suite showed on 3.12.3 (2026-12-22); those versions are not tested otherwise.
 either end. `MultiInterval(a, b)` is `[a, b]`, `MultiInterval(a)` the point `[a]`, `MultiInterval()` the empty set, and
 `MultiInterval.parse('[0, 1) | (2, 3]')` reads text.
 
+Sets are built from pieces, and a set can come apart into several.
+
 ```python
 >>> from multiinterval import MultiInterval as MI
 >>> x = MI(0, 1, end_closed=False) | MI(2, 3, start_closed=False)
@@ -59,6 +61,12 @@ either end. `MultiInterval(a, b)` is `[a, b]`, `MultiInterval(a)` the point `[a]
 MultiInterval.parse('{ [0, 1) , (2, 3] }')
 >>> print(1 / MI(-2, 2))           # split at zero, the gap is kept
 { [-inf, -1/2] , [1/2, inf] }
+
+```
+
+Exact numbers stay exact; a float makes a float.
+
+```python
 >>> print(MI(1) / MI(3))           # int and Fraction stay exact
 [1/3]
 >>> print(MI(1.0) / 3)             # one float operand makes it a float
@@ -68,6 +76,12 @@ MultiInterval.parse('{ [0, 1) , (2, 3] }')
 [0.3333333333333333, 0.6666666666666666]
 >>> print(MI(0, 10) // 4)          # floor of the exact quotient, enumerated
 { [0] , [1] , [2] }
+
+```
+
+Comparisons ask about the points, and there are relations between whole sets and between their pieces.
+
+```python
 >>> print(MI(1, 3) < MI(2, 4))     # comparisons are pointwise
 BOTH
 >>> MI(1, 3).strictly_less(MI(2, 4))   # 1788's interval order, on the ends
@@ -77,6 +91,12 @@ True
 [['OVERLAPS'], ['OVERLAPPED_BY']]
 >>> sorted(r.name for r in A.allen_relations(MI(2, 6) | MI(8, 9)))   # the relations holding
 ['BEFORE', 'DURING']
+
+```
+
+A set also has a size, a midpoint and the like.
+
+```python
 >>> print(MI(0, 1).interior)           # every end opened
 (0, 1)
 >>> x.size
@@ -86,12 +106,24 @@ Size(rays=0, length=2, points=0)
 (0, 6, 2)
 >>> print(MI(0, 10).cancel_minus(MI(1, 3)))   # the largest X with [1, 3] + X inside [0, 10]
 [-1, 7]
+
+```
+
+Functions return the values attained.
+
+```python
 >>> print(MI(0, 3).sqrt())           # sqrt(3) is irrational: its enclosure's upper end, open
 [0, 1.7320508075688774)
 >>> print(MI(1, 8).log(2))           # exact where the value is rational
 [0, 3]
 >>> print(MI(1, 2).tan())            # a pole inside the piece: both sides, both infinities
 { [-inf, -2.185039863261519) , (1.557407724654902, inf] }
+
+```
+
+Reverse operations ask which inputs give a value.
+
+```python
 >>> from multiinterval import sqr_rev, mul_rev, sin_rev
 >>> print(sqr_rev(MI(1, 4)))         # reverse ops: the t with t ** 2 in [1, 4], not 1788's hull
 { [-2, -1] , [1, 2] }
@@ -99,12 +131,24 @@ Size(rays=0, length=2, points=0)
 { (-inf, -1] , [1, inf) }
 >>> print(sin_rev(MI(0), MI(-1, 7)))  # the t in [-1, 7] with sin t = 0: 0 exact, pi and 2 pi enclosed
 { [0] , (3.141592653589793, 3.1415926535897936) , (6.283185307179586, 6.283185307179587) }
+
+```
+
+Step functions list integers, and the outward class rounds so that the exact result is enclosed.
+
+```python
 >>> import math
 >>> print(math.floor(MI(-1.5, 1.5)))  # the integers it attains, exact, as python's math.floor gives ints
 { [-2] , [-1] , [0] , [1] }
 >>> from multiinterval import OutwardMultiInterval as OMI
 >>> print(OMI(0.1) + 0.2)            # outward rounding: the exact sum is strictly between
 (0.3, 0.30000000000000004)
+
+```
+
+IEEE 1788's text forms and decorations:
+
+```python
 >>> from multiinterval import text_to_interval, text_to_decorated_interval, DecoratedInterval
 >>> print(text_to_interval('[0.1, infinity]'))   # 1788's literals, read exactly; an infinite end open
 [1/10, inf)
@@ -117,6 +161,12 @@ multiinterval.errors.UndefinedOperationError: invalid 1788 interval literal '[2,
 [1, 2]_com
 >>> print(d / DecoratedInterval(MI(-1, 1)))      # 1/0 is outside the domain: trv
 { [-inf, -1] , [1, inf] }_trv
+
+```
+
+Derivatives, and every zero of a function or a system:
+
+```python
 >>> from multiinterval import derivative, newton
 >>> print(derivative(lambda t: t ** 3 - 2 * t, MI(-1, 2)))   # forward-mode autodiff over a set
 [-2, 10]
@@ -131,6 +181,12 @@ True (1.414213562373095, 1.4142135623730951)
 ...     print(root.unique, *root.box)                            # a square system: krawczyk proves
 True (-0.7071067811865476, -0.7071067811865475) (-0.7071067811865476, -0.7071067811865475)
 True (0.7071067811865475, 0.7071067811865476) (0.7071067811865475, 0.7071067811865476)
+
+```
+
+And 1788's own answers, from the separate layer.
+
+```python
 >>> from multiinterval import ieee1788                 # 1788's own answers, as a thin layer
 >>> from multiinterval.ieee1788 import Interval
 >>> Interval(1, 2) / 10                            # binary64, rounded outward
@@ -208,10 +264,12 @@ set (the module `multiinterval.fmt` documents the grammar).
 
 * A `DateTimeInterval` or `TimeDeltaInterval` has no `parse`: its `str` is for reading only. `repr` evaluates back
   (with `datetime`, `zoneinfo` and the package's names imported), and pickle works.
-* `str` of a `DecoratedInterval` is `<set>_<decoration>`, which `text_to_decorated_interval` does not always read: it
-  follows 1788's literal rules, so it opens an infinite end (`[1, inf]_dac` comes back as `[1, inf)_dac`), refuses
-  `com` with an open end and `{}` (`[1, 2)_com`, `{}_trv` raise), and takes one interval, not a union. Keep a value with
-  `repr` or pickle, or split the text at the last `_`:
+* `str` of a `DecoratedInterval` is `<set>_<decoration>`, which `text_to_decorated_interval` does not always read, and
+  does not always read as the same value. It follows 1788's literal rules: one interval, not a union; no open end,
+  under any decoration (`[1, 2)_trv` raises); no `{}` (`{}_trv` raises) and no point at infinity; no int so long that
+  `str` writes it in hex. An infinite end written closed is read as open (`[1, inf]_dac` gives the set without the point
+  `inf`, whose own text, with its open end, is then refused), and a float's digits are read as the exact decimal (`0.1`
+  becomes `1/10`). Keep a value with `repr` or pickle, or split the text at the last `_`:
 
 ```python
 >>> import math
@@ -227,8 +285,9 @@ True
 
 ### rounded ends for display
 
-A set takes no format spec: `f'{x:.3f}'` is a `TypeError`. `f'{x!s:>30}'` pads its text, and the ends take any number
-format (`int`, `float` and `Fraction` alike):
+A set takes no format spec: `f'{x:.3f}'` is a `TypeError`. `f'{x!s:>30}'` pads its text. Each end is a plain `int`,
+`float` or `Fraction`, and all three take the `f`, `e` and `g` formats (`d` works for an `int` only, and an `int` too
+large for a float raises `OverflowError`):
 
 ```python
 >>> from multiinterval import MultiInterval
@@ -242,7 +301,8 @@ format (`int`, `float` and `Fraction` alike):
 
 Formatting rounds each end to nearest, so the text can leave points out: `[1.0004, 2.9996]` shows as `[1.000, 3.000]`
 (wider, fine), but `[0.9996, 3.0004]` shows as `[1.000, 3.000]` too, which does not hold the set. Where the shown
-interval must still enclose it, round the lower end down and the upper end up, in exact arithmetic:
+interval must still enclose it, round the lower end down and the upper end up, in exact arithmetic (this helper raises
+`ValueError` for an end of more than 4300 digits, python's limit on writing an int):
 
 ```python
 >>> import math
@@ -397,7 +457,9 @@ the solutions that lie in `x`, so it is empty exactly when none does. Where they
 the result can hold it.
 
 **A float point `x` can give the empty set.** A float `x` is the exact number it holds, so a rounded solution passed
-back as a point usually holds none; to ask whether it is the double nearest one, meet `x` afterwards:
+back as a point usually holds none; to ask whether it is the double nearest one, meet `x` afterwards. That works only
+to nearest with a float among the other operands (`a`, `b`, `c`): with exact ones, or an `OutwardMultiInterval`, a
+solution that is no double stays an open enclosure and the meet is empty too.
 
 ```python
 >>> from multiinterval import MultiInterval as MI, mul_rev, sqr_rev
@@ -405,6 +467,8 @@ back as a point usually holds none; to ask whether it is the double nearest one,
 MultiInterval.parse('{}')
 >>> sqr_rev(2.0) & MI(2 ** 0.5)    # round first, then x
 MultiInterval.parse('[1.4142135623730951]')
+>>> print(sqr_rev(2) & MI(2 ** 0.5))    # an exact c: the meet is empty
+{}
 
 ```
 
@@ -640,7 +704,7 @@ empty set and a reduction with no value). The functions have 1788's names in sna
 ### conformance
 
 The test suite runs every statement of all 19 files of the ITF1788 suite, 9542 vectors of 111 ops; no statement is
-skipped. It does so three ways (counts measured 2026-09-27 and 2026-09-28):
+skipped. It does so through two front ends (counts measured 2026-09-27 and 2026-09-28):
 
 * Against the library's own classes, through an adapter: the 8306 interval-valued vectors a second time through
   `OutwardMultiInterval`, the 167 numeric ones twice more with float operands, and the 1226 with a decorated operand or

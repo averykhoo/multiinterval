@@ -241,9 +241,9 @@ class DecoratedInterval:
 
     def __str__(self) -> str:
         """
-        `<set>_<decoration>`. not always a 1788 literal: `text_to_decorated_interval` opens an infinite end,
-        refuses `com` with an open end and `{}`, and reads one interval, not a union. keep a value with `repr`
-        or pickle, or read this text with
+        `<set>_<decoration>`. not always a 1788 literal: `text_to_decorated_interval` refuses a union, any open end,
+        `{}`, a point at infinity and an int written in hex, opens a closed infinite end, and reads a float's digits
+        as the exact decimal. keep a value with `repr` or pickle, or read this text with
         `body, _, dec = text.rpartition('_')` and `DecoratedInterval(MultiInterval.parse(body), dec)` (or
         `OutwardMultiInterval.parse`)
         """

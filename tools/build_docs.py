@@ -46,7 +46,8 @@ def guide_page() -> str:
 
 
 def main(out: str = 'site') -> None:
-    multiinterval.__doc__ = (ROOT / 'README.md').read_text(encoding='utf-8')
+    readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+    multiinterval.__doc__ = readme.removeprefix('# multiinterval\n')  # pdoc heads the page with the module's name
     pdoc.pdoc('multiinterval', output_directory=Path(out))
     (Path(out) / 'guide.html').write_text(guide_page(), encoding='utf-8')
 

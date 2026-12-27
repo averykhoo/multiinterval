@@ -33,7 +33,7 @@ dependencies. The `[fast]` backend is off until you set `MULTIINTERVAL_BACKEND=a
 (False, True)
 >>> print(1 / MI(-2, 2))                  # split at zero, the gap is kept
 { [-inf, -1/2] , [1/2, inf] }
->>> print(MI(1) / MI(3), MI(1.0) / 3)     # int and Fraction stay exact; a float makes a float
+>>> print(MI(1) / MI(3), MI(1.0) / 3)     # exact stays exact; float in, float out
 [1/3] [0.3333333333333333]
 >>> print(MI.parse('[0, 4) | [9]').sqrt())
 { [0, 2) , [3] }
@@ -80,8 +80,8 @@ True (1.414213562373095, 1.4142135623730951)
 * `-inf` and `inf` are ordinary points: `[1, inf]` and `[1, inf)` are different sets.
 * A point with no value leaves nothing behind: `1 / MultiInterval(0)` is empty, with a warning.
 * Each use of a variable counts on its own: `x * x` over `[-1, 1]` is `[-1, 1]`, while `x ** 2` is `[0, 1]`.
-* A set takes no format spec (`f'{x:.3f}'` is a `TypeError`), and `str` of a time set or a decorated interval does not
-  always read back. See
+* A set takes no format spec (`f'{x:.3f}'` is a `TypeError`). `str` of a time set never reads back, and that of a
+  decorated interval not always. See
   [printing, parsing and formatting](https://averykhoo.github.io/multiinterval/guide.html#printing-parsing-and-formatting).
 
 ## stability
