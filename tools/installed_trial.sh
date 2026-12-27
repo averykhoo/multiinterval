@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # D-93 installed-package trial: run the repo's tests against the INSTALLED multiinterval, not the source tree.
 # usage: installed_trial.sh <python-with-multiinterval[test]-installed> <repo-path> [pytest args...]
-#   no pytest args: the whole suite (tests/, README.md doctest, module doctests of the installed package).
-#   pytest args given: they REPLACE the default targets (e.g. tests/test_fmt.py -k something).
-# the run dir holds tests/, README.md, pyproject.toml (its pytest config, and two tests read its extras) and
+#   no pytest args: the whole suite (tests/, README.md and docs/guide.md doctests, module doctests of the installed
+#   package). pytest args given: they REPLACE the default targets (e.g. tests/test_fmt.py -k something).
+# the run dir holds tests/, README.md, docs/guide.md (where the ref has it), pyproject.toml (its pytest config, and two
+# tests read its extras) and
 # tools/coremath.py (test_coremath loads it) and tools/ci_watch.sh (test_ci_watch runs it); NO multiinterval/ dir. tests/test_gate_ledger.py and
 # tests/test_sabotage_tool.py (and tests/test_check_test_count.py, the CI test-count guard, and tests/test_prepush.py, tools/prepush.sh) test the repo's own tooling (they read tools/, .github/, the source tree) and are
 # ignored: they are not about the published package. test_coremath.py::test_the_scalar_closure_is_read_from_the_source
@@ -25,7 +26,10 @@ fi
 git -C "$REPO" rev-parse -q --verify "$REF^{commit}" >/dev/null || { echo "installed-trial: no such ref: $REF" >&2; exit 2; }
 RUN=$(mktemp -d "${TMPDIR:-/tmp}/mi-installed-run.XXXXXX")
 trap 'rm -rf "$RUN"' EXIT
-git -C "$REPO" archive "$REF" tests README.md pyproject.toml tools/coremath.py tools/ci_watch.sh | tar -x -C "$RUN" || { echo "installed-trial: git archive $REF failed" >&2; exit 2; }
+# releases up to 2.3.0 have no guide
+GUIDE=
+git -C "$REPO" cat-file -e "$REF:docs/guide.md" 2>/dev/null && GUIDE=docs/guide.md
+git -C "$REPO" archive "$REF" tests README.md $GUIDE pyproject.toml tools/coremath.py tools/ci_watch.sh | tar -x -C "$RUN" || { echo "installed-trial: git archive $REF failed" >&2; exit 2; }
 echo "installed-trial: tests from $REF ($(git -C "$REPO" rev-parse --short "$REF^{commit}")), installed version ${VER:-unknown}" >&2
 find "$RUN" -name __pycache__ -type d -prune -exec rm -rf {} +
 [ -e "$RUN/multiinterval" ] && { echo "run dir has a multiinterval/ source dir" >&2; exit 2; }
@@ -39,7 +43,7 @@ PYEOF
 if command -v cygpath >/dev/null; then RUNP=$(cygpath -w "$RUN"); else RUNP=$RUN; fi
 cd "$RUN"
 if [ $# -eq 0 ]; then
-  set -- tests README.md --pyargs multiinterval
+  set -- tests README.md $GUIDE --pyargs multiinterval
 fi
 PYTHONPATH="$RUNP" "$PY" -c "import _installed_check" || { echo "installed-trial: refused" >&2; exit 3; }
 if [ "${MI_TRIAL_DRY_RUN:-}" = 1 ]; then

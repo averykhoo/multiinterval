@@ -703,11 +703,13 @@ class Dual:
 
     @property
     def value(self) -> Any:
+        """the value, a set"""
         _has_been_seen(self._derivative)
         return self._value
 
     @property
     def derivative(self) -> Any:
+        """the derivative beside it, a set"""
         d = self._look()
         _has_been_seen(self._derivative)
         if isinstance(self._derivative, _Tangent) and not self._derivative.owner.done:
@@ -768,10 +770,12 @@ class Dual:
         return hash((self._value, self._look()))
 
     def __repr__(self) -> str:
+        """`Dual(value, derivative)`"""
         _has_been_seen(self._derivative)
         return f'{type(self).__name__}({self._value!r}, {self._look()!r})'
 
     def __str__(self) -> str:
+        """`value d derivative`"""
         _has_been_seen(self._derivative)
         return f'{self._value} d {self._look()}'
 
@@ -793,6 +797,7 @@ class Dual:
     # ARITHMETIC
 
     def __add__(self, other: Any) -> 'Dual':
+        """`u + v`, with derivative `u' + v'`"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -804,6 +809,7 @@ class Dual:
     __radd__ = __add__
 
     def __sub__(self, other: Any) -> 'Dual':
+        """`u - v`, with derivative `u' - v'`"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -813,12 +819,14 @@ class Dual:
             return _new(value, du - dv)
 
     def __rsub__(self, other: Any) -> 'Dual':
+        """`number - u`"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
         return other - self
 
     def __mul__(self, other: Any) -> 'Dual':
+        """`u * v`, with derivative `u' v + u v'`"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -848,6 +856,7 @@ class Dual:
             return _new(q, _quotient_rule(u, v, q, du, dv))
 
     def __rtruediv__(self, other: Any) -> 'Dual':
+        """`number / u`"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -863,11 +872,13 @@ class Dual:
             return _new(r, _by_sides(u, lambda u: -du / u / u))
 
     def __neg__(self) -> 'Dual':
+        """`-u`, with derivative `-u'`"""
         value = -self._value
         with _derivative_of('-'):
             return _new(value, -self._derivative)
 
     def __pos__(self) -> 'Dual':
+        """`+u`: u itself"""
         return self
 
     def __abs__(self) -> 'Dual':
@@ -900,6 +911,7 @@ class Dual:
         return _pow(self, exponent)
 
     def __rpow__(self, base: Any) -> 'Dual':
+        """`number ** u`"""
         base = self._coerce(base)
         if base is NotImplemented:
             return NotImplemented
@@ -908,14 +920,17 @@ class Dual:
     # ELEMENTARY FUNCTIONS: each is `_chain(f(u), f'(u))`, f' written with f(u) where that is shorter
 
     def sqrt(self) -> 'Dual':
+        """the square root, with its derivative by the chain rule"""
         r = self._value.sqrt()
         return self._chain('sqrt', r, lambda: 1 / (2 * r))
 
     def cbrt(self) -> 'Dual':
+        """the cube root, with its derivative"""
         r = self._value.cbrt()
         return self._chain('cbrt', r, lambda: 1 / (3 * r ** 2))
 
     def rootn(self, n: int) -> 'Dual':
+        """the n-th root (see `MultiInterval.rootn`), with its derivative"""
         u, r = self._value, self._value.rootn(n)  # the core checks n: any Integral but bool
         n = int(n)  # so `n - 1` is exact, never an int64 that wraps (M16d)
         if n < 0:
@@ -934,10 +949,12 @@ class Dual:
         return self._chain('rootn', r, lambda: _within(u, 0, math.inf, lambda u: _root_slope(u, r, n)))
 
     def exp(self) -> 'Dual':
+        """`e ** u`, with its derivative"""
         r = self._value.exp()
         return self._chain('exp', r, lambda: r)
 
     def expm1(self) -> 'Dual':
+        """`exp(u) - 1`, with its derivative"""
         return self._chain('expm1', self._value.expm1(), self._value.exp)
 
     def exp2(self) -> 'Dual':
@@ -953,6 +970,7 @@ class Dual:
         return self._chain('exp2', r, lambda: _by_magnitude(self._value, 1000.0, near, far, exact=True))
 
     def exp10(self) -> 'Dual':
+        """`10 ** u`, with its derivative"""
         r = self._value.exp10()
         return self._chain('exp10', r, lambda: r * _constant(self._value, 10).log())
 
@@ -964,43 +982,54 @@ class Dual:
         return self._chain('log', u.log(base), lambda: _within(u, 0, math.inf, lambda u: _over_log(u, base)))
 
     def log2(self) -> 'Dual':
+        """the base 2 logarithm, with its derivative"""
         u = self._value
         return self._chain('log2', u.log2(), lambda: _within(u, 0, math.inf, lambda u: 1 / (u * _constant(u, 2).log())))
 
     def log10(self) -> 'Dual':
+        """the base 10 logarithm, with its derivative"""
         u = self._value
         return self._chain('log10', u.log10(), lambda: _within(u, 0, math.inf, lambda u: _over_log(u, 10)))
 
     def log1p(self) -> 'Dual':
+        """`log(1 + u)`, with its derivative"""
         return self._chain('log1p', self._value.log1p(),
                            lambda: _within(self._value, -1, math.inf, lambda u: 1 / (1 + u)))
 
     def sin(self) -> 'Dual':
+        """the sine, with its derivative"""
         return self._chain('sin', self._value.sin(), self._value.cos)
 
     def cos(self) -> 'Dual':
+        """the cosine, with its derivative"""
         return self._chain('cos', self._value.cos(), lambda: -self._value.sin())
 
     def tan(self) -> 'Dual':
+        """the tangent, with its derivative"""
         r = self._value.tan()
         return self._chain('tan', r, lambda: 1 + r ** 2)
 
     def cot(self) -> 'Dual':
+        """the cotangent, with its derivative"""
         r = self._value.cot()
         return self._chain('cot', r, lambda: -(1 + r ** 2))
 
     def sec(self) -> 'Dual':
+        """the secant, with its derivative"""
         r = self._value.sec()
         return self._chain('sec', r, lambda: r * self._value.tan())
 
     def csc(self) -> 'Dual':
+        """the cosecant, with its derivative"""
         r = self._value.csc()
         return self._chain('csc', r, lambda: -(r * self._value.cot()))
 
     def asin(self) -> 'Dual':
+        """the arc sine, with its derivative"""
         return self._chain('asin', self._value.asin(), lambda: 1 / _one_minus_square(self._value).sqrt())
 
     def acos(self) -> 'Dual':
+        """the arc cosine, with its derivative"""
         return self._chain('acos', self._value.acos(), lambda: -1 / _one_minus_square(self._value).sqrt())
 
     def atan(self) -> 'Dual':
@@ -1011,6 +1040,7 @@ class Dual:
             return _new(value, _times_far(_reciprocal_one_plus_square, _over_hypot_twice, self._derivative, u))
 
     def acot(self) -> 'Dual':
+        """the arc cotangent, with its derivative"""
         u = self._value
         value = u.acot()
         with _derivative_of('acot'):
@@ -1018,9 +1048,11 @@ class Dual:
                                           lambda du, u: -_over_hypot_twice(du, u), self._derivative, u))
 
     def sinh(self) -> 'Dual':
+        """the hyperbolic sine, with its derivative"""
         return self._chain('sinh', self._value.sinh(), self._value.cosh)
 
     def cosh(self) -> 'Dual':
+        """the hyperbolic cosine, with its derivative"""
         return self._chain('cosh', self._value.cosh(), self._value.sinh)
 
     def tanh(self) -> 'Dual':
@@ -1032,10 +1064,12 @@ class Dual:
         return self._chain('coth', self._value.coth(), lambda: -self._value.csch() ** 2)
 
     def sech(self) -> 'Dual':
+        """the hyperbolic secant, with its derivative"""
         r = self._value.sech()
         return self._chain('sech', r, lambda: -(r * self._value.tanh()))
 
     def csch(self) -> 'Dual':
+        """the hyperbolic cosecant, with its derivative"""
         r = self._value.csch()
         return self._chain('csch', r, lambda: -(r * self._value.coth()))
 
@@ -1052,6 +1086,7 @@ class Dual:
         return self._chain('acosh', self._value.acosh(), lambda: _within(self._value, 1, math.inf, factor))
 
     def atanh(self) -> 'Dual':
+        """the inverse hyperbolic tangent, with its derivative"""
         return self._chain('atanh', self._value.atanh(),
                            lambda: _within(self._value, -1, 1, lambda u: 1 / _one_minus_square(u)))
 

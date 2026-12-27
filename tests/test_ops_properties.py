@@ -229,7 +229,7 @@ def test_sound_float_identity_rounding(op, data, rng):
     the default ops round nothing, so python's float value of a pair should be between the float
     corners. a float corner that underflows or overflows must not collapse a piece to nothing (the
     pins in test_identity_rounding_collapse). pow is the exception: its float corners are correctly
-    rounded to nearest (README "power"), so the oracle's float value of a power is the exact power rounded
+    rounded to nearest (docs/guide.md "powers"), so the oracle's float value of a power is the exact power rounded
     once, not python's libm `x ** n` (test_float_identity_rounding_pow_is_correctly_rounded)
     """
     a = data.draw(cut_tuples(max_pieces=3), label='a')
@@ -310,7 +310,7 @@ def test_float_identity_rounding_past_a_pair_with_no_float(op, a, b, pair, end):
 ])
 def test_float_identity_rounding_pow_is_correctly_rounded(x, nearest, side):
     """
-    `(-inf, x] ** 3`: the nearest class's closed end is the exact cube correctly rounded (README "power"), and
+    `(-inf, x] ** 3`: the nearest class's closed end is the exact cube correctly rounded (docs/guide.md "powers"), and
     the oracle's float value is that double too. python's `x ** 3` is libm's `pow`: for 15.240327737333516 it gave
     the double above, 3539.8341873704394 (windows, gate:rest 2026-12-11, IV-56), outside the result and not the
     nearest; the oracle now rounds the exact power once

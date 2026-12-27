@@ -188,7 +188,7 @@ def _project() -> dict:
 def test_the_gate_needs_numpy():
     """numpy is in the `[test]` extra (owner, 2026-10-03, Q15(g)), as gmpy2 is for the backend's
     differential: the gate's numpy tests do not skip on a `pip install -e .[test]` machine, and
-    README's numpy section is doctests, which fail loudly without it. the library never needs it:
+    the numpy section of docs/guide.md is doctests, which fail loudly without it. the library never needs it:
     `dependencies` has no numpy (the test above)"""
     assert [r for r in _project()['optional-dependencies']['test'] if re.match(r'numpy\b', r)]
 

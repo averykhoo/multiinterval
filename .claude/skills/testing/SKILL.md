@@ -33,9 +33,9 @@ through the ledger (it captures pytest's rc itself, so no pipe can hide it):
 then `$PY tools/gate.py status --require commit` (exit 0: commit). a bare `$PY -m pytest` is fine
 while iterating but is not recorded, so it never counts as the gate.
 
-the gate also collects `README.md` and `tests/itf1788/README.md` as doctests and every module's
-docstrings (`pyproject.toml`), so a prose edit to a README can break it. 33710 items (2026-10-02 at `233fdd4`, CI and local).
-the library's warnings are errors inside the suite: a test that provokes one says so with
+the gate also collects `README.md`, `docs/guide.md` and `tests/itf1788/README.md` as doctests and every module's
+docstrings (`pyproject.toml`), so a prose edit to a README or the guide can break it. 33710 items (2026-10-02 at
+`233fdd4`, CI and local). the library's warnings are errors inside the suite: a test that provokes one says so with
 `pytest.warns` or a `filterwarnings` mark.
 the local gate is randomized (hypothesis's `default` profile); CI's gate jobs run its built-in `ci` profile,
 derandomized (the same examples every run), so a CI gate run finds nothing new: only the fuzz job tries new
@@ -59,11 +59,11 @@ beside it. a row names the code by two content ids, not by the commit:
 
 * `s:` (src): every file but `*.md` and `references/`, the paths fuzz.yml skips. a fuzz verdict is
   keyed by it.
-* `c:` (code): src plus the `README.md` files pytest runs as doctests. gate and docs verdicts are
-  keyed by it.
+* `c:` (code): src plus the `README.md` files and `docs/guide.md`, which pytest runs as doctests. gate and docs
+  verdicts are keyed by it.
 
 so a run made before `git commit` still counts after it; a HANDOFF or plan edit stales nothing; a
-README edit stales only the doctests (`$PY tools/gate.py run docs`, seconds). phases: `gate:itf`,
+README or guide edit stales only the doctests (`$PY tools/gate.py run docs`, seconds). phases: `gate:itf`,
 `gate:rest`, `docs`, `fuzz-x<N>:itf`, `fuzz-x<N>:rest` (only N >= 10, fuzz.yml's, clears a push),
 `gate:gmpy2` (below).
 
@@ -101,7 +101,7 @@ the ids do not see `.hypothesis/` or the installed packages (recorded in each ro
 
 refuses uncommitted changes outside markdown and `references/` (untracked files too); compares with
 `origin/master` (fetched); runs what `tools/gate.py plan` says is missing: the fuzz at x10 if the
-src changed and no green x10 run on it is recorded, the docs phase if only READMEs changed since,
+src changed and no green x10 run on it is recorded, the docs phase if only READMEs or the guide changed since,
 nothing if only prose did; and besides, `gate:gmpy2` if a backend file changed and no green run of it
 on this src is recorded. logs in `.gate-runs/`. its exit is `tools/gate.py status --require push`.
 `PREPUSH_DRY=1` prints the decision, `PREPUSH_FULL=1` forces the fuzz run. push only on exit 0.

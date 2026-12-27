@@ -40,6 +40,7 @@ Value = Union[int, Fraction, float]
 
 
 class Side(IntEnum):
+    """which side of its value a `Cut` lies on"""
     BELOW = -1
     ABOVE = 1
 
@@ -134,6 +135,7 @@ class Cut(_CutBase):
         return super().__new__(cls, normalize_value(value), Side(side))
 
     def __repr__(self) -> str:
+        """`Cut(value, Side.BELOW)`, which evaluates back with `Cut` and `Side` in scope"""
         return f'Cut({_value_repr(self.value)}, Side.{self.side.name})'  # evaluates back with Side in scope
 
 

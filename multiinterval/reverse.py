@@ -738,11 +738,18 @@ def sqr_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     """
     `{t in x : t ** 2 in c}` (ieee 1788's sqrRev; with `x`, sqrRevBin)
 
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `sqr_rev(2.0, math.sqrt(2))` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `sqr_rev(2.0) & MultiInterval(math.sqrt(2))`
+
     >>> from multiinterval import MultiInterval as M
     >>> sqr_rev(M(0.0, 25.0), M(-4.1, 6.0))
     MultiInterval.parse('[-4.1, 5.0]')
     >>> sqr_rev(M(-10, -1))
     MultiInterval.parse('{}')
+    >>> x = 2.0 ** 0.5  # the double nearest sqrt(2), not sqrt(2) itself
+    >>> sqr_rev(2.0, x), sqr_rev(2.0) & M(x)
+    (MultiInterval.parse('{}'), MultiInterval.parse('[1.4142135623730951]'))
     """
     return _reverse('sqr_rev', c, x, lambda cuts, outward: _even(cuts, _SQRT, outward), _pown_solves(2),
                     holds=_pown_holds(2))
@@ -787,6 +794,10 @@ def pown_rev(c: Any, n: int, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
     """
     `{t in x : t ** n in c}` for an int n (ieee 1788's pownRev; with `x`, pownRevBin). `t ** 0` is 1
     everywhere, ±inf included; for n < 0, 0 has no value (`1/[0]` is empty) and `(±inf) ** n` is 0
+
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `pown_rev(2.0, 2, math.sqrt(2))` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `pown_rev(2.0, 2) & MultiInterval(math.sqrt(2))`
 
     >>> from multiinterval import MultiInterval as M
     >>> pown_rev(M(-8, 27), 3)
@@ -843,6 +854,10 @@ def cosh_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]
     """
     `{t in x : cosh(t) in c}` (ieee 1788's coshRev; with `x`, coshRevBin)
 
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `cosh_rev(2.0, 1.3169578969248168)` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `cosh_rev(2.0) & MultiInterval(1.3169578969248168)`
+
     >>> from multiinterval import MultiInterval as M
     >>> cosh_rev(M(1, 2), M(0, 10))
     MultiInterval.parse('[0, 1.3169578969248168)')
@@ -898,6 +913,10 @@ def mul_rev(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedIn
     division `c / w` would round it: exact for int and Fraction ends, and where a float is involved
     to nearest in a `MultiInterval` (as `/` closes its ends) or outward in an `OutwardMultiInterval` (a moved end
     open). a point `b = [w]`, `w` finite and nonzero, gives `c / w` in both classes. then `∩ x`
+
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `mul_rev(3.0, 1.0, 1 / 3)` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `mul_rev(3.0, 1.0) & MultiInterval(1 / 3)`
 
     >>> from multiinterval import MultiInterval as M
     >>> mul_rev(M(2, 4), M(1, 8))
@@ -1268,6 +1287,10 @@ def sin_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     the default among them), their hull and a `HullWarning` (D12). a `c` holding [-1, 1] needs no
     hull: every finite t is a solution
 
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `sin_rev(0.5, 0.5235987755982989)` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `sin_rev(0.5, MultiInterval(0.0, 1.0)) & MultiInterval(0.5235987755982989)`
+
     >>> from multiinterval import MultiInterval as M
     >>> len(sin_rev(M(0.5, 1), M(0, 20)).pieces)  # D12's example
     4
@@ -1297,9 +1320,16 @@ def cos_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     `{t in x : cos(t) in c}` (ieee 1788's cosRev; with `x`, cosRevBin): as `sin_rev`, the ends
     `2k pi ± acos v`
 
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `cos_rev(0.0, math.pi / 2)` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `cos_rev(0.0, MultiInterval(1.0, 2.0)) & MultiInterval(math.pi / 2)`
+
     >>> from multiinterval import MultiInterval as M
     >>> cos_rev(M(1), M(-1, 7))
     MultiInterval.parse('{ [0] , (6.283185307179586, 6.283185307179587) }')
+    >>> x = 1.5707963267948966  # the double nearest pi / 2, not pi / 2 itself
+    >>> cos_rev(0.0, x), cos_rev(0.0, M(1.0, 2.0)) & M(x)
+    (MultiInterval.parse('{}'), MultiInterval.parse('[1.5707963267948966]'))
     """
     return _reverse('cos_rev', c, x, _periodic(_COS),
                     lambda x, c, s: _trig_solves('cos', c, s), given=(x,), periodic=True, holds=_trig_holds('cos'))
@@ -1321,6 +1351,10 @@ def tan_rev(c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedInterval]:
     `k pi + atan v`. the poles `pi/2 + k pi` have no value, so they are in no preimage (as 0 is in none
     of `pown_rev(c, -1)`), even for a `c` holding ±inf, which is therefore no solution at all; since
     every branch has one, any `c` with a finite point over an unbounded `x` gives a hull
+
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `tan_rev(1.0, 0.7853981633974483)` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `tan_rev(1.0, MultiInterval(0.0, 1.0)) & MultiInterval(0.7853981633974483)`
 
     >>> from multiinterval import MultiInterval as M
     >>> tan_rev(M(1), M(0, 4))
@@ -1391,6 +1425,10 @@ def pow_rev1(b: Any, c: Any, x: Any = _REALS) -> Union[MultiInterval, DecoratedI
       operands, an irrational end is its tightest float enclosure, open)
 
     1788 answers the hull and has no infinite points. then `∩ x`
+
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `pow_rev1(2.0, 2.0, math.sqrt(2))` is empty. to ask whether `x` is the double nearest a solution, meet afterwards:
+    `pow_rev1(2.0, 2.0) & MultiInterval(math.sqrt(2))`
 
     >>> from multiinterval import MultiInterval as M
     >>> pow_rev1(M(2), M(4, 9))
@@ -1530,6 +1568,10 @@ def pow_rev2(a: Any, c: Any, y: Any = _REALS) -> Union[MultiInterval, DecoratedI
       rational (`log_4 2` = 1/2), else rounded as `pow_rev1` rounds
 
     1788 answers the hull and has no infinite points. then `∩ y`
+
+    `x` is the exact number a float holds, so a point `x` that is a rounded solution usually gives `{}`:
+    `pow_rev2(2.0, 3.0, 1.584962500721156)` is empty. to ask whether `x` is the double nearest a solution, meet
+    afterwards: `pow_rev2(2.0, 3.0) & MultiInterval(1.584962500721156)`
 
     >>> from multiinterval import MultiInterval as M
     >>> pow_rev2(M(2), M(4, 8))

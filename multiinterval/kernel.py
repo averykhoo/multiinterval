@@ -165,17 +165,21 @@ class Builder:
         self._pairs: List[Pair] = []
 
     def add_piece(self, lo: Any, hi: Any, lo_closed: bool = True, hi_closed: bool = True) -> 'Builder':
+        """add one piece from `lo` to `hi`; returns self"""
         self._pairs.append(checked_piece(lo, hi, lo_closed, hi_closed))
         return self
 
     def add_point(self, value: Any) -> 'Builder':
+        """add the point `value`; returns self"""
         return self.add_piece(value, value)
 
     def add(self, cuts: Cuts) -> 'Builder':
+        """add every piece of a cut tuple; returns self"""
         self._pairs.extend(pairs(cuts))
         return self
 
     def build(self) -> Cuts:
+        """the union of everything added, as a cut tuple"""
         return normalize(self._pairs)
 
 
@@ -342,10 +346,12 @@ class Size(NamedTuple):
     points: int
 
     def __repr__(self) -> str:
+        """`Size(rays=..., length=..., points=...)`"""
         # NamedTuple's own, but for a length past python's int-str limit, in hex (its own raises there)
         return f'{type(self).__name__}(rays={self.rays!r}, length={_value_repr(self.length)}, points={self.points!r})'
 
     def __add__(self, other: Any) -> 'Size':
+        """componentwise, so disjoint sets add: `size(A) + size(B) == size(A | B)`"""
         if not isinstance(other, Size):
             return NotImplemented
         a, b = self.length, other.length

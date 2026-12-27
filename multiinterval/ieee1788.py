@@ -206,6 +206,7 @@ class Interval:
         return Interval._make, (self._set, self._decoration)
 
     def __eq__(self, other: object) -> bool:
+        """`==`: the same set and decoration"""
         if not isinstance(other, Interval):
             return NotImplemented
         return self._decoration is other._decoration and self._set == other._set
@@ -214,9 +215,11 @@ class Interval:
         return hash((self._set, self._decoration))
 
     def __bool__(self) -> bool:
+        """false for the empty interval only"""
         return bool(self._set)
 
     def __repr__(self) -> str:
+        """the constructor call; a bound that is no finite number reads `float('inf')`"""
         d = self._decoration
         if not self._set:
             return 'Interval()' if d is None else f'Interval(decoration={d.value!r})'
@@ -232,27 +235,35 @@ class Interval:
     # python's spellings of a few functions: a number is a point
 
     def __add__(self, other: Any) -> 'Interval':
+        """`self + other`: `add`"""
         return add(self, other) if _operand(other) else NotImplemented
 
     def __radd__(self, other: Any) -> 'Interval':
+        """`other + self`: `add`"""
         return add(other, self) if _operand(other) else NotImplemented
 
     def __sub__(self, other: Any) -> 'Interval':
+        """`self - other`: `sub`"""
         return sub(self, other) if _operand(other) else NotImplemented
 
     def __rsub__(self, other: Any) -> 'Interval':
+        """`other - self`: `sub`"""
         return sub(other, self) if _operand(other) else NotImplemented
 
     def __mul__(self, other: Any) -> 'Interval':
+        """`self * other`: `mul`"""
         return mul(self, other) if _operand(other) else NotImplemented
 
     def __rmul__(self, other: Any) -> 'Interval':
+        """`other * self`: `mul`"""
         return mul(other, self) if _operand(other) else NotImplemented
 
     def __truediv__(self, other: Any) -> 'Interval':
+        """`self / other`: `div`"""
         return div(self, other) if _operand(other) else NotImplemented
 
     def __rtruediv__(self, other: Any) -> 'Interval':
+        """`other / self`: `div`"""
         return div(other, self) if _operand(other) else NotImplemented
 
     def __pow__(self, exponent: Any, modulo: Any = None) -> 'Interval':
@@ -265,18 +276,23 @@ class Interval:
         return pow_(self, exponent)
 
     def __rpow__(self, base: Any) -> 'Interval':
+        """`base ** self`: `pow_`"""
         return pow_(base, self) if _operand(base) else NotImplemented
 
     def __neg__(self) -> 'Interval':
+        """`-self`: `neg`"""
         return neg(self)
 
     def __pos__(self) -> 'Interval':
+        """`+self`: `pos`"""
         return pos(self)
 
     def __abs__(self) -> 'Interval':
+        """`abs(self)`: `abs_`"""
         return abs_(self)
 
     def __and__(self, other: Any) -> 'Interval':
+        """`self & other`: `intersection`"""
         return intersection(self, other) if _operand(other) else NotImplemented
 
     __rand__ = __and__
@@ -288,6 +304,7 @@ class Interval:
     __ror__ = __or__
 
     def __contains__(self, m: Any) -> bool:
+        """`m in x`: `is_member`, so no infinity is a member"""
         return is_member(m, self)
 
 

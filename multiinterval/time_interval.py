@@ -450,25 +450,31 @@ class _TimeInterval:
     # SET ALGEBRA
 
     def union(self, *others: Any) -> Self:
+        """the points in self or any other (`|`)"""
         os_ = self._operands(others)
         return self._with(self._mi.union(*(o._mi for o in os_)), *os_)
 
     def intersection(self, *others: Any) -> Self:
+        """the points in self and every other (`&`)"""
         os_ = self._operands(others)
         return self._with(self._mi.intersection(*(o._mi for o in os_)), *os_)
 
     def difference(self, *others: Any) -> Self:
+        """the points of self in none of the others (`-` subtracts times)"""
         os_ = self._operands(others)
         return self._with(self._mi.difference(*(o._mi for o in os_)), *os_)
 
     def symmetric_difference(self, *others: Any) -> Self:
+        """the points in an odd number of self and the others (`^`)"""
         os_ = self._operands(others)
         return self._with(self._mi.symmetric_difference(*(o._mi for o in os_)), *os_)
 
     def complement(self) -> Self:
+        """all of time not in self (`~`)"""
         return self._with(self._mi.complement())
 
     def __invert__(self) -> Self:
+        """`~self`: the complement"""
         return self.complement()
 
     def _set_op(self, other: Any, op: Callable[[MultiInterval, MultiInterval], MultiInterval], reflected: bool = False) -> Self:
@@ -479,30 +485,39 @@ class _TimeInterval:
         return a._with(op(a._mi, b._mi), b)
 
     def __or__(self, other: Any) -> Self:
+        """`self | other`: the union"""
         return self._set_op(other, MultiInterval.__or__)
 
     def __ror__(self, other: Any) -> Self:
+        """`other | self`: the union"""
         return self._set_op(other, MultiInterval.__or__, reflected=True)
 
     def __and__(self, other: Any) -> Self:
+        """`self & other`: the intersection"""
         return self._set_op(other, MultiInterval.__and__)
 
     def __rand__(self, other: Any) -> Self:
+        """`other & self`: the intersection"""
         return self._set_op(other, MultiInterval.__and__, reflected=True)
 
     def __xor__(self, other: Any) -> Self:
+        """`self ^ other`: the symmetric difference"""
         return self._set_op(other, MultiInterval.__xor__)
 
     def __rxor__(self, other: Any) -> Self:
+        """`other ^ self`: the symmetric difference"""
         return self._set_op(other, MultiInterval.__xor__, reflected=True)
 
     def issubset(self, other: Any) -> bool:
+        """whether every point of self is in other"""
         return self._mi.issubset(self._operand_or_raise(other)._mi)
 
     def issuperset(self, other: Any) -> bool:
+        """whether every point of other is in self"""
         return self._mi.issuperset(self._operand_or_raise(other)._mi)
 
     def isdisjoint(self, other: Any) -> bool:
+        """whether the two share no point"""
         return self._mi.isdisjoint(self._operand_or_raise(other)._mi)
 
     def __contains__(self, item: Any) -> bool:
@@ -543,53 +558,69 @@ class _TimeInterval:
         return NotImplemented if o is NotImplemented else op(self._mi, o._mi)
 
     def __lt__(self, other: Any) -> TruthSet:
+        """`self < other`, pointwise: a `TruthSet`, not a bool"""
         return self._compare(other, MultiInterval.__lt__)
 
     def __le__(self, other: Any) -> TruthSet:
+        """`self <= other`, pointwise: a `TruthSet` (for the subset test use `issubset`)"""
         return self._compare(other, MultiInterval.__le__)
 
     def __gt__(self, other: Any) -> TruthSet:
+        """`self > other`, pointwise: a `TruthSet`"""
         return self._compare(other, MultiInterval.__gt__)
 
     def __ge__(self, other: Any) -> TruthSet:
+        """`self >= other`, pointwise: a `TruthSet`"""
         return self._compare(other, MultiInterval.__ge__)
 
     def eq_pointwise(self, other: Any) -> TruthSet:
+        """whether points of the two are equal, as a `TruthSet` (`==` asks whether the sets are equal)"""
         return self._mi.eq_pointwise(self._operand_or_raise(other)._mi)
 
     # SET-LEVEL RELATIONS (bool; see MultiInterval)
 
     def before(self, other: Any) -> bool:
+        """whether every point of self is before every point of other; false if either is empty"""
         return self._mi.before(self._operand_or_raise(other)._mi)
 
     def after(self, other: Any) -> bool:
+        """whether every point of self is after every point of other; false if either is empty"""
         return self._mi.after(self._operand_or_raise(other)._mi)
 
     def adjoins(self, other: Any) -> bool:
+        """whether one ends exactly where the other starts, sharing no point"""
         return self._mi.adjoins(self._operand_or_raise(other)._mi)
 
     def overlaps(self, other: Any) -> bool:
+        """whether the two share at least one point"""
         return self._mi.overlaps(self._operand_or_raise(other)._mi)
 
     def contains(self, other: Any) -> bool:
+        """whether other is a subset of self"""
         return self._mi.contains(self._operand_or_raise(other)._mi)
 
     def within(self, other: Any) -> bool:
+        """whether self is a subset of other"""
         return self._mi.within(self._operand_or_raise(other)._mi)
 
     def allen(self, other: Any) -> Allen:
+        """Allen's relation between two one-piece sets (ValueError otherwise)"""
         return self._mi.allen(self._operand_or_raise(other)._mi)
 
     def allen_matrix(self, other: Any) -> Tuple[Tuple[Allen, ...], ...]:
+        """`allen()` of every pair of pieces: a row per piece of self, a column per piece of other"""
         return self._mi.allen_matrix(self._operand_or_raise(other)._mi)
 
     def allen_relations(self, other: Any) -> FrozenSet[Allen]:
+        """the set of Allen relations holding between some piece of self and some piece of other"""
         return self._mi.allen_relations(self._operand_or_raise(other)._mi)
 
     def weakly_less(self, other: Any) -> bool:
+        """start <= other's start and end <= other's end, gaps ignored (1788's `less`)"""
         return self._mi.weakly_less(self._operand_or_raise(other)._mi)
 
     def strictly_less(self, other: Any) -> bool:
+        """start < other's start and end < other's end, gaps ignored (1788's `strictLess`)"""
         return self._mi.strictly_less(self._operand_or_raise(other)._mi)
 
     # CONTAINER PROTOCOL
@@ -603,6 +634,7 @@ class _TimeInterval:
         return self._mi.sort_key
 
     def __bool__(self) -> bool:
+        """false for the empty set only"""
         return bool(self._mi)
 
     def __len__(self) -> int:
@@ -616,20 +648,24 @@ class _TimeInterval:
 
     @property
     def pieces(self) -> tuple:
+        """the pieces in order, each a one-piece set"""
         return tuple(self)
 
     # PROPERTIES
 
     @property
     def is_empty(self) -> bool:
+        """whether there are no points"""
         return self._mi.is_empty
 
     @property
     def is_contiguous(self) -> bool:
+        """whether exactly one piece"""
         return self._mi.is_contiguous
 
     @property
     def is_degenerate(self) -> bool:
+        """whether non-empty with every piece a single point"""
         return self._mi.is_degenerate
 
     @property
@@ -639,14 +675,17 @@ class _TimeInterval:
 
     @property
     def hull(self) -> Self:
+        """the smallest one-piece set holding self"""
         return self._with(self._mi.hull)
 
     @property
     def closed_hull(self) -> Self:
+        """the hull with both ends closed"""
         return self._with(self._mi.closed_hull)
 
     @property
     def interior(self) -> Self:
+        """every end opened; single points drop out"""
         return self._with(self._mi.interior)
 
     @property
@@ -697,6 +736,7 @@ class _TimeInterval:
 
     @property
     def sup_seconds(self) -> Value:
+        """the supremum's exact seconds (±inf for an infinite end); ValueError when empty"""
         return self._mi.sup
 
     @property
@@ -706,14 +746,17 @@ class _TimeInterval:
 
     @property
     def sup(self) -> Any:
+        """the supremum, a datetime (timedelta) or `NEG_INF`/`POS_INF`; ValueError when empty"""
         return self._out(self._mi.sup, 'sup_seconds')
 
     @property
     def inf_closed(self) -> bool:
+        """whether `inf` is a point of the set; ValueError when empty"""
         return self._mi.inf_closed
 
     @property
     def sup_closed(self) -> bool:
+        """whether `sup` is a point of the set; ValueError when empty"""
         return self._mi.sup_closed
 
     @property
@@ -809,7 +852,8 @@ class _TimeInterval:
 
     def __str__(self) -> str:
         """readable and never raising: `[a, b)`, `[a]`, `{ [a, b) , [c] }`; an end with no datetime
-        prints its whole microseconds plus the exact rest, as `...00.333333+1/3us`"""
+        prints its whole microseconds plus the exact rest, as `...00.333333+1/3us`. one-way: nothing
+        parses it back, so keep a value with `repr` or pickle"""
         texts = []
         for lo, lo_closed, hi, hi_closed in kernel.pieces(self._mi.cuts):
             if lo == hi:
@@ -955,11 +999,13 @@ class DateTimeInterval(_TimeInterval):
         return self._make(mi, None, None)
 
     def __eq__(self, other: object) -> bool:
+        """`==`: the same set of the same kind (naive or aware); the display zone does not count"""
         if not isinstance(other, DateTimeInterval):
             return NotImplemented
         return self._mi == other._mi and self._aware == other._aware
 
     def __ne__(self, other: object) -> bool:
+        """`!=`: not the same set of the same kind"""
         eq = self.__eq__(other)
         return eq if eq is NotImplemented else not eq
 
@@ -1014,6 +1060,7 @@ class DateTimeInterval(_TimeInterval):
 
     @_nat_refused
     def __rsub__(self, other: Any) -> 'TimeDeltaInterval':
+        """`datetime - self`: the `TimeDeltaInterval` of differences"""
         o = _as_datetime_interval(other)
         if o is NotImplemented:
             return NotImplemented
@@ -1148,11 +1195,13 @@ class TimeDeltaInterval(_TimeInterval):
         return self._make(mi)
 
     def __eq__(self, other: object) -> bool:
+        """`==`: the same set of durations"""
         if not isinstance(other, TimeDeltaInterval):
             return NotImplemented
         return self._mi == other._mi
 
     def __ne__(self, other: object) -> bool:
+        """`!=`: not the same set of durations"""
         eq = self.__eq__(other)
         return eq if eq is NotImplemented else not eq
 
@@ -1192,6 +1241,7 @@ class TimeDeltaInterval(_TimeInterval):
 
     @_nat_refused
     def __sub__(self, other: Any) -> 'TimeDeltaInterval':
+        """`self - other`, a timedelta or a set of them: every difference"""
         o = _as_timedelta_interval(other)
         if o is NotImplemented:
             return NotImplemented
@@ -1227,6 +1277,7 @@ class TimeDeltaInterval(_TimeInterval):
 
     @_nat_refused
     def __rtruediv__(self, other: Any) -> MultiInterval:
+        """`timedelta / self`: the `MultiInterval` of ratios"""
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else o._mi / self._mi
 
@@ -1238,6 +1289,7 @@ class TimeDeltaInterval(_TimeInterval):
 
     @_nat_refused
     def __rfloordiv__(self, other: Any) -> MultiInterval:
+        """`timedelta // self`: the integers `floor(a / b)`, a `MultiInterval`"""
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else o._mi // self._mi
 
@@ -1249,11 +1301,13 @@ class TimeDeltaInterval(_TimeInterval):
 
     @_nat_refused
     def __rmod__(self, other: Any) -> 'TimeDeltaInterval':
+        """`timedelta % self`: python's floor-mod over every pair, a duration"""
         o = _as_timedelta_interval(other)
         return NotImplemented if o is NotImplemented else self._make(o._mi % self._mi)
 
     @_nat_refused
     def __divmod__(self, other: Any) -> Tuple[MultiInterval, 'TimeDeltaInterval']:
+        """`(self // duration, self % duration)`: a `MultiInterval` and a `TimeDeltaInterval`"""
         o = _as_timedelta_interval(other)
         if o is NotImplemented:
             return NotImplemented
@@ -1262,6 +1316,7 @@ class TimeDeltaInterval(_TimeInterval):
 
     @_nat_refused
     def __rdivmod__(self, other: Any) -> Tuple[MultiInterval, 'TimeDeltaInterval']:
+        """`divmod(timedelta, self)`: a `MultiInterval` and a `TimeDeltaInterval`"""
         o = _as_timedelta_interval(other)
         if o is NotImplemented:
             return NotImplemented
@@ -1269,12 +1324,15 @@ class TimeDeltaInterval(_TimeInterval):
         return q, self._make(r)
 
     def __neg__(self) -> 'TimeDeltaInterval':
+        """`-self`: every duration negated"""
         return self._make(-self._mi)
 
     def __pos__(self) -> 'TimeDeltaInterval':
+        """`+self`: self"""
         return self
 
     def __abs__(self) -> 'TimeDeltaInterval':
+        """`abs(self)`: every absolute duration"""
         return self._make(abs(self._mi))
 
 

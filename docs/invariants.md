@@ -178,5 +178,5 @@ code changes. Ids are `RISK-n`, never reused.
 
 - **affects:** users of to-nearest reverse ops with an exact end of x
 - **why not eliminated:** older than IV-109, 12 of about 3900 aimed cases; needs a rule for doubles x excludes
-- **control:** individual: README says the result can hold it, not that it does
+- **control:** individual: the guide says the result can hold it, not that it does
 - **from:** IV-109, session 2026-12-26e

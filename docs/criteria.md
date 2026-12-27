@@ -39,7 +39,7 @@ Notes on the rows:
 - AC-7: CI runs one OS (`.github/workflows/ci.yml`, Linux, python 3.12 to 3.14); the owner is
   "reasonably certain math works the same in python  across systems" (D-88), and wider CI is IV-26.
 - AC-9 covers both classes since the owner's answer to ASK-1 (D-90, 2026-12-02, option (a)); D-28's
-  "rounded to nearest in the nearest class" is amended to match the README ("power") and the build.
+  "rounded to nearest in the nearest class" is amended to match the guide ("powers") and the build.
 - Dropped from the draft, on Fable's review: linear-time parsing and constant-time attainment (regression
   pins, not the definition of correct; no time budget while IV-5 is open) and the fuzz profile's
   database (it pins the test harness, D-76, not the library).

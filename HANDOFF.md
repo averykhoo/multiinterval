@@ -71,7 +71,7 @@ write that heading by hand.
 ## Where things live
 
 - Decisions: `docs/decisions/` (records); the pre-import log `docs/decisions.md` stays as the frozen original that
-  the README and the code cite by heading. Records of finished work: `docs/records.md`. The v2 plans:
+  CONTRIBUTING.md and the code cite by heading. Records of finished work: `docs/records.md`. The v2 plans:
   `docs/archive/v2/`.
 - Owner questions Q1-Q27 are all answered (D-n records); their wordings are in git history and, for Q9-Q20, in
   `references/owner-questions-2026-10-03/`. New questions are `ASK-n` on the board.

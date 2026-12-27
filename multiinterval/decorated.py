@@ -221,11 +221,13 @@ class DecoratedInterval:
         return type(self), (self._interval, self._decoration)
 
     def __eq__(self, other: object) -> bool:
+        """`==`: the same set and the same decoration"""
         if not isinstance(other, DecoratedInterval):
             return NotImplemented
         return self._decoration is other._decoration and self._interval == other._interval
 
     def __ne__(self, other: object) -> bool:
+        """`!=`: a different set or decoration"""
         if not isinstance(other, DecoratedInterval):
             return NotImplemented
         return not self == other
@@ -234,9 +236,17 @@ class DecoratedInterval:
         return hash((self._interval, self._decoration))
 
     def __repr__(self) -> str:
+        """the constructor call; evaluates back where `DecoratedInterval`, `Decoration` and the set's class are names"""
         return f'{type(self).__name__}({self._interval!r}, Decoration.{self._decoration.name})'
 
     def __str__(self) -> str:
+        """
+        `<set>_<decoration>`. not always a 1788 literal: `text_to_decorated_interval` opens an infinite end,
+        refuses `com` with an open end and `{}`, and reads one interval, not a union. keep a value with `repr`
+        or pickle, or read this text with
+        `body, _, dec = text.rpartition('_')` and `DecoratedInterval(MultiInterval.parse(body), dec)` (or
+        `OutwardMultiInterval.parse`)
+        """
         return f'{self._interval}_{self._decoration.value}'
 
     # M13g part 3: DECORATION PROPAGATION. each op computes the core's set from the intervals, then
@@ -269,21 +279,27 @@ class DecoratedInterval:
         return _BINARY[name](a, b)
 
     def __add__(self, other: Any) -> 'DecoratedInterval':
+        """`self + other`: 1788's add"""
         return self._binary(other, 'add')
 
     def __radd__(self, other: Any) -> 'DecoratedInterval':
+        """`other + self`, for a number"""
         return self._binary(other, 'add', reflected=True)
 
     def __sub__(self, other: Any) -> 'DecoratedInterval':
+        """`self - other`: 1788's sub"""
         return self._binary(other, 'sub')
 
     def __rsub__(self, other: Any) -> 'DecoratedInterval':
+        """`other - self`, for a number"""
         return self._binary(other, 'sub', reflected=True)
 
     def __mul__(self, other: Any) -> 'DecoratedInterval':
+        """`self * other`: 1788's mul"""
         return self._binary(other, 'mul')
 
     def __rmul__(self, other: Any) -> 'DecoratedInterval':
+        """`other * self`, for a number"""
         return self._binary(other, 'mul', reflected=True)
 
     def __truediv__(self, other: Any) -> 'DecoratedInterval':
@@ -296,6 +312,7 @@ class DecoratedInterval:
         return self._binary(other, 'div')
 
     def __rtruediv__(self, other: Any) -> 'DecoratedInterval':
+        """`other / self`, for a number"""
         return self._binary(other, 'div', reflected=True)
 
     def __mod__(self, other: Any) -> 'DecoratedInterval':
@@ -304,6 +321,7 @@ class DecoratedInterval:
         return self._binary(other, 'mod')
 
     def __rmod__(self, other: Any) -> 'DecoratedInterval':
+        """`other % self`, for a number"""
         return self._binary(other, 'mod', reflected=True)
 
     def __floordiv__(self, other: Any) -> 'DecoratedInterval':
@@ -311,6 +329,7 @@ class DecoratedInterval:
         return self._binary(other, 'floordiv')
 
     def __rfloordiv__(self, other: Any) -> 'DecoratedInterval':
+        """`other // self`, for a number"""
         return self._binary(other, 'floordiv', reflected=True)
 
     def __divmod__(self, other: Any) -> Tuple['DecoratedInterval', 'DecoratedInterval']:
@@ -321,6 +340,7 @@ class DecoratedInterval:
         return _divmod(self, other)
 
     def __rdivmod__(self, other: Any) -> Tuple['DecoratedInterval', 'DecoratedInterval']:
+        """`divmod(other, self)`, for a number"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -352,12 +372,15 @@ class DecoratedInterval:
         return _pow(base, self)
 
     def __neg__(self) -> 'DecoratedInterval':
+        """`-self`: 1788's neg"""
         return _propagate(-self._interval, (self,), _everywhere(self))
 
     def __pos__(self) -> 'DecoratedInterval':
+        """`+self`: 1788's pos"""
         return _propagate(+self._interval, (self,), _everywhere(self))
 
     def __abs__(self) -> 'DecoratedInterval':
+        """`abs(self)`: 1788's abs"""
         return _propagate(abs(self._interval), (self,), _everywhere(self))
 
     def reciprocal(self) -> 'DecoratedInterval':
@@ -365,19 +388,23 @@ class DecoratedInterval:
         return _propagate(self._interval.reciprocal(), (self,), _inside(self, _NON_ZERO))
 
     def minimum(self, other: Any) -> 'DecoratedInterval':
+        """the smaller of a point of each (1788's min)"""
         other = self._coerce_or_raise(other)
         return _propagate(self._interval.minimum(other._interval), (self, other), _everywhere(self, other))
 
     def maximum(self, other: Any) -> 'DecoratedInterval':
+        """the larger of a point of each (1788's max)"""
         other = self._coerce_or_raise(other)
         return _propagate(self._interval.maximum(other._interval), (self, other), _everywhere(self, other))
 
     def fma(self, factor: Any, addend: Any) -> 'DecoratedInterval':
+        """`self * factor + addend`, rounded once (1788's fma)"""
         factor, addend = self._coerce_or_raise(factor), self._coerce_or_raise(addend)
         return _propagate(self._interval.fma(factor._interval, addend._interval), (self, factor, addend),
                           _everywhere(self, factor, addend))
 
     def hypot(self, other: Any) -> 'DecoratedInterval':
+        """`sqrt(x**2 + y**2)` over the two sets, rounded once"""
         other = self._coerce_or_raise(other)
         return _propagate(self._interval.hypot(other._interval), (self, other), _everywhere(self, other))
 
@@ -415,30 +442,39 @@ class DecoratedInterval:
         return _step(self, 'floor')
 
     def ceil(self) -> 'DecoratedInterval':
+        """the integers `ceil(x)`, decorated as `floor()`"""
         return _step(self, 'ceil')
 
     def trunc(self) -> 'DecoratedInterval':
+        """`x` rounded toward 0, decorated as `floor()`"""
         return _step(self, 'trunc')
 
     def round(self, ndigits: Optional[int] = None) -> 'DecoratedInterval':
+        """`round(x, ndigits)`, ties to even, decorated as `floor()`"""
         return _step(self, 'round', ndigits)
 
     def round_ties_away(self, ndigits: Optional[int] = None) -> 'DecoratedInterval':
+        """`round(x, ndigits)`, ties away from 0, decorated as `floor()`"""
         return _step(self, 'round_ties_away', ndigits)
 
     def sign(self) -> 'DecoratedInterval':
+        """the signs attained (-1, 0, 1), decorated as `floor()`"""
         return _step(self, 'sign')
 
     def __floor__(self) -> 'DecoratedInterval':
+        """`math.floor(self)`: as `floor()`"""
         return self.floor()
 
     def __ceil__(self) -> 'DecoratedInterval':
+        """`math.ceil(self)`: as `ceil()`"""
         return self.ceil()
 
     def __trunc__(self) -> 'DecoratedInterval':
+        """`math.trunc(self)`: as `trunc()`"""
         return self.trunc()
 
     def __round__(self, ndigits: Optional[int] = None) -> 'DecoratedInterval':
+        """`round(self)`: as `round()`"""
         return self.round(ndigits)
 
     # set operations are not point functions: 1788 decorates intersection, convexHull, cancelMinus and
@@ -446,34 +482,44 @@ class DecoratedInterval:
     # (python's operator on the two sets, so `D(M) & D(O)` holds an OutwardMultiInterval, as `M & O` is one)
 
     def __and__(self, other: Any) -> 'DecoratedInterval':
+        """`self & other`: the intersection, decorated trv"""
         return self._set_operation(other, operator.and_)
 
     def __rand__(self, other: Any) -> 'DecoratedInterval':
+        """`other & self`: the intersection, decorated trv"""
         return self._set_operation(other, operator.and_, reflected=True)
 
     def __or__(self, other: Any) -> 'DecoratedInterval':
+        """`self | other`: the union, decorated trv"""
         return self._set_operation(other, operator.or_)
 
     def __ror__(self, other: Any) -> 'DecoratedInterval':
+        """`other | self`: the union, decorated trv"""
         return self._set_operation(other, operator.or_, reflected=True)
 
     def __xor__(self, other: Any) -> 'DecoratedInterval':
+        """`self ^ other`: the symmetric difference, decorated trv"""
         return self._set_operation(other, operator.xor)
 
     def __rxor__(self, other: Any) -> 'DecoratedInterval':
+        """`other ^ self`: the symmetric difference, decorated trv"""
         return self._set_operation(other, operator.xor, reflected=True)
 
     # the named, n-ary forms, as the core's (M13g review): every operand a DecoratedInterval or a number
     def union(self, *others: Any) -> 'DecoratedInterval':
+        """the union with every other, decorated trv"""
         return _trivial(self._interval.union(*self._intervals(others)))
 
     def intersection(self, *others: Any) -> 'DecoratedInterval':
+        """the intersection with every other, decorated trv"""
         return _trivial(self._interval.intersection(*self._intervals(others)))
 
     def difference(self, *others: Any) -> 'DecoratedInterval':
+        """self without the points of the others, decorated trv"""
         return _trivial(self._interval.difference(*self._intervals(others)))
 
     def symmetric_difference(self, *others: Any) -> 'DecoratedInterval':
+        """the symmetric difference, decorated trv"""
         return _trivial(self._interval.symmetric_difference(*self._intervals(others)))
 
     def _intervals(self, others: Any) -> Tuple[MultiInterval, ...]:
@@ -483,40 +529,50 @@ class DecoratedInterval:
     # `finite`, the restriction `x[a:b]`) or a widening (`expand`), trv as every set operation
     @property
     def positive(self) -> 'DecoratedInterval':
+        """the points above 0, decorated trv"""
         return _trivial(self._interval.positive)
 
     @property
     def negative(self) -> 'DecoratedInterval':
+        """the points below 0, decorated trv"""
         return _trivial(self._interval.negative)
 
     @property
     def finite(self) -> 'DecoratedInterval':
+        """the pieces not reaching ±inf, decorated trv"""
         return _trivial(self._interval.finite)
 
     def expand(self, distance: Any) -> 'DecoratedInterval':
+        """every piece widened by `distance` on both sides, decorated trv"""
         return _trivial(self._interval.expand(distance))
 
     def __getitem__(self, item: slice) -> 'DecoratedInterval':
+        """`x[a:b]`: the restriction to `[a, b]`, decorated trv"""
         return _trivial(self._interval[item])
 
     __iter__ = None  # not a sequence: `__getitem__` is the restriction, as the core's (pieces: `.interval`)
 
     def complement(self) -> 'DecoratedInterval':
+        """every point not in the set, decorated trv"""
         return _trivial(self._interval.complement())
 
     def __invert__(self) -> 'DecoratedInterval':
+        """`~self`: the complement, decorated trv"""
         return self.complement()
 
     @property
     def hull(self) -> 'DecoratedInterval':
+        """the smallest one-piece set holding this one, decorated trv"""
         return _trivial(self._interval.hull)
 
     @property
     def closed_hull(self) -> 'DecoratedInterval':
+        """the hull with both ends closed, decorated trv"""
         return _trivial(self._interval.closed_hull)
 
     @property
     def interior(self) -> 'DecoratedInterval':
+        """every end opened, decorated trv"""
         return _trivial(self._interval.interior)
 
     def cancel_minus(self, other: Any) -> 'DecoratedInterval':
@@ -524,6 +580,7 @@ class DecoratedInterval:
         return _trivial(self._interval.cancel_minus(self._coerce_or_raise(other)._interval))
 
     def cancel_plus(self, other: Any) -> 'DecoratedInterval':
+        """1788's cancelPlus, `cancel_minus(-other)`, decorated trv"""
         return _trivial(self._interval.cancel_plus(self._coerce_or_raise(other)._interval))
 
     def _set_operation(self, other: Any, operation: Callable[[MultiInterval, MultiInterval], MultiInterval], reflected: bool = False) -> 'DecoratedInterval':

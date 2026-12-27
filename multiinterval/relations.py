@@ -69,13 +69,16 @@ class TruthSet:
 
     @property
     def certainly(self) -> bool:
+        """true when no pair of points makes the comparison false (also for an empty operand)"""
         return False not in self.values
 
     @property
     def possibly(self) -> bool:
+        """true when some pair of points makes the comparison true"""
         return True in self.values
 
     def __bool__(self) -> bool:
+        """the truth value when there is exactly one; else ValueError: use `certainly` or `possibly`"""
         if len(self.values) == 1:
             return next(iter(self.values))
         if not self.values:
@@ -84,9 +87,11 @@ class TruthSet:
                          'use .certainly or .possibly')
 
     def __invert__(self) -> 'TruthSet':
+        """`~t`: each truth value negated"""
         return TruthSet(not value for value in self.values)
 
     def __eq__(self, other: object) -> bool:
+        """the same set of truth values (a bool is not a TruthSet)"""
         if not isinstance(other, TruthSet):
             return NotImplemented
         return self.values == other.values
@@ -99,9 +104,11 @@ class TruthSet:
                 frozenset({True, False}): 'BOTH'}[self.values]
 
     def __repr__(self) -> str:
+        """`TruthSet.TRUE`, `.FALSE`, `.BOTH` or `.NEITHER`"""
         return f'TruthSet.{self._name()}'  # evaluates back
 
     def __str__(self) -> str:
+        """`TRUE`, `FALSE`, `BOTH` or `NEITHER`"""
         return self._name()
 
     def __reduce__(self) -> Tuple[Any, ...]:  # the immutability guard refuses copy's and pickle's default state restore
@@ -293,6 +300,7 @@ class Allen(Enum):
 
     @property
     def inverse(self) -> 'Allen':
+        """the relation with the operands swapped: `b.allen(a)` is `a.allen(b).inverse`"""
         return _ALLEN_INVERSE[self]
 
 

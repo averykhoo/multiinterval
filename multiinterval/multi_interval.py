@@ -178,6 +178,7 @@ class MultiInterval:
 
     @property
     def cuts(self) -> Cuts:
+        """the cut tuple the set is stored as (see `multiinterval.cuts`); `from_cuts` takes it back"""
         return self._cuts
 
     # SET ALGEBRA (a method taking other sets has the operators' result class: `_subclass_decides`)
@@ -194,26 +195,33 @@ class MultiInterval:
 
     @_subclass_decides
     def intersection(self, *others: Any) -> Self:
+        """the points in self and in every other (`&`)"""
         return self._wrap(kernel.intersection(self._cuts, *self._coerce_all(others)))
 
     @_subclass_decides
     def difference(self, *others: Any) -> Self:
+        """the points of self in none of the others (there is no set `-`: `-` subtracts values)"""
         return self._wrap(kernel.difference(self._cuts, *self._coerce_all(others)))
 
     @_subclass_decides
     def symmetric_difference(self, *others: Any) -> Self:
+        """the points in an odd number of self and the others (`^`)"""
         return self._wrap(kernel.symmetric_difference(self._cuts, *self._coerce_all(others)))
 
     def complement(self) -> Self:
+        """every point of [-inf, inf] not in self (`~`)"""
         return self._wrap(kernel.complement(self._cuts))
 
     def issubset(self, other: Any) -> bool:
+        """whether every point of self is in other"""
         return kernel.is_subset(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def issuperset(self, other: Any) -> bool:
+        """whether every point of other is in self"""
         return kernel.is_subset(self._coerce_or_raise(other)._cuts, self._cuts)
 
     def isdisjoint(self, other: Any) -> bool:
+        """whether self and other share no point"""
         return not kernel.intersection(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def _coerce_all(self, others: Any) -> Tuple[Cuts, ...]:
@@ -226,18 +234,21 @@ class MultiInterval:
         return coerced
 
     def __or__(self, other: Any) -> Self:
+        """`self | other`: the union"""
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else self._wrap(kernel.union(self._cuts, other._cuts))
 
     __ror__ = __or__
 
     def __and__(self, other: Any) -> Self:
+        """`self & other`: the intersection"""
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else self._wrap(kernel.intersection(self._cuts, other._cuts))
 
     __rand__ = __and__
 
     def __xor__(self, other: Any) -> Self:
+        """`self ^ other`: the symmetric difference"""
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else self._wrap(
             kernel.symmetric_difference(self._cuts, other._cuts))
@@ -245,6 +256,7 @@ class MultiInterval:
     __rxor__ = __xor__
 
     def __invert__(self) -> Self:
+        """`~self`: the complement"""
         return self.complement()
 
     def __contains__(self, item: Any) -> bool:
@@ -280,9 +292,11 @@ class MultiInterval:
         return self._wrap(op(a, b, outward=self._outward))
 
     def __add__(self, other: Any) -> Self:
+        """`self + other`: every sum `x + y` of a point of each (the set of values attained)"""
         return self._binary(other, ops.add)
 
     def __radd__(self, other: Any) -> Self:
+        """`other + self`, for a number"""
         return self._binary(other, ops.add, reflected=True)
 
     def __sub__(self, other: Any) -> Self:
@@ -290,12 +304,15 @@ class MultiInterval:
         return self._binary(other, ops.sub)
 
     def __rsub__(self, other: Any) -> Self:
+        """`other - self`, for a number: every difference"""
         return self._binary(other, ops.sub, reflected=True)
 
     def __mul__(self, other: Any) -> Self:
+        """`self * other`: every product `x * y` of a point of each"""
         return self._binary(other, ops.mul)
 
     def __rmul__(self, other: Any) -> Self:
+        """`other * self`, for a number"""
         return self._binary(other, ops.mul, reflected=True)
 
     def __truediv__(self, other: Any) -> Self:
@@ -308,15 +325,19 @@ class MultiInterval:
         return self._binary(other, ops.div)
 
     def __rtruediv__(self, other: Any) -> Self:
+        """`other / self`, for a number: every quotient"""
         return self._binary(other, ops.div, reflected=True)
 
     def __neg__(self) -> Self:
+        """`-self`: every point negated"""
         return self._wrap(ops.neg(self._cuts))
 
     def __pos__(self) -> Self:
+        """`+self`: the same points"""
         return self._wrap(ops.pos(self._cuts))
 
     def __abs__(self) -> Self:
+        """`abs(self)`: every absolute value"""
         return self._wrap(ops.absolute(self._cuts))
 
     def __pow__(self, exponent: Any, modulo: Any = None) -> Self:
@@ -377,6 +398,7 @@ class MultiInterval:
         return self._binary(other, modulo.mod)
 
     def __rmod__(self, other: Any) -> Self:
+        """`other % self`, for a number"""
         return self._binary(other, modulo.mod, reflected=True)
 
     def __floordiv__(self, other: Any) -> Self:
@@ -399,6 +421,7 @@ class MultiInterval:
         return self._binary(other, modulo.floordiv)
 
     def __rfloordiv__(self, other: Any) -> Self:
+        """`other // self`, for a number"""
         return self._binary(other, modulo.floordiv, reflected=True)
 
     def __divmod__(self, other: Any) -> Tuple[Self, Self]:
@@ -410,6 +433,7 @@ class MultiInterval:
         return self._wrap(q), self._wrap(r)
 
     def __rdivmod__(self, other: Any) -> Tuple[Self, Self]:
+        """`divmod(other, self)`, for a number"""
         other = self._coerce(other)
         if other is NotImplemented:
             return NotImplemented
@@ -457,15 +481,19 @@ class MultiInterval:
         return self._wrap(steps.sign(self._cuts))
 
     def __floor__(self) -> Self:
+        """`math.floor(self)`: as `floor()`"""
         return self.floor()
 
     def __ceil__(self) -> Self:
+        """`math.ceil(self)`: as `ceil()`"""
         return self.ceil()
 
     def __trunc__(self) -> Self:
+        """`math.trunc(self)`: as `trunc()`"""
         return self.trunc()
 
     def __round__(self, ndigits: Any = None) -> Self:
+        """`round(self)` and `round(self, ndigits)`: as `round()`"""
         return self.round(ndigits)
 
     @_subclass_decides
@@ -549,9 +577,11 @@ class MultiInterval:
         return self._function('exp')
 
     def exp2(self) -> Self:
+        """`2 ** x` for x in self"""
         return self._function('exp2')
 
     def exp10(self) -> Self:
+        """`10 ** x` for x in self"""
         return self._function('exp10')
 
     def log(self, base: Any = None) -> Self:
@@ -564,9 +594,11 @@ class MultiInterval:
         return self._function('log', base)
 
     def log2(self) -> Self:
+        """the base 2 logarithm; points below 0 are dropped with a DomainClippedWarning, `log2(0)` = -inf"""
         return self._function('log2')
 
     def log10(self) -> Self:
+        """the base 10 logarithm; points below 0 are dropped with a DomainClippedWarning, `log10(0)` = -inf"""
         return self._function('log10')
 
     def sin(self) -> Self:
@@ -574,6 +606,7 @@ class MultiInterval:
         return self._function('sin')
 
     def cos(self) -> Self:
+        """the cosines; ±inf are dropped with a DomainClippedWarning (no limit there)"""
         return self._function('cos')
 
     def tan(self) -> Self:
@@ -581,27 +614,35 @@ class MultiInterval:
         return self._function('tan')
 
     def asin(self) -> Self:
+        """the arc sines, in [-pi/2, pi/2]; points outside [-1, 1] are dropped with a DomainClippedWarning"""
         return self._function('asin')
 
     def acos(self) -> Self:
+        """the arc cosines, in [0, pi]; points outside [-1, 1] are dropped with a DomainClippedWarning"""
         return self._function('acos')
 
     def atan(self) -> Self:
+        """the arc tangents, in [-pi/2, pi/2]; `atan(±inf)` = ±pi/2"""
         return self._function('atan')
 
     def sinh(self) -> Self:
+        """the hyperbolic sines"""
         return self._function('sinh')
 
     def cosh(self) -> Self:
+        """the hyperbolic cosines"""
         return self._function('cosh')
 
     def tanh(self) -> Self:
+        """the hyperbolic tangents"""
         return self._function('tanh')
 
     def asinh(self) -> Self:
+        """the inverse hyperbolic sines"""
         return self._function('asinh')
 
     def acosh(self) -> Self:
+        """the inverse hyperbolic cosines; points below 1 are dropped with a DomainClippedWarning"""
         return self._function('acosh')
 
     def atanh(self) -> Self:
@@ -655,6 +696,7 @@ class MultiInterval:
         return self._function('cot')
 
     def sec(self) -> Self:
+        """`1 / cos(x)`: a piece holding a pole maps to both sides of it, with -inf and inf attained"""
         return self._function('sec')
 
     def csc(self) -> Self:
@@ -674,6 +716,7 @@ class MultiInterval:
         return self._function('csch')
 
     def sech(self) -> Self:
+        """`1 / cosh(x)`"""
         return self._function('sech')
 
     def acoth(self) -> Self:
@@ -693,18 +736,22 @@ class MultiInterval:
     # POINTWISE COMPARISONS (a TruthSet; see multiinterval.relations)
 
     def __lt__(self, other: Any) -> TruthSet:
+        """`self < other`, pointwise: a `TruthSet` of the values `x < y` takes, not a bool"""
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else relations.lt(self._cuts, other._cuts)
 
     def __le__(self, other: Any) -> TruthSet:
+        """`self <= other`, pointwise: a `TruthSet` (for the subset test use `issubset` or `in`)"""
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else relations.le(self._cuts, other._cuts)
 
     def __gt__(self, other: Any) -> TruthSet:
+        """`self > other`, pointwise: a `TruthSet`"""
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else relations.gt(self._cuts, other._cuts)
 
     def __ge__(self, other: Any) -> TruthSet:
+        """`self >= other`, pointwise: a `TruthSet`"""
         other = self._coerce(other)
         return NotImplemented if other is NotImplemented else relations.ge(self._cuts, other._cuts)
 
@@ -715,21 +762,27 @@ class MultiInterval:
     # SET-LEVEL RELATIONS (bool, decided on cuts)
 
     def before(self, other: Any) -> bool:
+        """whether every point of self is below every point of other; false if either is empty"""
         return relations.before(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def after(self, other: Any) -> bool:
+        """whether every point of self is above every point of other; false if either is empty"""
         return relations.after(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def adjoins(self, other: Any) -> bool:
+        """whether one ends exactly where the other starts, sharing no point: `[0, 1)` and `[1, 2]`"""
         return relations.adjoins(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def overlaps(self, other: Any) -> bool:
+        """whether the two share at least one point"""
         return relations.overlaps(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def contains(self, other: Any) -> bool:
+        """whether other is a subset of self"""
         return relations.contains(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def within(self, other: Any) -> bool:
+        """whether self is a subset of other"""
         return relations.within(self._cuts, self._coerce_or_raise(other)._cuts)
 
     def allen(self, other: Any) -> Allen:
@@ -800,11 +853,13 @@ class MultiInterval:
     # EQUALITY, HASHING, CONTAINER PROTOCOL
 
     def __eq__(self, other: object) -> bool:
+        """`==`: the same set, never pointwise, and no number equals a set (`MultiInterval(1) != 1`)"""
         if not isinstance(other, MultiInterval):
             return NotImplemented
         return self._cuts == other._cuts
 
     def __ne__(self, other: object) -> bool:
+        """`!=`: not the same set"""
         if not isinstance(other, MultiInterval):
             return NotImplemented
         return self._cuts != other._cuts
@@ -818,6 +873,7 @@ class MultiInterval:
         return self._cuts
 
     def __bool__(self) -> bool:
+        """false for the empty set only"""
         return bool(self._cuts)
 
     def __len__(self) -> int:
@@ -831,20 +887,27 @@ class MultiInterval:
 
     @property
     def pieces(self) -> Tuple[Self, ...]:
+        """the pieces in order, each a one-piece set; `for p in self` gives the same"""
         return tuple(self)  # type: ignore[arg-type]  # mypy does not see that Self iterates as Self
 
     # FORMATTING
 
     def __repr__(self) -> str:
+        """`MultiInterval.parse('...')`, which evaluates back"""
         return f'{type(self).__name__}.parse({fmt.format_cuts(self._cuts)!r})'
 
     def __str__(self) -> str:
+        """
+        `[1, 2)` or `{ [1] , [3, 4] }`, the text `parse` reads; it takes no format spec, so format
+        `inf` and `sup` (of the set or of each piece) to choose the digits
+        """
         return fmt.format_cuts(self._cuts)
 
     # PROPERTIES
 
     @property
     def is_empty(self) -> bool:
+        """whether there are no points"""
         return not self._cuts
 
     @property
@@ -871,18 +934,22 @@ class MultiInterval:
 
     @property
     def is_positive(self) -> bool:
+        """whether non-empty with every point above 0"""
         return bool(self._cuts) and self._cuts[0] >= above(0)
 
     @property
     def is_negative(self) -> bool:
+        """whether non-empty with every point below 0"""
         return bool(self._cuts) and self._cuts[-1] <= below(0)
 
     @property
     def is_non_negative(self) -> bool:
+        """whether no point is below 0 (true of the empty set)"""
         return not self._cuts or self._cuts[0] >= below(0)
 
     @property
     def is_non_positive(self) -> bool:
+        """whether no point is above 0 (true of the empty set)"""
         return not self._cuts or self._cuts[-1] <= above(0)
 
     @property
@@ -909,14 +976,17 @@ class MultiInterval:
 
     @property
     def inf_closed(self) -> bool:
+        """whether `inf` is a point of the set; ValueError when empty"""
         return as_start(self._first_cut())[1]
 
     @property
     def sup(self) -> Value:
+        """the supremum: the upper end of the last piece; ValueError when empty"""
         return as_end(self._last_cut())[0]
 
     @property
     def sup_closed(self) -> bool:
+        """whether `sup` is a point of the set; ValueError when empty"""
         return as_end(self._last_cut())[1]
 
     def _first_cut(self) -> Cut:
@@ -963,6 +1033,10 @@ class MultiInterval:
 
     @property
     def size(self) -> Size:
+        """
+        `Size(rays, length, points)`: infinite rays, total length without the gaps, extra endpoints
+        (see `Size`)
+        """
         return kernel.size(self._cuts)
 
     def expand(self, distance: Any) -> Self:
@@ -1082,12 +1156,15 @@ class MultiInterval:
         return self._cuts[0].value
 
     def __float__(self) -> float:
+        """`float(self)` for a single point, else ValueError"""
         return float(self._point())
 
     def __int__(self) -> int:
+        """`int(self)` for a single point, else ValueError"""
         return int(self._point())
 
     def __complex__(self) -> complex:
+        """`complex(self)` for a single point, else ValueError"""
         return complex(self._point())
 
 
@@ -1207,6 +1284,7 @@ class OutwardMultiInterval(MultiInterval):
         return MultiInterval.__rdivmod__(self, other)  # pyrefly: ignore[bad-return]
 
     def __rpow__(self, other: Any) -> Self:
+        """`b ** self` for a number b: 1788's pow, rounded outward"""
         return MultiInterval.__rpow__(self, other)  # pyrefly: ignore[bad-return]
 
     def __ror__(self, other: Any) -> Self:

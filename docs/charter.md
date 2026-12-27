@@ -26,11 +26,11 @@ makes precision yield to it.
 
 | Id | Goal | Source |
 |---|---|---|
-| G-1 | A result is exactly the set of values attained: an end is closed iff attained, `-inf` and `inf` are points, a box that is an indeterminate point is empty, and pieces split rather than hull. | README "what it does"; D-40 (cuts, applicator; surviving subsections); D-7 |
-| G-2 | `OutwardMultiInterval` always encloses the exact result, in the tightest float enclosure, and an end that rounding moved is open; never a non-enclosing answer for speed or tightness. | README "rounding"; D-27; D-40 (applicator, surviving) |
+| G-1 | A result is exactly the set of values attained: an end is closed iff attained, `-inf` and `inf` are points, a box that is an indeterminate point is empty, and pieces split rather than hull. | guide "values", "arithmetic"; D-40 (cuts, applicator; surviving subsections); D-7 |
+| G-2 | `OutwardMultiInterval` always encloses the exact result, in the tightest float enclosure, and an end that rounding moved is open; never a non-enclosing answer for speed or tightness. | guide "rounding"; D-27; D-40 (applicator, surviving) |
 | G-3 | Precision first: int and Fraction are never rounded; what is known exactly is an exact end, and only then (no ulp contamination); the type of an end says where its value came from. | D-29, D-31, D-32, D-35 |
-| G-4 | Floats are correctly rounded by the library's own evaluator, no libm, so the same doubles on every platform by design, checked against an independent oracle (python-flint) and CORE-MATH's hard cases. The suite runs on Windows (local gate) and Linux (CI) only; wider CI is IV-26. | README "functions", "power"; D-14; D-28; D-88; CLAUDE.md § CORE-MATH |
-| G-5 | IEEE 1788 conformance through a test adapter and a thin layer, every departure deliberate and tabled; 1788 is never a mode on `MultiInterval`. | D-40 (1788 adapter, surviving); D-27; README's divergence table |
+| G-4 | Floats are correctly rounded by the library's own evaluator, no libm, so the same doubles on every platform by design, checked against an independent oracle (python-flint) and CORE-MATH's hard cases. The suite runs on Windows (local gate) and Linux (CI) only; wider CI is IV-26. | guide "functions", "powers"; D-14; D-28; D-88; CLAUDE.md § CORE-MATH |
+| G-5 | IEEE 1788 conformance through a test adapter and a thin layer, every departure deliberate and tabled; 1788 is never a mode on `MultiInterval`. | D-40 (1788 adapter, surviving); D-27; the guide's departures table |
 | G-6 | A pet project done right, released as `multiinterval` on PyPI when everything is done; no adoption goal. | D-17, D-64 (H1), D-85, D-36 |
 
 **Audience.** The owner, and anyone who wants set arithmetic that is exact or provably enclosing; there
@@ -51,12 +51,12 @@ evaluator (last clean at `7dd2c0d`, 2026-10-08); the pending publisher registere
   can fully generalize this across arbitrary functions").
 - The outward class never trades enclosure for speed or tightness, and the nearest class
   (`MultiInterval`, which rounds a float result to nearest) never presents itself as enclosing
-  (README "rounding"; D-27; D-40's applicator subsection calls v1's epsilon propagation "UNSOUND, not
+  (guide "rounding"; D-27; D-40's applicator subsection calls v1's epsilon propagation "UNSOUND, not
   just inelegant", the record's words).
 - Never a mode or flag that changes what existing objects mean: "flags change what existing objects
   mean; wrapper types add meanings", so conformance is "a thin wrapper class ..., never a mode on
   MultiInterval" (D-40, 1788 adapter subsection, surviving; the record's words, its actor unrecorded).
-- Never a result that depends on the platform's libm or on which backend is installed (README
+- Never a result that depends on the platform's libm or on which backend is installed (guide
   "functions": the pure-python evaluator; D-72: the backend is bit-identical where it answers, else it
   declines).
 

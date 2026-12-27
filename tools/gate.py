@@ -2,7 +2,7 @@
 
     $PY tools/gate.py run gate:itf          # tests/itf1788, the gate's first call
     $PY tools/gate.py run gate:rest         # the rest, its second call
-    $PY tools/gate.py run docs              # the collected READMEs' doctests only
+    $PY tools/gate.py run docs              # the doctests of the READMEs and the guide only
     $PY tools/gate.py run fuzz-x10:itf      # the fuzz profile at x10, as fuzz.yml (prepush runs these)
     $PY tools/gate.py run fuzz-x10:rest
     $PY tools/gate.py run gate:gmpy2        # the whole suite with MULTIINTERVAL_BACKEND=gmpy2 forced, as ci.yml's job
@@ -28,13 +28,13 @@ two scopes, each an id over the tracked and untracked-not-ignored files' bytes:
 
 * `src` (`s:`): everything but markdown and `references/`, exactly the paths fuzz.yml's
   `paths-ignore` skips (tests/test_gate_ledger.py pins the match). a fuzz verdict is keyed by it.
-* `code` (`c:`): `src` plus every `README.md`, which pytest collects as doctests
-  (`--doctest-glob=README.md`). a gate or docs verdict is keyed by it.
+* `code` (`c:`): `src` plus every `README.md` and DOCTEST_PAGES (the guide), which pytest collects
+  as doctests (`--doctest-glob`). a gate or docs verdict is keyed by it.
 
-so a HANDOFF or plan edit stales nothing; a README edit stales the doctests only (the `docs` phase
+so a HANDOFF or plan edit stales nothing; a README or guide edit stales the doctests only (the `docs` phase
 re-earns them in seconds, as the owner's docs-only rule of 2026-09-30 allows); anything else
 stales everything. an exclusion is a fail-open surface: it rests on a survey (2026-10-01: no test
-reads a markdown file other than the collected READMEs, and none reads `references/`), and
+reads a markdown file other than the collected ones, and none reads `references/`), and
 tests/test_gate_ledger.py::test_no_source_names_a_prose_path re-checks it mechanically.
 
 the backend (owner, Q16(e), 2026-10-03): every phase but `gate:gmpy2` runs the pure path, with
@@ -83,6 +83,8 @@ PUSH_MULTIPLIER = 10
 # context-engine, adopted 2026-11-02. no test reads them
 SRC_IGNORED = ('**.md', 'references/**', 'context.toml', 'docs/ledger/**', 'docs/archive/**')
 UNKNOWN = 'unknown'
+# the markdown pytest collects beside every README.md: pyproject's --doctest-glob names each (IV-110)
+DOCTEST_PAGES = ('docs/guide.md',)
 PARTS = {'itf': ['tests/itf1788'], 'rest': ['--ignore=tests/itf1788']}
 PHASE_RE = re.compile(r'^(?:gate:(itf|rest)|fuzz-x([1-9]\d*):(itf|rest)|docs|(gate:gmpy2))$')
 GMPY2 = 'gate:gmpy2'
@@ -108,12 +110,12 @@ class TreeIdError(RuntimeError):
 
 
 def classify(path):
-    """'prose' (in neither scope), 'readme' (code only) or 'src' (both)"""
+    """'prose' (in neither scope), 'doctest' (code only) or 'src' (both)"""
     p = path.replace('\\', '/')
     if p.startswith(('references/', 'docs/ledger/', 'docs/archive/')) or p == 'context.toml':
         return 'prose'
     if p.endswith('.md'):
-        return 'readme' if p.rsplit('/', 1)[-1] == 'README.md' else 'prose'
+        return 'doctest' if p.rsplit('/', 1)[-1] == 'README.md' or p in DOCTEST_PAGES else 'prose'
     return 'src'
 
 
@@ -213,7 +215,7 @@ def phase_spec(phase, repo=REPO):
         return PARTS[gate_part], pure
     if gmpy2:
         return [], {**pure, 'MULTIINTERVAL_BACKEND': 'gmpy2'}  # no arguments: the whole suite, as ci.yml runs it
-    return collected_readmes(repo), pure
+    return collected_pages(repo), pure
 
 
 def workers(phase, environ=None):
@@ -242,14 +244,14 @@ def pytest_command(phase, repo=REPO, environ=None):
     return [sys.executable, '-m', 'pytest', '-q', '-p', 'no:cacheprovider', *args, *extra], n
 
 
-def collected_readmes(repo=REPO):
-    """the README.md files under pyproject's testpaths: what pytest runs as doctests"""
+def collected_pages(repo=REPO):
+    """the README.md files and DOCTEST_PAGES under pyproject's testpaths: the markdown pytest runs as doctests"""
     config = tomllib.loads((Path(repo) / 'pyproject.toml').read_text(encoding='utf-8'))
     paths = config['tool']['pytest']['ini_options']['testpaths']
     listed = _git(repo, 'ls-files', '-z', '--cached', '--others', '--exclude-standard')
     found = []
     for rel in sorted({os.fsdecode(p) for p in listed.split(b'\0') if p}):
-        if classify(rel) == 'readme' and any(rel == t or rel.startswith(t.rstrip('/') + '/') for t in paths):
+        if classify(rel) == 'doctest' and any(rel == t or rel.startswith(t.rstrip('/') + '/') for t in paths):
             found.append(rel)
     return found
 
@@ -406,7 +408,7 @@ def gmpy2_covered(rows, ids):
     return GMPY2 in green(rows, 'src', ids['src'], lambda p: p == GMPY2)
 
 
-def readmes_covered(rows, ids):
+def doctests_covered(rows, ids):
     if 'docs' in green(rows, 'code', ids['code'], lambda p: p == 'docs'):
         return True
     return all(gate_covered(rows, ids).values())
@@ -451,12 +453,12 @@ def plan(rows, ids, changed, dirty):
     if dirty:
         return 'dirty', [f'uncommitted: {", ".join(dirty[:5])}' + (' ...' if len(dirty) > 5 else '')]
     if changed is None:
-        changed_kinds = {'src', 'readme'}
+        changed_kinds = {'src', 'doctest'}
         reasons = ['the base could not be compared with HEAD: everything counts as changed']
     else:
         changed_kinds = {classify(p) for p in changed}
         reasons = [f'{len(changed)} file(s) changed since the base: '
-                   + (', '.join(f'{k} {sum(classify(p) == k for p in changed)}' for k in ('src', 'readme', 'prose')
+                   + (', '.join(f'{k} {sum(classify(p) == k for p in changed)}' for k in ('src', 'doctest', 'prose')
                                 if any(classify(p) == k for p in changed)) or 'none')]
     need_fuzz = need_docs = need_gmpy2 = False
     if changed is None or any(p in BACKEND_FILES for p in changed):
@@ -475,8 +477,8 @@ def plan(rows, ids, changed, dirty):
             reasons.append(f'fuzz: no fuzz-x{PUSH_MULTIPLIER}+ run green on {ids["src"]} for {", ".join(missing)}')
     else:
         reasons.append('fuzz: src unchanged since the base, whose push was fuzzed on CI')
-    if changed_kinds & {'src', 'readme'}:
-        if readmes_covered(rows, ids):
+    if changed_kinds & {'src', 'doctest'}:
+        if doctests_covered(rows, ids):
             reasons.append(f'doctests: green on {ids["code"]}')
         elif not need_fuzz:
             need_docs = True

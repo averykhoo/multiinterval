@@ -40,7 +40,8 @@ def repo(tmp_path):
     _git(tmp_path, 'config', 'core.autocrlf', 'false')
     for rel, data in {'.gitignore': b'.gate-runs/\nignored/\n', 'pkg/a.py': b'x = 1\n', 'README.md': b'# r\n',
                       'tests/README.md': b'# t\n', 'notes.md': b'notes\n', 'references/r.py': b'r = 1\n',
-                      'pyproject.toml': b'[tool.pytest.ini_options]\ntestpaths = ["tests", "README.md"]\n'}.items():
+                      'docs/guide.md': b'# g\n',
+                      'pyproject.toml': b'[tool.pytest.ini_options]\ntestpaths = ["tests", "README.md", "docs/guide.md"]\n'}.items():
         _write(tmp_path, rel, data)
     _git(tmp_path, 'add', '-A')
     _git(tmp_path, 'commit', '-q', '-m', 'base')
@@ -50,8 +51,9 @@ def repo(tmp_path):
 
 @pytest.mark.parametrize('path, kind', [
     ('multiinterval/ops.py', 'src'), ('pyproject.toml', 'src'), ('.github/workflows/fuzz.yml', 'src'),
-    ('tests/itf1788/libieeep1788_elem.itl', 'src'), ('README.md', 'readme'), ('tests/itf1788/README.md', 'readme'),
-    ('tools/README.md', 'readme'), ('references/owner-questions-2026-10-03/README.md', 'prose'), ('HANDOFF.md', 'prose'), ('.claude/skills/testing/SKILL.md', 'prose'),
+    ('tests/itf1788/libieeep1788_elem.itl', 'src'), ('README.md', 'doctest'), ('tests/itf1788/README.md', 'doctest'),
+    ('docs/guide.md', 'doctest'), ('tests/guide.md', 'prose'), ('CONTRIBUTING.md', 'prose'),
+    ('tools/README.md', 'doctest'), ('references/owner-questions-2026-10-03/README.md', 'prose'), ('HANDOFF.md', 'prose'), ('.claude/skills/testing/SKILL.md', 'prose'),
     ('references/modulo-derivations/claude-fable/modulo_v3_prototype.py', 'prose'), ('tests\\x.md', 'prose'),
     ('context.toml', 'prose'), ('docs/ledger/ops.jsonl', 'prose'), ('docs/archive/README.md', 'prose'),
     ('docs/archive/v2/README.md', 'prose'), ('tests/context.toml', 'src'), ('docs/x.jsonl', 'src'),
@@ -99,7 +101,7 @@ def test_prose_and_ignored_files_move_neither(repo, rel):
     assert gate.tree_ids(repo) == before
 
 
-@pytest.mark.parametrize('rel', ['README.md', 'tests/README.md'])
+@pytest.mark.parametrize('rel', ['README.md', 'tests/README.md', 'docs/guide.md'])
 def test_a_readme_moves_code_only(repo, rel):
     before = gate.tree_ids(repo)
     _write(repo, rel, b'# changed\n')
@@ -267,7 +269,7 @@ def test_the_worker_count_is_recorded(repo, monkeypatch):
 
 
 def test_the_docs_phase_runs_the_collected_readmes(repo):
-    assert gate.collected_readmes(repo) == ['README.md', 'tests/README.md']
+    assert gate.collected_pages(repo) == ['README.md', 'docs/guide.md', 'tests/README.md']
 
 
 def _row(phase, status, ids):
@@ -397,9 +399,9 @@ def test_the_plan_end_to_end(repo):
 # ---- the ledger's assumptions about this repo, checked against the files they copy
 
 def test_the_code_scope_keeps_what_pytest_collects_as_doctests():
-    """the code scope keeps README.md only; a new doctest glob would collect a file the ids ignore"""
+    """the code scope keeps README.md and DOCTEST_PAGES only; a new doctest glob would collect a file the ids ignore"""
     opts = tomllib.loads((ROOT / 'pyproject.toml').read_text(encoding='utf-8'))['tool']['pytest']['ini_options']
-    assert re.findall(r'--doctest-glob=(\S+)', opts['addopts']) == ['README.md']
+    assert re.findall(r'--doctest-glob=(\S+)', opts['addopts']) == ['README.md', *gate.DOCTEST_PAGES]
     assert all(gate.classify(p) != 'prose' for p in opts['testpaths'] + opts['pythonpath'])
 
 
@@ -474,8 +476,8 @@ def test_no_source_names_a_prose_path():
     # recorded verdict rests on it
     # tests/test_ci_watch.py names prose paths only as the changed-file list a stub `git` hands to
     # tools/ci_watch.sh (to test its paths-ignore rule); it opens none of them
-    # tools/build_docs.py reads README.md only to build the site; no test runs it, so no recorded verdict
-    # rests on it
+    # tools/build_docs.py reads README.md and docs/guide.md only to build the site; no test runs it, so no
+    # recorded verdict rests on it
     exempt = {'tools/gate.py', 'tests/test_gate_ledger.py', 'tools/coremath.py', 'tests/test_ci_watch.py',
               'tools/build_docs.py'}
     hits = []

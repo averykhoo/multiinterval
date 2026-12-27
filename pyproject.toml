@@ -8,7 +8,8 @@ version = "2.3.0"
 description = "Interval arithmetic over sets of intervals: exact or correctly rounded, open/closed ends, set algebra, no libm"
 readme = "README.md"
 # not 3.12.0 to 3.12.4: there `Fraction ** interval` rounds the base to a float before the library sees it, and an
-# outward result misses the true value (IV-70; README, "python version"; tests/test_outward.py::test_a_fraction_base_stays_exact)
+# outward result misses the true value (IV-70; docs/guide.md, "install and python version";
+# tests/test_outward.py::test_a_fraction_base_stays_exact)
 requires-python = ">=3.12.5"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -43,7 +44,7 @@ fast = ["gmpy2>=2.3,<3"]
 # gmpy2 is here so that tests/test_backend.py's differential never skips; pinned to the series
 # `auto` takes (backend.FLOOR <= version < backend.CEILING), so CI tests what auto would pick
 test = ["pytest", "hypothesis", "python-flint>=0.9", "gmpy2>=2.3,<3",
-        # numpy for the same reason: tests/test_numpy_compat.py never skips, and README's numpy
+        # numpy for the same reason: tests/test_numpy_compat.py never skips, and the guide's numpy
         # section runs as doctests. the library itself never needs it (not in `dependencies`)
         "numpy",
         # pandas for the same reason: tests/test_time_pandas.py never skips (the time layer's Timestamp and
@@ -82,9 +83,9 @@ module = ["gmpy2", "pandas", "numpy"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-# README.md is collected so its examples are part of the gate
-testpaths = ["tests", "multiinterval", "README.md"]
-addopts = "--doctest-modules --doctest-glob=README.md"
+# README.md and the guide are collected so their examples are part of the gate (tools/gate.py DOCTEST_PAGES)
+testpaths = ["tests", "multiinterval", "README.md", "docs/guide.md"]
+addopts = "--doctest-modules --doctest-glob=README.md --doctest-glob=docs/guide.md"
 # "." puts the `multiinterval/` package on sys.path
 pythonpath = ["."]
 # the library's own warnings are errors inside the suite; a test that provokes one on purpose

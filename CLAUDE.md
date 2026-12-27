@@ -11,7 +11,7 @@ archived, read-only, in `docs/archive/v2/`.
 the run ledger (`.gate-runs/`, gitignored) answers "did the gate and the fuzz run on the code in
 front of me?" so memory does not have to. every gate and fuzz run goes through `tools/gate.py run
 <phase>`, which records the verdict against content ids of the code (not the commit: a run before
-`git commit` still counts after it; a markdown edit stales nothing, a README edit only the doctests).
+`git commit` still counts after it; a markdown edit stales nothing, a README or `docs/guide.md` edit only the doctests).
 `tools/gate.py status` prints what is green on this code, whether a commit is covered, and what a
 push still needs. read it at session start and before every commit and push; a run made outside
 `tools/gate.py` is not in it.
@@ -59,7 +59,7 @@ fix a red one on the branch. a branch may hold a commit CI finds red; `master` m
    x10, every test, so it covers the gate; on `GATE_WORKERS` pytest-xdist processes, default 8 (D34):
    27798 in 28 s + 7182 in 1547 s, about 26 min on this laptop, 2026-10-08 at `662e5f1`; serial it was
    about 83 min) unless a green x10 run on this source is already recorded; the
-   READMEs' doctests if only a README changed; nothing if only markdown or `references/` changed
+   doctests of the READMEs and the guide if only one of those changed; nothing if only markdown or `references/` changed
    since `origin/master` (owner, 2026-09-30: docs skip the fuzz); and the whole suite on the forced
    gmpy2 backend (`gate:gmpy2`, 206 s on 8 workers, 2026-10-08) when a file of `tools/gate.py::BACKEND_FILES`
    changed since the base (owner, 2026-10-03: Q16(e); CI's `gate-gmpy2` job runs it on every push).
