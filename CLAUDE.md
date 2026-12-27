@@ -11,7 +11,8 @@ archived, read-only, in `docs/archive/v2/`.
 the run ledger (`.gate-runs/`, gitignored) answers "did the gate and the fuzz run on the code in
 front of me?" so memory does not have to. every gate and fuzz run goes through `tools/gate.py run
 <phase>`, which records the verdict against content ids of the code (not the commit: a run before
-`git commit` still counts after it; a markdown edit stales nothing, a README or `docs/guide.md` edit only the doctests).
+`git commit` still counts after it; a markdown edit stales nothing, a README or guide page
+(`docs/guide.md`, `docs/guide/`) edit only the doctests).
 `tools/gate.py status` prints what is green on this code, whether a commit is covered, and what a
 push still needs. read it at session start and before every commit and push; a run made outside
 `tools/gate.py` is not in it.

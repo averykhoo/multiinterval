@@ -1,5 +1,5 @@
-# the API reference site: pdoc over the package's docstrings and type hints, README.md as the front page
-# and docs/guide.md as guide.html (tools/build_docs.py), deployed to GitHub Pages on a push to master that touches what
+# the API reference site: pdoc over the package's docstrings and type hints, README.md as the front page, the guide's
+# pages as html beside their markdown, and llms.txt (tools/build_docs.py), deployed to GitHub Pages on a push to master that touches what
 # it shows (IV-55, D-128).
 # Pages must be set once to source = GitHub Actions (repo settings, or `gh api -X POST repos/<owner>/<repo>/pages -f build_type=workflow`).
 name: docs
@@ -11,6 +11,7 @@ on:
       - "multiinterval/**"
       - "README.md"
       - "docs/guide.md"
+      - "docs/guide/**"
       - "pyproject.toml"
       - "tools/build_docs.py"
       - ".github/workflows/docs.yml"

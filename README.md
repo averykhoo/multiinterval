@@ -11,7 +11,13 @@ the set of values attained: divide by an interval around zero and you get two pi
 **[Changelog](https://github.com/averykhoo/multiinterval/blob/master/CHANGELOG.md)** ·
 **[Source](https://github.com/averykhoo/multiinterval)**
 
-## install
+New to multi-intervals? Start with the
+[tutorial](https://averykhoo.github.io/multiinterval/guide/tutorial.html) or the
+[concepts](https://averykhoo.github.io/multiinterval/guide/concepts.html). For one job, see the
+[how-to recipes](https://averykhoo.github.io/multiinterval/guide/how-to.html). Language models and other programs can
+read [llms.txt](https://averykhoo.github.io/multiinterval/llms.txt).
+
+## Install
 
 ```
 pip install multiinterval
@@ -20,9 +26,10 @@ pip install "multiinterval[fast]"   # optional: adds gmpy2 for a faster backend
 
 Python 3.12.5 or later
 ([why the `.5`](https://averykhoo.github.io/multiinterval/guide.html#install-and-python-version)). Pure Python, no
-dependencies. The `[fast]` backend is off until you set `MULTIINTERVAL_BACKEND=auto` (or `gmpy2`).
+dependencies. The `[fast]` backend is off until you set `MULTIINTERVAL_BACKEND=auto`
+(or `gmpy2`).
 
-## a taste
+## A taste
 
 ```python
 >>> from multiinterval import MultiInterval as MI
@@ -70,7 +77,7 @@ True (1.414213562373095, 1.4142135623730951)
 
 ```
 
-## things that may surprise you
+## Things that may surprise you
 
 * `MultiInterval` rounds a float result **to nearest**, like a `float`, so it is not an enclosure. Use
   `OutwardMultiInterval` when you need one.
@@ -82,16 +89,16 @@ True (1.414213562373095, 1.4142135623730951)
 * Each use of a variable counts on its own: `x * x` over `[-1, 1]` is `[-1, 1]`, while `x ** 2` is `[0, 1]`.
 * A set takes no format spec (`f'{x:.3f}'` is a `TypeError`). `str` of a time set never reads back, and that of a
   decorated interval not always. See
-  [printing, parsing and formatting](https://averykhoo.github.io/multiinterval/guide.html#printing-parsing-and-formatting).
+  [printing, parsing and formatting](https://averykhoo.github.io/multiinterval/guide/reference.html#printing-parsing-and-formatting).
 
-## stability
+## Stability
 
 The public names are kept through 2.x
-([what counts as public](https://averykhoo.github.io/multiinterval/guide.html#stability)). Read the
+([what counts as public](https://averykhoo.github.io/multiinterval/guide/reference.html#stability)). Read the
 [changelog](https://github.com/averykhoo/multiinterval/blob/master/CHANGELOG.md) before upgrading: a minor release can
-change which ends a float result holds, or raise the python floor.
+change which ends a float result holds, or raise the Python floor.
 
-## contributing
+## Contributing
 
 See [CONTRIBUTING.md](https://github.com/averykhoo/multiinterval/blob/master/CONTRIBUTING.md). MIT licensed
 ([LICENSE](https://github.com/averykhoo/multiinterval/blob/master/LICENSE)).

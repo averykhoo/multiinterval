@@ -213,7 +213,8 @@ def _check_exponent(n):
 def _float_power(x: float, n: int) -> float:
     """
     the finite float x to the int n != 0, rounded once to nearest from the exact power, as the library's nearest
-    class promises (docs/guide.md "powers": pown to nearest is correctly rounded, no libm). python's `x ** n` is libm's
+    class promises (docs/guide/reference.md "powers": pown to nearest is correctly rounded, no libm).
+    python's `x ** n` is libm's
     `pow`, not promised correctly rounded: `15.240327737333516 ** 3` is 3539.8341873704394, an ulp above the
     nearest double 3539.834187370439 (gate:rest, 2026-12-11, IV-56). `float(Fraction)` is int true division,
     correctly rounded; it raises OverflowError past MAX as `x ** n` does, and an underflow gives a zero too.

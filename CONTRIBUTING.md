@@ -1,27 +1,30 @@
-# contributing
+# Contributing
 
 For people changing the library. Using it needs only the [README](README.md) and the [guide](docs/guide.md).
 
-## tests
+## Tests
 
 ```
 pip install -e ".[test]"
 python -m pytest -q
 ```
 
-The `test` extra brings `pytest`, `hypothesis`, `python-flint`, `gmpy2`, `numpy` and `pandas`; the library itself needs
-none of them. The library's own warnings are errors inside the suite. The examples in `README.md`, `docs/guide.md`,
-`tests/itf1788/README.md` and the module docstrings run as tests. `HYPOTHESIS_PROFILE=fuzz` runs every hypothesis test
-randomized at `FUZZ_MULTIPLIER` (default 10) times its examples, as `.github/workflows/fuzz.yml` does on every push to
-`master` or a work branch and `tools/prepush.sh` does locally. `bash tools/lint.sh` (after `pip install -e ".[lint]"`)
-runs the static checks. The working rules (gate, commit, push) are in [CLAUDE.md](CLAUDE.md).
+The `test` extra brings `pytest`, `hypothesis`, `python-flint`, `gmpy2`, `numpy` and `pandas`; the library itself
+needs none of them. The library's own warnings are errors inside the suite. The examples in `README.md`,
+`docs/guide.md`, `docs/guide/`, `tests/itf1788/README.md` and the module docstrings run as tests.
+`HYPOTHESIS_PROFILE=fuzz` runs every hypothesis test randomized at `FUZZ_MULTIPLIER` (default 10) times its
+examples, as `.github/workflows/fuzz.yml` does on every push to `master` or a work branch and `tools/prepush.sh`
+does locally. `bash tools/lint.sh` (after `pip install -e ".[lint]"`) runs the static checks. The working rules
+(gate, commit, push) are in [CLAUDE.md](CLAUDE.md).
 
-The API reference site is built by `python tools/build_docs.py site` (after `pip install -e ".[docs]"`): the README is
-its front page and the guide is `guide.html`.
+The site is built by `python tools/build_docs.py site` (after `pip install -e ".[docs]"`): the README is the front
+page of the API reference, the guide is `guide.html` and `guide/*.html`, each page's markdown sits beside it, and
+`llms.txt` and `llms-full.txt` are generated from the same files. A new page goes in that script's `PAGES`.
 
-## layout
+## Layout
 
-* `multiinterval/` is the package (which names are public is in the guide's "stability"): `cuts` (the representation),
+* `multiinterval/` is the package (which names are public is in the guide's "stability",
+  `docs/guide/reference.md`): `cuts` (the representation),
   `kernel` (set algebra on cut tuples), `fmt` (printing and parsing), `multi_interval` (the two classes), `relations`,
   `applicator` and `ops` (arithmetic), `modulo`, `steps` (floor, ceil, round, sign), `functions` and `elementary` (the
   elementary functions over sets, and at one point), `numeric` (midpoint, radius, width, magnitude, mignitude),
@@ -34,7 +37,8 @@ its front page and the guide is `guide.html`.
 * `tests/` is the suite; `tests/oracles.py` holds the brute-force reference the arithmetic is checked against,
   `tests/itf1788/` the vendored conformance vectors (Apache 2.0, LGPL-2.1-or-later or all-permissive per file; see its
   README).
-* `docs/guide.md` is the user guide. `docs/decisions/` holds every decision, one record each
+* `docs/guide.md` and `docs/guide/` are the user guide: a tutorial, concepts, how-to recipes, the behaviour
+  reference and IEEE 1788. `docs/decisions/` holds every decision, one record each
   (`context-engine decision find <words>` searches them); `docs/decisions.md` is the dated log they were imported from,
   frozen. `docs/records.md` is what was built after v2, each item's evidence.
 * `docs/archive/v2/` holds the v2 plans, read-only: the design (`v2-plan.md`, its "current design" the fullest statement
@@ -47,9 +51,9 @@ its front page and the guide is `guide.html`.
   its notes. v1 itself was deleted on 2026-10-04 once v2 did everything it did (`references/v1-parity-2026-10-04/`); git
   history has it (`git show 22e16f8:archive/v1/multi_interval.py`).
 
-## departures from ieee 1788: where each is recorded
+## Departures from IEEE 1788: where each is recorded
 
-The departures are tabled in the [guide](docs/guide.md#departures-from-ieee-1788). Each quoted name below is a
+The departures are tabled in the [guide](docs/guide/ieee-1788.md#departures-from-ieee-1788). Each quoted name below is a
 decision's title (one record each in `docs/decisions/`) or a heading of `docs/decisions.md`, the dated log they were
 imported from, where the owner's answers to the open questions are too (`v2-plan.md`'s headings are in
 `docs/archive/v2/`). The itf1788 adapter (`tests/itf1788/test_itf1788.py`) names the rows each departure produces; most

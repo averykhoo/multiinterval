@@ -2,7 +2,7 @@
 
     $PY tools/gate.py run gate:itf          # tests/itf1788, the gate's first call
     $PY tools/gate.py run gate:rest         # the rest, its second call
-    $PY tools/gate.py run docs              # the doctests of the READMEs and the guide only
+    $PY tools/gate.py run docs              # the doctests of the READMEs and the guide's pages only
     $PY tools/gate.py run fuzz-x10:itf      # the fuzz profile at x10, as fuzz.yml (prepush runs these)
     $PY tools/gate.py run fuzz-x10:rest
     $PY tools/gate.py run gate:gmpy2        # the whole suite with MULTIINTERVAL_BACKEND=gmpy2 forced, as ci.yml's job
@@ -28,7 +28,7 @@ two scopes, each an id over the tracked and untracked-not-ignored files' bytes:
 
 * `src` (`s:`): everything but markdown and `references/`, exactly the paths fuzz.yml's
   `paths-ignore` skips (tests/test_gate_ledger.py pins the match). a fuzz verdict is keyed by it.
-* `code` (`c:`): `src` plus every `README.md` and DOCTEST_PAGES (the guide), which pytest collects
+* `code` (`c:`): `src` plus every `README.md` and DOCTEST_PAGES (the guide's pages), which pytest collects
   as doctests (`--doctest-glob`). a gate or docs verdict is keyed by it.
 
 so a HANDOFF or plan edit stales nothing; a README or guide edit stales the doctests only (the `docs` phase
@@ -68,6 +68,7 @@ import subprocess
 import sys
 import tomllib
 from datetime import datetime, timezone
+from fnmatch import fnmatchcase
 from importlib import metadata
 from pathlib import Path
 
@@ -83,8 +84,9 @@ PUSH_MULTIPLIER = 10
 # context-engine, adopted 2026-11-02. no test reads them
 SRC_IGNORED = ('**.md', 'references/**', 'context.toml', 'docs/ledger/**', 'docs/archive/**')
 UNKNOWN = 'unknown'
-# the markdown pytest collects beside every README.md: pyproject's --doctest-glob names each (IV-110)
-DOCTEST_PAGES = ('docs/guide.md',)
+# the markdown pytest collects beside every README.md: pyproject's --doctest-glob names the same globs, matched as
+# pytest matches them, where `*` crosses `/` (IV-110, IV-117)
+DOCTEST_PAGES = ('docs/guide.md', 'docs/guide/*.md')
 PARTS = {'itf': ['tests/itf1788'], 'rest': ['--ignore=tests/itf1788']}
 PHASE_RE = re.compile(r'^(?:gate:(itf|rest)|fuzz-x([1-9]\d*):(itf|rest)|docs|(gate:gmpy2))$')
 GMPY2 = 'gate:gmpy2'
@@ -115,7 +117,8 @@ def classify(path):
     if p.startswith(('references/', 'docs/ledger/', 'docs/archive/')) or p == 'context.toml':
         return 'prose'
     if p.endswith('.md'):
-        return 'doctest' if p.rsplit('/', 1)[-1] == 'README.md' or p in DOCTEST_PAGES else 'prose'
+        page = p.rsplit('/', 1)[-1] == 'README.md' or any(fnmatchcase(p, glob) for glob in DOCTEST_PAGES)
+        return 'doctest' if page else 'prose'
     return 'src'
 
 

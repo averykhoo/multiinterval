@@ -33,7 +33,7 @@ through the ledger (it captures pytest's rc itself, so no pipe can hide it):
 then `$PY tools/gate.py status --require commit` (exit 0: commit). a bare `$PY -m pytest` is fine
 while iterating but is not recorded, so it never counts as the gate.
 
-the gate also collects `README.md`, `docs/guide.md` and `tests/itf1788/README.md` as doctests and every module's
+the gate also collects `README.md`, `docs/guide.md`, `docs/guide/*.md` and `tests/itf1788/README.md` as doctests and every module's
 docstrings (`pyproject.toml`), so a prose edit to a README or the guide can break it. 33710 items (2026-10-02 at
 `233fdd4`, CI and local). the library's warnings are errors inside the suite: a test that provokes one says so with
 `pytest.warns` or a `filterwarnings` mark.
@@ -59,7 +59,7 @@ beside it. a row names the code by two content ids, not by the commit:
 
 * `s:` (src): every file but `*.md` and `references/`, the paths fuzz.yml skips. a fuzz verdict is
   keyed by it.
-* `c:` (code): src plus the `README.md` files and `docs/guide.md`, which pytest runs as doctests. gate and docs
+* `c:` (code): src plus the `README.md` files, `docs/guide.md` and `docs/guide/*.md`, which pytest runs as doctests. gate and docs
   verdicts are keyed by it.
 
 so a run made before `git commit` still counts after it; a HANDOFF or plan edit stales nothing; a

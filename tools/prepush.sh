@@ -6,7 +6,7 @@
 #     .github/workflows/fuzz.yml, run here (HYPOTHESIS_PROFILE=fuzz, x10) in two calls as the gate is
 #     (fuzz-x10:itf, fuzz-x10:rest). every test runs, so it covers the gate. on GATE_WORKERS pytest-xdist
 #     processes (tools/gate.py, default 8): about 21 min at 8, 83 min serial (2026-10-06, the fuzz-speed study)
-#   only a README.md or docs/guide.md changed since that (or since origin/master): the doctests (the docs
+#   only a README.md or a guide page changed since that (or since origin/master): the doctests (the docs
 #     phase), seconds
 #   only other markdown or references/ changed (owner, 2026-09-30), or everything already green: nothing
 #   and, besides any of those, if a backend file (tools/gate.py BACKEND_FILES) changed since origin/master

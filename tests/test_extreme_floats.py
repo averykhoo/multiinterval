@@ -22,7 +22,7 @@ every op is written as python writes it (`a % b`, `3.0 // B`, `divmod`, `A ** 2.
 * against the same op on the operands read exactly: the exact set is inside the result, each hull end
   is the exact end rounded down or up (the tightest enclosure), closed iff unmoved and closed, and
   every closed end of a piece is an exact value
-* MultiInterval promises no enclosure (v2-plan "arithmetic", rounding; docs/guide.md "departures from ieee
+* MultiInterval promises no enclosure (v2-plan "arithmetic", rounding; docs/guide/ieee-1788.md "departures from ieee
   1788"), so only what rounding to nearest implies: empty iff the exact result is, hull ends rounded
   to nearest, and the nearest double of every attained value in the result read with every end closed
 * neg, abs, minimum and maximum never round: both classes give the same set, the attained set itself

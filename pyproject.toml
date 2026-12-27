@@ -8,7 +8,7 @@ version = "2.4.0"
 description = "Interval arithmetic over sets of intervals: exact or correctly rounded, open/closed ends, set algebra, no libm"
 readme = "README.md"
 # not 3.12.0 to 3.12.4: there `Fraction ** interval` rounds the base to a float before the library sees it, and an
-# outward result misses the true value (IV-70; docs/guide.md, "install and python version";
+# outward result misses the true value (IV-70; docs/guide.md, "Install and Python version";
 # tests/test_outward.py::test_a_fraction_base_stays_exact)
 requires-python = ">=3.12.5"
 license = "MIT"
@@ -83,9 +83,9 @@ module = ["gmpy2", "pandas", "numpy"]
 ignore_missing_imports = true
 
 [tool.pytest.ini_options]
-# README.md and the guide are collected so their examples are part of the gate (tools/gate.py DOCTEST_PAGES)
-testpaths = ["tests", "multiinterval", "README.md", "docs/guide.md"]
-addopts = "--doctest-modules --doctest-glob=README.md --doctest-glob=docs/guide.md"
+# README.md and the guide's pages are collected so their examples are part of the gate (tools/gate.py DOCTEST_PAGES)
+testpaths = ["tests", "multiinterval", "README.md", "docs/guide.md", "docs/guide"]
+addopts = "--doctest-modules --doctest-glob=README.md --doctest-glob=docs/guide.md --doctest-glob=docs/guide/*.md"
 # "." puts the `multiinterval/` package on sys.path
 pythonpath = ["."]
 # the library's own warnings are errors inside the suite; a test that provokes one on purpose
