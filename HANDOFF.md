@@ -36,6 +36,9 @@ write that heading by hand.
   older records that name that branch mean this history. `archive/cloud-2026-12-26` is kept: the only copy of 409
   scratch notes and scripts and of 48 agent draft commits; never to be merged. The cloud cannot delete a branch (403).
 
+- `master` was fast-forwarded to `4a58ba2` on 2026-12-27 on the owner's go: IV-115 (D-177) and IV-112, in `CHANGELOG.md`
+  under Unreleased, in no release yet. on the branch, for that code: fuzz x10 52064179553, macos 52064179556 and ci
+  52064439677 green. its fuzz run at `f5f6181` (52040615306) is red: IV-115, corrected here.
 - `master` was fast-forwarded to `f5f6181` on 2026-12-27 on the owner's go: 2.3.0. its fuzz run at `a0ff6c6` is red: a
   wrong test oracle, corrected in 2.3.0 (the evidence doc above).
 - `master` was fast-forwarded from `b617cc7` to the branch on 2026-12-24 on the owner's go (ASK-12): IV-96 and IV-97.
@@ -52,8 +55,8 @@ write that heading by hand.
 
 - Gate on `8f1cbab` (2026-11-03): 27798 + 7188 passed (`tools/gate.py status` says what is green now). The fuzz
   and gate:gmpy2 phases run on 8 pytest-xdist workers (D34); prepush takes about 30 min.
-- CORE-MATH full check clean at `609c1ed`, the 2.3.0 release code (2026-12-27): 17959805 inputs, 3 directions,
-  0 mismatches, 2121 s at 4 jobs (`tools/coremath.py status`). where gitlab.inria.fr is down, unpack the archive of this
+- CORE-MATH full check clean at `25dc7ac` (IV-112; 2026-12-27): 17959805 inputs, 3 directions,
+  0 mismatches, 2450 s at 3 jobs (`tools/coremath.py status`). where gitlab.inria.fr is down, unpack the archive of this
   repo's GitHub release `coremath-284b3b0` into `.scratch/coremath-cache/`.
 
 ## Release
