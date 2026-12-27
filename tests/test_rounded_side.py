@@ -128,6 +128,7 @@ def _set_of(pieces):
         for a, b, lo_closed, hi_closed in pieces])
 
 
+@example([(2, 3, True, True)], [(1, 2, True, False)], 1.0)  # they touch at 2, which c leaves out
 @given(_PIECES, _PIECES, st.sampled_from((-3, -0.5, Fraction(-1, 3), Fraction(1, 2), 1, 2.0, 0)))
 def test_a_factor_is_asked_of_c_as_by_the_product(b, c, t):
     b, c, s = _set_of(b), _set_of(c), kernel.normalize([kernel.piece(t, t, True, True)])

@@ -11,7 +11,7 @@
   at 0: an exact slope can now be its enclosure, as it was over a bounded set
 * faster, with the same results (IV-112): 2.3.0 made operations on open float ends 1.4 to 2.9 times slower.
   arithmetic, `exp`, `log`, the trigonometric functions, `pow` and the like now take 30% to 60% less time there than in
-  2.3.0, and `mul_rev`, `pow_rev1`, `pow_rev2` and `cosh_rev` about a quarter to a third less. `sqr_rev`, `sin_rev` and
+  2.3.0, and `mul_rev`, `pow_rev1`, `pow_rev2` and `cosh_rev` about a fifth to a third less. `sqr_rev`, `sin_rev` and
   `expand` are as they were in 2.3.0
 * `mul_rev` with an unbounded `b` no longer raises where a bound of `x` or `c` is outside the float range:
   `mul_rev([1.0, inf), [0.0, 1.0], [Fraction(1, 10**400), 1])` raised `ValueError: nan is not a point of the extended
