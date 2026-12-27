@@ -40,6 +40,8 @@ write that heading by hand.
   older records that name that branch mean this history. `archive/cloud-2026-12-26` is kept: the only copy of 409
   scratch notes and scripts and of 48 agent draft commits; never to be merged. The cloud cannot delete a branch (403).
 
+- `master` was fast-forwarded to `20b9576` on 2026-12-27 on the owner's go (ASK-21): IV-110. on the branch, for that
+  code: fuzz x10 52087729579 and ci 52087764671 green. 2.4.0 (IV-116) is being prepared on the branch.
 - `master` was fast-forwarded to `4a58ba2` on 2026-12-27 on the owner's go: IV-115 (D-177) and IV-112, in `CHANGELOG.md`
   under Unreleased, in no release yet. on the branch, for that code: fuzz x10 52064179553, macos 52064179556 and ci
   52064439677 green. its fuzz run at `f5f6181` (52040615306) is red: IV-115, corrected here.

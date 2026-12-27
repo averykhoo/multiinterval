@@ -1,0 +1,21 @@
+---
+type: Task
+id: IV-118
+title: newton over an unbounded X can return thousands of unproved roots where f overflows
+brief: not wrong (StepLimitWarning), but the answer drowns in junk
+pri: SOMEDAY
+state: open
+deps: []
+source: session 2026-12-27d
+created: 2026-12-27
+moved: 2026-12-27d
+updated: 2026-12-27d
+---
+
+newton(lambda t: t.exp() - 3*t, MultiInterval(-inf, inf)) returns 4997 roots in 9 s: the two real ones proved (0.619, 1.512), the rest unproved boxes from about 9.55e307 to inf, where f is inf - inf, plus a StepLimitWarning (2026-12-27, found by the IV-117 newcomer trial). The guide advises a bounded X. Idea: unite abutting unproved boxes, or stop splitting where f gives no information.
+
+## Traps
+
+## Read first
+
+## Log
