@@ -10,7 +10,7 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 - **continues:** 2026-12-27c
 - **start head:** 20b9576f3c3c00f09d1d8d5da4f2d46fcb64d386
 - **granted:** ASK-21
-- **tasks:** IV-116, IV-117, IV-119
+- **tasks:** IV-116, IV-117, IV-119, IV-118
 
 ---
 
