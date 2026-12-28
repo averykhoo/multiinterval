@@ -13,7 +13,8 @@ write that heading by hand.
   the session ledger go through it; the old board rows are IV-1 to IV-22, found by their old names too.
 - 2.3.0 is live on PyPI (2026-12-27, tag `v2.3.0` at `f5f6181`) and trialled:
   `docs/evidence/IV-113-release-2.3.0-2026-12-27.md`. It holds IV-106 (D-175) and IV-109 (D-176).
-- 2.4.0 is on `master` (code of `0dc03c7`, 2026-12-28), being published: D-183. It holds IV-115 (D-177), IV-112
+- 2.4.0 is on `master` at `fa37b48`, all green, not published: the desktop session "Interval helper" waits for the
+  owner's word to push the tag `v2.4.0` there (D-183); then the trials. It holds IV-115 (D-177), IV-112
   (speed of open ends), IV-110 and IV-117 (short README, the guide in `docs/guide/`, `help()` texts, `llms.txt`;
   D-178, D-179), IV-119 (a crash in third derivatives), IV-118 (newton's tidied, better proved results; D-181) and
   IV-121 (`math.inf` for the time sets' ends, D-182): `docs/evidence/IV-116-release-2.4.0-2026-12-27.md`.
