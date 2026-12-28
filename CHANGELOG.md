@@ -7,6 +7,8 @@ What can change for your code, by release. Each release's section has the detail
 * **2.4.0**: a 0 that comes from a float 0 at `0 * inf` or `0 / 0` is a float, no longer the exact `0`, in
   `OutwardMultiInterval` and in `//`, `divmod`, `derivative` and `newton` of both classes: a later op with an exact
   number can give an enclosure where it gave an exact value. Operations on open float ends are faster.
+  `newton` returns fewer roots, since results that touch are tidied: code that counts them or expects widths within
+  `tol` may see a difference.
 * **2.3.0**: with a float operand, a reverse operation (`mul_rev`, `sqr_rev`, ...) asked about an `x` that only
   reaches a rounded solution (the single point, or an interval ending at that double) no longer returns that double:
   a point `x` gives `{}`. Some float results gain a closed end. Operations on open float ends are slower (partly won
@@ -20,6 +22,14 @@ What can change for your code, by release. Each release's section has the detail
 
 ## 2.4.0 (2026-12-27)
 
+* `newton` returns a `Roots`, and `solve` a `RootBoxes`: tuples, equal to plain ones, with `.proved`, `.unproved`
+  and `.stopped_early` (whether `max_steps` ran out), and `Roots` with `.enclosure`, the union of the intervals
+* `newton`'s results are tidied. Unproved roots that touch are united (a continuum of zeros, `abs(x) - x` on
+  `[-1, 1]`, was thousands of roots and is one); pieces beside a proved zero, and pieces with no zero, are dropped
+  where `f` is proved monotone; a double zero at a rational point can now be proved (`x**2 - 2*x + 1` on
+  `[-10, 10]` was nine roots and is one). An unproved root can now be wider than `tol`
+* `newton` stops splitting where `f` overflows to the whole line: `t.exp() - 3 * t` over all the reals gave 4997
+  roots and a `StepLimitWarning` and gives three, two of them proved
 * `OutwardMultiInterval`: a 0 that `*` or `/` takes from a float 0 at `0 * inf` or `0 / 0` is a float. It was
   the exact `0`: `(-inf, -2.0) * 0.0` was `[0]` and is now `[0.0]`, as with finite ends and in `MultiInterval`. The
   numbers and flags are the same, but a later op with an exact number sees the difference: `x.fma(0.0, Fraction(1, 3))`

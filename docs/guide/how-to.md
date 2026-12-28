@@ -324,7 +324,8 @@ what happens with a float point, are in the [reference](reference.md#reverse-ope
 
 `newton(f, X)` returns intervals that between them hold every zero of `f` in the set `X`. Each result is a `Root`: an
 `interval`, and `unique`. `unique` `True` means exactly one zero in that interval is proved. `unique` `False` is a
-place where a zero could not be ruled out or proved single: it may hold one, several or none. `solve(F, xs)` does the
+place where a zero could not be ruled out or proved single: it may hold one, several or none. The results are a
+`Roots`, a tuple that also has `.proved`, `.unproved`, `.enclosure` and `.stopped_early`. `solve(F, xs)` does the
 same for a square system.
 
 Inside `f`, call functions as methods: `t.sin()`, `t.exp()`, `t.sqrt()`. `math.sin(t)` raises `TypeError`.
@@ -349,29 +350,35 @@ True (0.7071067811865475, 0.7071067811865476) (0.7071067811865475, 0.70710678118
 
 ```
 
-An equation `g(t) = h(t)` is the zeros of `g(t) - h(t)`. An empty tuple proves there is no zero in `X`.
+An equation `g(t) = h(t)` is the zeros of `g(t) - h(t)`. An empty result proves there is no zero in `X`.
 
-**One zero can come back as several abutting results.** Unite the intervals to see the separate places. This cubic has
-three zeros. A united piece can hold more than one zero when zeros are very close.
+**What could not be settled stays in the results.** `.proved` holds the roots with exactly one zero each, `.unproved`
+the rest, and `.enclosure` is their union, one set that holds every zero. Here the double zero at 1 is proved, and
+the double zeros at plus and minus the square root of 2 are not:
 
 ```python
 >>> from multiinterval import MultiInterval, newton
->>> roots = newton(lambda t: t ** 3 - 6 * t ** 2 + 11 * t - 6, MultiInterval(0, 4))
->>> len(roots)
-5
->>> found = MultiInterval()
->>> for root in roots:
-...     found |= root.interval
->>> [round(piece.inf, 6) for piece in found.pieces]
-[1.0, 2.0, 3.0]
+>>> roots = newton(lambda t: (t - 1) ** 2 * (t ** 2 - 2) ** 2, MultiInterval(-10, 10))
+>>> [root.unique for root in roots]
+[False, True, False]
+>>> print(*(root.interval for root in roots.proved))
+[1]
+>>> [round(float(root.interval.mid()), 6) for root in roots.unproved]
+[-1.414214, 1.414214]
+>>> roots.stopped_early
+False
 
 ```
 
-**Give a bounded `X`.** Over all the real numbers, `t.exp() - 3 * t` gives thousands of unproved results and a
-`StepLimitWarning`. Over `[-10, 10]` it gives its two zeros, both proved:
+Do not keep `.proved` alone and drop the rest: a zero in an unproved root would be lost.
+
+**`X` may be unbounded.** Over all the real numbers, `t.exp() - 3 * t` gives its two zeros, proved, and one unproved
+root far out, where `f` overflows and nothing can be said of it. A bounded `X` leaves that out:
 
 ```python
->>> from multiinterval import MultiInterval, newton
+>>> from multiinterval import MultiInterval, REALS, newton
+>>> [root.unique for root in newton(lambda t: t.exp() - 3 * t, REALS)]
+[True, True, False]
 >>> [root.unique for root in newton(lambda t: t.exp() - 3 * t, MultiInterval(-10, 10))]
 [True, True]
 

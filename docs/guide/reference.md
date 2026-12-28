@@ -505,8 +505,28 @@ one. `OutwardMultiInterval` gives an enclosure.
 
 `newton(f, X)` returns `Root(interval, unique)`s (frozen dataclasses that unpack as
 `interval, unique = root`) holding every zero of `f` in `X` (any multi-interval, unbounded included), `unique` when
-exactly one zero is proved. A result that is not `unique` may hold one zero, several or none, and one zero can come
-back as several abutting results. An empty result proves there is no zero.
+exactly one zero is proved. A result that is not `unique` may hold one zero, several or none. An empty result proves
+there is no zero.
+
+The results are a `Roots`: a tuple of them, equal to the plain tuple, with
+
+| name | what it is |
+|---|---|
+| `.proved` | the roots that are `unique` |
+| `.unproved` | the other roots |
+| `.enclosure` | the union of the intervals, an `OutwardMultiInterval` holding every zero |
+| `.stopped_early` | `True` if `max_steps` ran out, also below the default, where no warning is given |
+
+A slice or a sum of a `Roots` is a plain tuple; a pickle or a copy keeps the class.
+
+Before they are returned, results that touch are tidied, with a few more calls of `f`:
+
+* a proved zero, and the unproved results around it where `f` is proved strictly monotone, become that one root;
+* an unproved piece is dropped where `f` is proved strictly monotone on it and has one strict sign at both ends;
+* a double zero is proved where `f` and `f'` are exactly 0 at a rational point and `f''` is proved not 0 around it;
+* other unproved pieces that touch are united, so an unproved root may be wider than `tol`.
+
+Where `f` overflows to the whole line, a piece is not split further.
 
 Both `newton` and `solve` take two keyword arguments: `tol` (default `1e-10`), an absolute width in the units of `X`,
 and `max_steps` (default 10000).
@@ -515,8 +535,8 @@ Its step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one 
 connected interval type would get the hull. The step runs only where the decorations prove `f` C¹; elsewhere the
 pieces are pruned by range and bisected. It computes in `OutwardMultiInterval`, so every root encloses.
 
-Where `f` is zero on a whole interval (`abs(x) - x` on `[0, 1]`) the zeros are covered by many abutting roots of width
-up to `tol`.
+Where `f` is zero on a whole interval (`abs(x) - x` on `[0, 1]`) the result is one unproved root. It is still bisected
+down to `tol`, so on a long interval raise `tol`.
 
 `newton` and `solve` stop at `max_steps` (10000 pieces or boxes by default) with every zero still enclosed but not
 narrowed to `tol`, and give a `StepLimitWarning` (not for a `max_steps` below the default, which is a budget you
@@ -527,7 +547,8 @@ chose).
 `gradient(f, xs)` and `jacobian(F, xs)` are one pass of forward-mode autodiff, the n partials carried side by side.
 
 `solve(F, xs)` returns `RootBox(box, unique)`es (frozen dataclasses, unpacking as `box, unique = root_box`) holding
-every zero of a square system `F` in the box `xs`:
+every zero of a square system `F` in the box `xs`. They are a `RootBoxes`, a tuple with `.proved`, `.unproved` and
+`.stopped_early` as above. With one variable it is `newton`; with more, boxes are not united:
 
 * Gauss-Seidel with `mul_rev` narrows (a partial holding 0 splits the box in one step);
 * Krawczyk's test proves a zero unique, on the closed hull and, for a converged box, once more on the box inflated
@@ -667,7 +688,7 @@ An accessor that names a part of the set or asks a yes/no question of it is a pr
 |---|---|
 | public, kept through 2.x | the names in `multiinterval.__all__` and the methods and properties of those classes, the `multiinterval.ieee1788` module, `MULTIINTERVAL_BACKEND` and `backend.name()`, the text `str` prints and `parse` reads, and the `repr`s that evaluate back |
 | internal, free to change in any release | every other module's names (`kernel`, `applicator`, `ops`, `functions`, `elementary`, `rounding`, `steps`, `modulo`, `numeric`, `fmt`, `numpy_compat`, the rest of `backend`, `literals.Literal`, `reverse.Branch`) |
-| provisional: free to gain keyword arguments and fields (and return types to widen) in a 2.x | `newton`, `solve`, `Root`, `RootBox`, `Dual`, `derivative`, `gradient`, `jacobian`, and `allen_matrix()` / `allen_relations()` |
+| provisional: free to gain keyword arguments and fields (and return types to widen) in a 2.x | `newton`, `solve`, `Root`, `Roots`, `RootBox`, `RootBoxes`, `Dual`, `derivative`, `gradient`, `jacobian`, and `allen_matrix()` / `allen_relations()` |
 
 `multiinterval.__version__` is the installed version. What changed between releases is in the
 [changelog](https://github.com/averykhoo/multiinterval/blob/master/CHANGELOG.md).

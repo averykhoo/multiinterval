@@ -10,7 +10,6 @@ the derivative's set holds 0; the step is skipped where f is not C¹ (a function
 values would lose a zero there, `abs(x) + x / 2 - 1/4`); close zeros are not claimed unique; poles,
 unbounded input and multi-piece input
 """
-import functools
 import math
 import warnings
 from decimal import Decimal
@@ -347,9 +346,11 @@ def test_the_magnitude_split_is_strictly_inside(ends, closed, below_one):
         assert left | right == piece and left.sup == point == right.inf
 
 
-def test_tol_stops_refining():
+def test_tol_stops_refining(monkeypatch):
     """f = 0: every point is a zero, so only tol stops the bisection (the split points are exact
-    zeros, the pieces between them unproved)"""
+    zeros, the pieces between them unproved), and the tidying makes one root of them"""
+    assert newton(lambda x: 0, M(0, 1), tol=0.25) == (Root(M(0, 1), False),)
+    monkeypatch.setattr(solver, '_tidy', lambda f, roots, x, limit: roots)
     roots = newton(lambda x: 0, M(0, 1), tol=0.25)
     assert len(roots) == 9 and all(r.interval.wid() <= 0.25 for r in roots)
 
@@ -600,14 +601,11 @@ def test_a_finished_call_does_not_warn(monkeypatch):
 
 
 @pytest.mark.parametrize('f', [lambda x: abs(x) - x, _flat], ids=['abs(x) - x', 'f = 0'])
-def test_a_continuum_alternates_unique_points_and_unproved_pieces(f):
-    """what `newton`'s docstring says of a continuum: unproved pieces of width up to `tol`, with a unique single
-    point on every split and end between them, so about half of the `Root`s are `unique` (IV-100)"""
+def test_a_continuum_is_one_unproved_root(f):
+    """what `newton`'s docstring says of a continuum: the pieces and the proved points on the splits between
+    them are one unproved `Root` (D-181)"""
     roots = newton(f, M(0, 1), tol=1e-2)
-    assert [r.unique for r in roots] == [True, False] * 128 + [True]
-    assert all(r.interval.inf == r.interval.sup for r in roots[::2])
-    assert all(0 < r.interval.sup - r.interval.inf <= 1e-2 for r in roots[1::2])
-    assert functools.reduce(lambda a, r: a | r.interval, roots, M()) == M(0, 1)
+    assert roots == (Root(M(0, 1), False),) and roots.enclosure == M(0, 1)
 
 
 def test_a_step_limit_inside_the_function_of_another_solver_is_silent(monkeypatch):
@@ -618,3 +616,299 @@ def test_a_step_limit_inside_the_function_of_another_solver_is_silent(monkeypatc
         newton(_flat, M(-1, 1), max_steps=5)
         return x - 1
     assert newton(f, M(0, 3), max_steps=math.inf)
+
+
+# TIDYING AND THE RETURN TYPE (D-181)
+
+def test_roots_is_a_tuple_with_what_a_tuple_cannot_say():
+    import copy
+    import pickle
+    roots = newton(lambda x: (3 * x - 1) ** 3 * (x - 3), M(0, 4))
+    assert isinstance(roots, tuple) and isinstance(roots, solver.Roots) and roots == tuple(roots)
+    assert hash(roots) == hash(tuple(roots)) and repr(roots) == repr(tuple(roots))
+    assert [r.unique for r in roots] == [False, True]
+    assert roots.proved == (roots[1],) and roots.unproved == (roots[0],)
+    assert type(roots.enclosure) is OutwardMultiInterval
+    assert roots.enclosure == roots[0].interval | roots[1].interval and roots.stopped_early is False
+    assert type(roots[:1]) is tuple and type(roots + roots) is tuple
+    stopped = newton(lambda x: x ** 2 - 2, M(-10, 10), max_steps=1)
+    assert stopped.stopped_early is True  # a budget below the default warns not, and says so here
+    copies = [pickle.loads(pickle.dumps(stopped, protocol)) for protocol in range(pickle.HIGHEST_PROTOCOL + 1)]
+    for twin in [*copies, copy.copy(stopped), copy.deepcopy(stopped)]:
+        assert type(twin) is solver.Roots and twin == stopped and twin.stopped_early is True
+    with pytest.raises(AttributeError):
+        roots.stopped_early = True
+    none = newton(lambda x: x ** 2 + 1, M(-1, 1))
+    assert none == () and none.enclosure == M() and not none.proved and not none.stopped_early
+
+
+@pytest.mark.parametrize('xs', [[M(-10, 10)], [M(-10, 10)] * 2], ids=['one', 'two'])
+def test_solve_returns_root_boxes(xs):
+    F = (lambda x: (x ** 2 - 2,)) if len(xs) == 1 else (lambda x, y: (x ** 2 - 2, y - x))
+    boxes = solve(F, xs)
+    assert isinstance(boxes, solver.RootBoxes) and boxes == tuple(boxes) and boxes.proved == tuple(boxes)
+    assert boxes.unproved == () and not boxes.stopped_early and not hasattr(boxes, 'enclosure')
+    stopped = solve(F, xs, max_steps=1)
+    assert stopped.stopped_early and stopped.unproved == tuple(stopped) and stopped
+
+
+def test_stopped_early_at_the_default_limit_too(monkeypatch):
+    monkeypatch.setattr(solver, '_MAX_STEPS', 3)
+    with pytest.warns(StepLimitWarning):
+        assert newton(_flat, M(-1, 1), max_steps=3).stopped_early
+
+
+def _proved_points(roots):
+    return [r.interval for r in roots.proved]
+
+
+def test_what_tidying_gives():
+    """D-181's cases: each was several roots, or thousands, before"""
+    assert newton(lambda x: x ** 2 - 2 * x + 1, M(-10, 10)) == (Root(M(1), True),)
+    assert newton(lambda x: (3 * x - 1) ** 2, M(-10, 10)) == (Root(M(Fraction(1, 3)), True),)
+    cubic = newton(lambda t: t ** 3 - 6 * t ** 2 + 11 * t - 6, M(0, 4))
+    assert [r.unique for r in cubic] == [True] * 3 and [round(float(r.interval.mid()), 9) for r in cubic] == [1, 2, 3]
+    cosine = newton(lambda x: 1 - x.cos(), M(-1, 10))  # double zeros at 0, proved, and at 2 pi, irrational
+    assert [r.unique for r in cosine] == [True, False] and cosine[0] == Root(M(0), True)
+    assert abs(cosine[1].interval.mid() - 2 * PI) < 1e-6
+    irrational = (lambda x: (x ** 2 - 2) ** 2, [-2 ** 0.5, 2 ** 0.5])
+    for f, zeros in (irrational, (lambda x: (3 * x - 1) ** 3, [Fraction(1, 3)])):
+        roots = newton(f, M(-10, 10))
+        assert len(roots) == len(zeros) and not roots.proved
+        assert all(abs(r.interval.mid() - z) < 1e-6 for z, r in zip(zeros, roots)), roots
+
+
+def test_tidying_keeps_the_second_of_two_close_zeros():
+    second = 1 + Fraction(1, 10 ** 15)
+    for f, other in ((lambda x: (x - 1) * (x - 1 - 1e-15), 1 + 1e-15), (lambda x: (x - 1) * (x - second), second)):
+        roots = newton(f, M(0, 4))
+        assert roots.proved == (Root(M(1), True),) or len(roots.proved) == 2, roots
+        assert 1 in roots.enclosure and other in roots.enclosure, roots
+
+
+def test_an_overflowing_function_over_the_reals_is_not_split_without_end():
+    """exp(t) - 3 t is inf - inf out there: one unproved root, and the call finishes"""
+    roots = newton(lambda t: t.exp() - 3 * t, REALS)
+    assert [r.unique for r in roots] == [True, True, False] and not roots.stopped_early
+    assert roots[2].interval.inf > 1e307 and roots[2].interval.sup == math.inf
+
+
+def test_blind_is_at_the_split_point_and_both_ends():
+    f = lambda x: x.exp() - x.exp() + x - 1000  # noqa: E731  the whole line above 709.8
+    assert solver._is_blind(f, O(800, 900))
+    assert not solver._is_blind(f, O(0, 2000))  # the middle and the far end are blind, the near end is not
+    assert not solver._is_blind(f, O(700, 900))  # the near end alone tells
+    assert not solver._is_blind(f, O(0, 900))  # only the far end is blind
+    assert not solver._is_blind(lambda x: x - 1, O(800, 900))
+
+
+def test_monotone_needs_c1_and_no_zero_slope():
+    """abs(x) + x/2 - 1/4 has two zeros and the derivative's values {-1/2, 1/2, 3/2}, without 0: only the
+    decorations say it is not monotone"""
+    assert not solver._monotone(lambda x: abs(x) + x / 2 - Fraction(1, 4), O(-1, 3))
+    assert not solver._monotone(lambda x: (x - 1) * (x - 2), O(0, 3))
+    assert solver._monotone(lambda x: x ** 3 + x, O(-1, 1))
+    assert not solver._monotone(abs, O(0))  # a point is dac for every f
+    assert not solver._monotone(lambda x: x, O(0, math.inf))
+
+
+def test_no_zero_needs_one_strict_sign_at_both_ends():
+    line = lambda x: x - 1  # noqa: E731
+    x = O(-5, 5)
+    assert solver._no_zero(line, O(2, 3), x) and solver._no_zero(line, O(-3, 0), x)
+    assert not solver._no_zero(line, O(0, 2), x)  # a sign change
+    assert not solver._no_zero(line, O(1, 2), x)  # 0 at an end the piece has
+    assert not solver._no_zero(line, O(0, 1), x)
+    assert solver._no_zero(line, O(1, 2, start_closed=False), x)  # the one zero is the end left out
+    assert solver._no_zero(line, O(0, 1, end_closed=False), x)
+    assert solver._no_zero(line, O(2, 3), O(2, 3))
+    assert not solver._no_zero(line, O(2, 3, start_closed=False), O(2, 3, start_closed=False))  # the hull leaves x
+
+
+def test_a_sign_is_asked_in_exact_arithmetic_where_floats_do_not_tell():
+    f = lambda x: x + 10 ** 16 - 10 ** 16 - Fraction(1, 2)  # noqa: E731  x - 1/2, but to 2 at a float near it
+    assert 0 in f(O(0.75)) and solver._sign(f, 0.75) == 1
+    assert solver._sign(f, 0.5) == 0 and solver._sign(lambda x: 1 - x, 2.0) == -1
+    assert solver._sign(lambda x: x.sin() - x.sin(), 1.0) is None
+
+
+def test_a_double_zero_needs_each_of_its_conditions():
+    proof = solver._double_zero
+    assert proof(lambda x: (x - 1) ** 2, O(0.5, 3)) == O(1)
+    assert proof(lambda x: (x - 1) ** 2 + Fraction(1, 10 ** 20), O(0.5, 1.5)) is None  # not 0 at q
+    assert proof(lambda x: (x - 1) * (x - 2), O(0.5, 2.5)) is None  # f' is not 0 at 1: a second zero at 2
+    assert proof(lambda x: (x - 1) ** 2 * (x - 2) ** 2, O(0.5, 2.5)) is None  # f'' holds 0
+    assert proof(lambda x: (x - 1) ** 2, O(1, 3, start_closed=False)) is None  # q is not in the piece
+    # f' jumps at 2, where f'' is 2 on both sides: not C2, and a second zero beyond
+    kinked = lambda x: (x - 1) ** 2 - 4 * (abs(x - 2) + (x - 2))  # noqa: E731
+    assert proof(kinked, O(0.5, 2.5)) is None
+
+
+def test_a_double_zero_needs_f_itself_smooth():
+    """a hand made rule whose derivative is com across a jump of its value: only f's own decoration says so.
+    the zeros are 1 and 3"""
+    def jump(x):
+        if isinstance(x, Dual):
+            return Dual(jump(x.value), x.derivative * 0)
+        return -2 * (x - 2).sign() - 2
+
+    def f(x):
+        return (x - 1) ** 2 + jump(x)
+    assert f(O(1)) == O(0) and f(O(3)) == O(0)
+    assert solver._double_zero(f, O(0.5, 3.5)) is None
+
+
+def test_an_f_that_cannot_be_differentiated_twice_is_left_unproved():
+    """a proof that raises leaves the root as it is: here f reads its Dual's value as a set, which a Dual of
+    a Dual is not"""
+    def f(x):
+        if isinstance(x, Dual):
+            x.value.interval  # noqa: B018  an AttributeError under a nested derivative
+        return (3 * x - 1) ** 2
+    roots = newton(f, M(-10, 10))
+    assert not roots.proved and Fraction(1, 3) in roots.enclosure
+
+
+def test_a_derivative_inside_f_survives_tidying():
+    """f is (x - 1) ** 2 * 2 through a derivative of its own"""
+    roots = newton(lambda x: (x - 1) * derivative(lambda y: (x - 1) * y, _one(x)) * 2, M(-10, 10))
+    assert 1 in roots.enclosure and len(roots) == 1
+
+
+def test_proved_points_are_given_up_only_in_a_continuum():
+    """two zeros at 0 and 1 with one unproved piece between them: f is not 0 in the middle, so both proofs
+    stay; where it is, they are one unproved root"""
+    run = [Root(O(0), True), Root(O(0, 1, start_closed=False, end_closed=False), False), Root(O(1), True)]
+    assert solver._tidy(lambda x: x * (x - 1), run, O(-5, 5), math.inf) == run
+    assert solver._tidy(lambda x: x * 0, run, O(-5, 5), math.inf) == [Root(O(0, 1), False)]
+
+
+def test_tidying_is_bounded_after_max_steps(monkeypatch):
+    """a run costs a few calls of f: after `max_steps` ran out, at most `max_steps` runs (and 100) are tried"""
+    calls = []
+    original = solver._leftover
+    monkeypatch.setattr(solver, '_leftover', lambda f, piece, x: calls.append(piece) or original(f, piece, x))
+    x = M().union(*(M(2 * k, 2 * k + 1) for k in range(150)))
+    for steps, most in ((0, 0), (3, 3), (149, 100)):
+        calls.clear()
+        roots = newton(_flat, x, max_steps=steps)
+        assert roots.stopped_early and len(roots) == 150 and len(calls) == most, (steps, len(calls))
+
+
+def _check_against(roots, x, zeros, continua=()):
+    """`_check_roots` for a zero set of points and whole intervals"""
+    for r in roots:
+        assert r.interval.is_contiguous and r.interval.issubset(x), r
+        if r.unique:
+            inside = [z for z in set(zeros) if z in r.interval]
+            met = [r.interval & c for c in continua if not r.interval.isdisjoint(c)]
+            assert all(m.is_degenerate for m in met), (r, continua)
+            assert len(set(inside) | {m.inf for m in met}) == 1, (r, zeros)
+    for z in zeros:
+        if z in x:
+            assert any(z in r.interval for r in roots), (z, roots)
+    for c in continua:
+        assert (c & x).issubset(M().union(*(r.interval for r in roots))), (c, roots)
+    for a, b in zip(roots, roots[1:]):
+        assert a.interval.before(b.interval), (a, b)
+
+
+_near = st.sampled_from([0, Fraction(1, 10 ** 15), Fraction(1, 10 ** 12), 1e-15, Fraction(1, 10 ** 6)])
+_rational = st.one_of(st.integers(-4, 4), st.fractions(-4, 4, max_denominator=6))
+_known = st.lists(st.tuples(_rational, st.integers(1, 3)), min_size=1, max_size=3).flatmap(
+    lambda zm: st.one_of(st.just(zm), _near.map(lambda d: zm + [(zm[0][0] + d, 1)])))
+_domains = st.sampled_from([M(-6, 6), M(0, 4), M(-6, 0, end_closed=False) | M(0, 6, start_closed=False),
+                            M(-6, -1) | M(1, 6), M(0, 3, start_closed=False, end_closed=False)])
+
+
+def _made(zeros_and_multiplicities, kind, a):
+    """f, its zeros and the intervals it is 0 on, all over the reals"""
+    zeros = [z for z, _ in zeros_and_multiplicities]
+    base = _polynomial([z for z, m in zeros_and_multiplicities for _ in range(m)])
+    if kind == 'polynomial':
+        return base, zeros, ()
+    if kind == 'pole':
+        pole = a + Fraction(1, 17)
+        return lambda x: base(x) / (x - pole), [z for z in zeros if z != pole], ()
+    if kind == 'kink':
+        return lambda x: base(x) * (abs(x - a) + 1), zeros, ()
+    if kind == 'flat':  # 0 on everything up to a, too
+        return (lambda x: base(x) * (abs(x - a) + (x - a))), zeros, (M(-math.inf, a),)
+    if kind == 'part':  # undefined below a
+        return lambda x: base(x) * ((x - a).sqrt() + 1), [z for z in zeros if z >= a], ()
+    return lambda x: base(x) * ((1000 * x).exp() - (1000 * x).exp() + 1), zeros, ()  # overflows past 0.71
+
+
+@settings(max_examples=60, deadline=None)
+@given(_known, st.sampled_from(['polynomial', 'pole', 'kink', 'flat', 'part', 'overflow']), _rational, _domains,
+       st.sampled_from([1e-2, 1e-6, 1e-10]))
+@example([(1, 2)], 'polynomial', 0, M(-6, 6), 1e-10)
+@example([(1, 1), (1 + Fraction(1, 10 ** 15), 1)], 'polynomial', 0, M(0, 4), 1e-10)
+@example([(0, 2), (1, 1)], 'flat', -1, M(-6, 6), 1e-2)
+@example([(1, 2)], 'part', 1, M(0, 4), 1e-10)
+def test_tidying_loses_no_zero_and_claims_no_false_one(zeros, kind, a, x, tol):
+    f, points, continua = _made(zeros, kind, a)
+    _check_against(newton(f, x, tol=tol, max_steps=600), x, points, continua)
+
+
+@st.composite
+def _partitions(draw):
+    """zeros, and x = [-6, 6] cut into abutting roots that say the truth about them: every zero in one, unique
+    only with exactly one (a root with none may be left out, which leaves a gap)"""
+    zeros = draw(_known)
+    points = sorted({z for z, _ in zeros})
+    cuts = sorted(set(draw(st.lists(st.one_of(st.sampled_from(points), _rational), max_size=6))))
+    pieces = [O(-6, cuts[0], end_closed=False)] if cuts else [O(-6, 6)]
+    for i, c in enumerate(cuts):
+        pieces.append(O(c))
+        pieces.append(O(c, cuts[i + 1], start_closed=False, end_closed=False) if i + 1 < len(cuts)
+                      else O(c, 6, start_closed=False))
+    merged = []
+    for piece in pieces:  # join some neighbours, so ends come open, closed and single
+        if merged and draw(st.booleans()) and len((merged[-1] | piece).pieces) == 1:
+            merged[-1] = merged[-1] | piece
+        else:
+            merged.append(piece)
+    roots = []
+    for piece in merged:
+        inside = sum(z in piece for z in points)
+        if inside or draw(st.booleans()):
+            roots.append(Root(piece, inside == 1 and draw(st.booleans())))
+    return zeros, roots
+
+
+@settings(max_examples=150, deadline=None)
+@given(_partitions(), st.sampled_from(['polynomial', 'kink', 'pole', 'part']), _rational)
+def test_tidying_any_truthful_roots_keeps_them_truthful(partition, kind, a):
+    """`_tidy` alone, over roots far wider than newton leaves, so that the proofs run on many shapes"""
+    zeros, roots = partition
+    f, points, _ = _made(zeros, kind, a)
+    given_up = [z for z, _ in zeros if z not in points]  # a pole, or where f is undefined
+    if any(r.unique and any(z in r.interval for z in given_up) for r in roots):
+        return
+    roots = [Root(r.interval, r.unique and any(z in r.interval for z in points)) for r in roots]
+    _check_against(solver._tidy(f, roots, O(-6, 6), math.inf), O(-6, 6), points)
+
+
+def test_roots_apart_at_a_point_are_not_one_run():
+    """1/x - x falls on each side of its pole and has a zero on each: a run across the missing 0 would look
+    monotone and drop one"""
+    apart = dict(start_closed=False, end_closed=False)
+    roots = [Root(O(-2, 0, **apart), True), Root(O(0, 2, **apart), True)]
+    assert solver._tidy(lambda x: 1 / x - x, roots, O(-2, 0, **apart) | O(0, 2, **apart), math.inf) == roots
+
+
+def test_a_double_zero_needs_f_twice_smooth():
+    """(x - 1) ** 2 - (|x - 2| + x - 2) ** 2 is C¹ and not C²: f'' jumps from 2 to -6 at 2 and its set leaves out
+    0, and there is a second zero at 3. the hand made rule keeps f' com, so only f'' is decorated def"""
+    def bend(x):
+        t = abs(x - 2) + (x - 2)
+        return t ** 2
+
+    def f(x):
+        if isinstance(x, Dual):
+            v = x.value
+            return (x - 1) ** 2 - Dual(bend(v), 2 * (abs(v - 2) + (v - 2)) * 2 * x.derivative)
+        return (x - 1) ** 2 - bend(x)
+    assert f(O(1)) == O(0) and f(O(3)) == O(0)
+    assert solver._double_zero(f, O(0.5, 3.5)) is None

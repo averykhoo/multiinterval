@@ -27,7 +27,18 @@ longer narrows it, or it cannot be split (no float strictly inside), or after `m
 (then every piece left is output as it is, with a `StepLimitWarning` at the default limit or more).
 before a piece is output unproved, a closed end where `f` is exactly 0 is output alone, as a unique
 zero: a zero on a split point is a closed end of its piece, and no newton set fits inside the
-interior there.
+interior there. a piece over which `f` is the whole line, and also at its split point and both ends
+(an overflow: `inf - inf`), is output as it is, since no smaller piece would be pruned.
+
+**the results are tidied** (`_tidy`, D-181) before they are returned, one run of abutting roots at a
+time, with a few more calls of `f`. every zero stays in a root, and a root is `unique` only by a proof:
+
+* a run with a proved zero, over which `f` is C¹ and `0 ∉ F'` (strictly monotone, so one zero at
+  most), is that proved root alone;
+* else a run or a piece of it may be ruled out (`_no_zero`: monotone, with `f` of one strict sign at
+  both ends) or proved to hold a double zero and no other (`_double_zero`);
+* what is left is united into one unproved root per run, beside its proved roots. several proved
+  single points in a continuum of zeros go into it (`_is_flat`).
 
 **exact ends are kept short.** on a piece with int or Fraction ends and no float inside, a step is
 exact arithmetic, and its ends are several times longer than the last step's: without a limit an
@@ -59,6 +70,11 @@ True (1.414213562373095, 1.4142135623730951)
 ...     print(root.unique, root.interval)
 False [-10, -0.09999999999999999)
 False (0.09999999999999999, 10]
+>>> roots = newton(lambda x: x ** 2 - 2 * x + 1, M(-10, 10))   # a double zero, proved after tidying
+>>> roots.proved
+(Root(interval=OutwardMultiInterval.parse('[1]'), unique=True),)
+>>> print(roots.enclosure, roots.unproved, roots.stopped_early)
+[1] () False
 """
 import itertools
 import math
@@ -68,8 +84,10 @@ from fractions import Fraction
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import Iterable
 from typing import Iterator
 from typing import Optional
+from typing import Self
 from typing import Tuple
 
 from multiinterval import kernel
@@ -83,6 +101,7 @@ from multiinterval.autodiff import _left_over
 from multiinterval.autodiff import _parts
 from multiinterval.autodiff import _plain_pass
 from multiinterval.autodiff import _rows
+from multiinterval.autodiff import derivative
 from multiinterval.cuts import is_numpy_time
 from multiinterval.cuts import shown
 from multiinterval.decorated import DecoratedInterval
@@ -101,6 +120,7 @@ _PAST_TOL = 8  # newton steps on a piece already narrower than tol, to prove its
 _LONG = 256  # an exact end with more bits (numerator and denominator) is rounded outward by `_shorten`
 _SHORT = 128  # to so many significant bits, or more where tol asks for them
 _ROW_SWEEPS = 4  # sweeps of `_by_rows` over every row and coordinate, while one narrows
+_TIDY_ON_STOP = 100  # after max_steps ran out, so many runs of roots at most are tried for a proof by `_tidy`
 
 
 @dataclass(frozen=True)
@@ -112,6 +132,44 @@ class Root:
 
     def __iter__(self) -> Iterator[Any]:  # `interval, unique = root`, pinned to these two fields
         return iter((self.interval, self.unique))
+
+
+class _Stopped:
+    """the part of `Roots` and `RootBoxes` that is not about their items"""
+    _stopped_early: bool
+
+    @property
+    def stopped_early(self) -> bool:
+        """whether `max_steps` ran out with work left, whatever the limit (a smaller one than the default does
+        not warn): every zero is still in a root, but roots may be wider than `tol` or unproved"""
+        return self._stopped_early
+
+
+class Roots(_Stopped, Tuple[Root, ...]):
+    """
+    `newton`'s `Root`s in increasing order: a tuple, equal to the plain tuple of them, with what the tuple cannot
+    say (D-181). a slice or a sum is a plain tuple; a pickle and a copy keep the class and `stopped_early`
+    """
+
+    def __new__(cls, roots: Iterable[Root] = (), stopped_early: bool = False) -> Self:
+        self = super().__new__(cls, roots)
+        self._stopped_early = stopped_early
+        return self
+
+    @property
+    def proved(self) -> Tuple[Root, ...]:
+        """the roots that hold exactly one zero each (`unique`)"""
+        return tuple(root for root in self if root.unique)
+
+    @property
+    def unproved(self) -> Tuple[Root, ...]:
+        """the other roots: each may hold no zero, one or several"""
+        return tuple(root for root in self if not root.unique)
+
+    @property
+    def enclosure(self) -> OutwardMultiInterval:
+        """the union of the intervals: every zero of `f` in `x` is in it; empty proves there is none"""
+        return OutwardMultiInterval().union(*(root.interval for root in self))
 
 
 def _check_limits(tol: Any, max_steps: Any) -> None:
@@ -136,9 +194,10 @@ def _warn_step_limit(max_steps: Any) -> None:
                                'or narrow x; where the function is zero on a whole interval, raise tol')
 
 
-def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: float = _MAX_STEPS) -> Tuple[Root, ...]:
+def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: float = _MAX_STEPS) -> Roots:
     """
-    the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order: every zero
+    the zeros of `f` in `x` (a set or a number), as disjoint `Root`s in increasing order, in a `Roots`
+    (a tuple, with `proved`, `unproved`, `enclosure` and `stopped_early`): every zero
     of `f` in `x` is in one of them (see the module docstring for the method and what `f` may use). `f`
     may take derivatives, of functions that use its own argument too (`x * derivative(lambda y: x * y, 1)`, or
     `derivative(g, x)` for the critical points of g); one that uses `x.value` there is not seen, its derivative is wrong
@@ -146,23 +205,23 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
     `Dual` raises `NestedDerivativeError`
 
     `tol` is an **absolute** width, in the units of `x`: a piece no wider is output, after the few
-    newton steps past it that may prove its zero. so a zero at a scale below `tol` can come out
+    newton steps past it that may prove its zero (abutting unproved pieces are then united, so a root may
+    be wider than `tol`). so a zero at a scale below `tol` can come out
     unproved, in a piece far wider than the zero; lower `tol` to prove it (a proved zero and a piece
     with no float inside stop by themselves, but a continuum of zeros is bisected down to `tol`).
     `max_steps` counts **pieces** taken off the stack, not calls of `f`: a piece costs at most two
     calls (on a decorated `Dual` over it, and at a point), and one output unproved up to two more
     (at its closed ends). a zero at a point can be one call more, to confirm that `f` is defined there.
+    tidying costs a few calls for each run of roots left unproved; after `max_steps` ran out, for 100 runs at most.
     a `tol` or `max_steps` that is nan or negative is a ValueError and one that is no real number (a bool, a str) a
     TypeError, before `f` is called. `tol=0`, `tol=math.inf` and `max_steps=math.inf` (no limit) are allowed
 
     **running out of `max_steps`** outputs the pieces left as they are: every zero is still in a `Root`, but
     some may be wider than `tol`, unproved, or hold no zero. a `max_steps` of the default (10000) or more
     then gives one `StepLimitWarning`; a smaller one is a budget the caller chose, and gives none.
-    **a continuum of zeros** (`abs(x) - x` on `[0, 1]`, or `f` = 0) is covered by abutting `Root`s of width up to
-    `tol`, about width / `tol` of them or more. where `f` is exactly 0 at a point, about half are unproved pieces
-    and the rest `unique` single points on the splits and ends between them (fewer where rounding hides the exact
-    0); a `unique` one says nothing of its neighbours. on a continuum much wider than the default `tol`, the call
-    runs out of `max_steps` first, leaving wide pieces: raise `tol`, or keep the continuum out of `x`
+    **a continuum of zeros** (`abs(x) - x` on `[0, 1]`, or `f` = 0) comes out as one unproved `Root`. it is still
+    bisected down to `tol` first, so a continuum much wider than the default `tol` runs out of `max_steps`: raise
+    `tol`, or keep the continuum out of `x`
 
     >>> from multiinterval import MultiInterval as M
     >>> [str(r.interval) for r in newton(lambda x: x.sin(), M(-4, 4))]  # -pi, 0, pi
@@ -199,6 +258,9 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
                 # a point: its zero is certain when the value is exactly [0]
                 roots.append(Root(piece, value == type(value)(0) and _is_zero_at(f, piece.inf)))
                 continue
+            if _is_all(value) and _is_blind(f, piece):
+                roots.append(Root(piece, unique))
+                continue
             # a piece wide in magnitude is split by its exponents, not stepped; but one already within
             # tol (below 1 in magnitude) is output next, and a step may still prove its zero first
             wide = _magnitude_split(piece, below_one=True) is not None and piece.wid() > tol
@@ -233,9 +295,159 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
                 _finish(f, piece, unique, roots, work)
                 continue
             work.extend((half, False, 0) for half in reversed(halves))
+        roots.sort(key=lambda root: root.interval.sort_key)
+        roots = _tidy(f, roots, x, min(max_steps, _TIDY_ON_STOP) if stopped else math.inf)
     if stopped:
         _warn_step_limit(max_steps)
-    return tuple(sorted(roots, key=lambda root: root.interval.sort_key))
+    return Roots(roots, stopped)
+
+
+def _is_all(value: MultiInterval) -> bool:
+    """whether the set is the whole line, so says nothing"""
+    return bool(value) and value.inf == -math.inf and value.sup == math.inf
+
+
+def _is_blind(f: Callable[..., Any], piece: MultiInterval) -> bool:
+    """whether f is the whole line also at the point `_bisect` would split at and at both ends (an infinite one
+    taken as the largest float): then no smaller piece is expected to be pruned (D-181)"""
+    point = _magnitude_split(piece, below_one=True)
+    if point is None or point not in piece:
+        point = _point_in(piece)
+    if point is None:
+        return False
+    try:
+        return all(_is_all(_value_at(f, min(max(v, -_MAX), _MAX))) for v in (point, piece.inf, piece.sup))
+    except Exception:  # an f that raises at an end: go on splitting
+        return False
+
+
+def _tidy(f: Callable[..., Any], roots: list, x: MultiInterval, limit: Any) -> list:
+    """
+    the roots (sorted, disjoint) with each run of abutting ones reduced, as the module docstring says. every zero
+    stays in a root, and a root is unique only by a proof. at most `limit` runs are tried for a proof, the rest
+    are only united
+    """
+    runs: list = []
+    for root in roots:
+        if runs and _abut(runs[-1][-1].interval, root.interval):
+            runs[-1].append(root)
+        else:
+            runs.append([root])
+    tidy = []
+    tried = 0
+    for run in runs:
+        if len(run) == 1 and run[0].unique:
+            tidy.extend(run)
+            continue
+        whole = run[0].interval.union(*(root.interval for root in run[1:]))
+        proved = [root for root in run if root.unique]
+        attempt = tried < limit
+        tried += 1
+        if attempt:
+            if proved and _monotone(f, whole):
+                tidy.append(min(proved, key=lambda root: root.interval.wid()))
+                continue
+            found = _leftover(f, whole, x)
+            if found is not None:
+                tidy.extend(found)
+                continue
+        points = [root for root in proved if root.interval.is_degenerate]
+        if len(points) > 1 and _is_flat(f, run):
+            proved = [root for root in proved if not root.interval.is_degenerate]
+        rest = whole.difference(*(root.interval for root in proved)) if proved else whole
+        for piece in rest.pieces:
+            found = _leftover(f, piece, x) if attempt and proved else None  # else `piece` is `whole`, tried
+            proved.extend([Root(piece, False)] if found is None else found)
+        tidy.extend(sorted(proved, key=lambda root: root.interval.sort_key))
+    return tidy
+
+
+def _abut(left: MultiInterval, right: MultiInterval) -> bool:
+    """whether two disjoint connected sets, `left` first, have no gap between them"""
+    return left.sup == right.inf and (left.sup_closed or right.inf_closed)
+
+
+def _is_flat(f: Callable[..., Any], run: list) -> bool:
+    """whether f is exactly 0 also between the proved points of a run: at the middle of an unproved root of it.
+    only then are its proved points taken for a continuum of zeros and given up"""
+    try:
+        return any((point := _point_in(root.interval)) is not None and _is_zero_at(f, point)
+                   for root in run if not root.unique)
+    except Exception:  # an f that raises there: the proofs are kept
+        return False
+
+
+def _leftover(f: Callable[..., Any], piece: MultiInterval, x: MultiInterval) -> Optional[list]:
+    """
+    the proofs tried on a connected set of `x` left unproved, each of them here: the roots that replace it
+    (none: it holds no zero), or None where nothing is proved. an f that raises in one leaves it unproved
+    """
+    if piece.is_degenerate or not piece.is_finite:
+        return None
+    try:
+        if _no_zero(f, piece, x):
+            return []
+        zero = _double_zero(f, piece)
+    except Exception:  # e.g. NestedDerivativeError, or an f that cannot be run on the derivative's Duals
+        return None
+    return None if zero is None else [Root(zero, True)]
+
+
+def _monotone(f: Callable[..., Any], s: MultiInterval) -> bool:
+    """whether f is proved strictly monotone on the finite connected set s, so has one zero there at most: C¹ by
+    decorations, and `0 ∉ F'`. False where it cannot be shown, or f raises"""
+    if s.is_degenerate or not s.is_finite:  # an isolated point is dac for every f, which proves nothing
+        return False
+    try:
+        _value, slope, smooth = _evaluate(f, s)
+    except Exception:  # as in `_leftover`
+        return False
+    return smooth and 0 not in slope
+
+
+def _sign(f: Callable[..., Any], v: Any) -> Optional[int]:
+    """f's sign at a point where it is known to be defined, asked in exact arithmetic where the float point does
+    not tell: 1 or -1, 0 where f is exactly 0, else None"""
+    for point in (v, Fraction(v)) if isinstance(v, float) else (v,):
+        value = _value_at(f, point)
+        if value and 0 not in value:
+            if value.inf >= 0:
+                return 1
+            if value.sup <= 0:
+                return -1
+        elif value == type(value)(0) and _is_zero_at(f, point):
+            return 0
+    return None
+
+
+def _no_zero(f: Callable[..., Any], piece: MultiInterval, x: MultiInterval) -> bool:
+    """
+    whether the piece is proved to hold no zero: f strictly monotone on its closed hull H, inside x, and either of
+    one strict sign at both ends, or exactly 0 at an end the piece leaves out (its one zero in H)
+    """
+    hull = piece.closed_hull
+    if not hull.issubset(x) or not _monotone(f, hull):
+        return False
+    low, high = _sign(f, hull.inf), _sign(f, hull.sup)
+    if low and low == high:
+        return True
+    return (low == 0 and hull.inf not in piece) or (high == 0 and hull.sup not in piece)
+
+
+def _double_zero(f: Callable[..., Any], piece: MultiInterval) -> Optional[MultiInterval]:
+    """
+    the point q of the piece, its simplest rational, if it is proved to be the piece's one zero and double: f and
+    f' exactly 0 at q, f C² on the piece by decorations and `0 ∉ F''`, so f' is strictly monotone, 0 only at q,
+    and f has one sign on each side. else None
+    """
+    q = _simplest_between(Fraction(piece.inf), Fraction(piece.sup))
+    zero = OutwardMultiInterval(int(q) if q.denominator == 1 else q)
+    if not zero.issubset(piece) or not _is_zero_at(f, zero.inf) or derivative(f, zero) != OutwardMultiInterval(0):
+        return None
+    if not _evaluate(f, piece)[2]:
+        return None
+    _slope, bend, smooth = _evaluate(lambda t: derivative(f, t), piece)
+    return zero if smooth and 0 not in bend else None
 
 
 def _newton_step(piece: MultiInterval, slope: MultiInterval, point: Any, value: MultiInterval,
@@ -438,15 +650,35 @@ class RootBox:
         return iter((self.box, self.unique))
 
 
-def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: float = _MAX_STEPS) -> Tuple[RootBox, ...]:
+class RootBoxes(_Stopped, Tuple[RootBox, ...]):
+    """`solve`'s `RootBox`es: a tuple like `Roots`, with `proved`, `unproved` and `stopped_early`"""
+
+    def __new__(cls, boxes: Iterable[RootBox] = (), stopped_early: bool = False) -> Self:
+        self = super().__new__(cls, boxes)
+        self._stopped_early = stopped_early
+        return self
+
+    @property
+    def proved(self) -> Tuple[RootBox, ...]:
+        """the boxes that hold exactly one zero each (`unique`)"""
+        return tuple(box for box in self if box.unique)
+
+    @property
+    def unproved(self) -> Tuple[RootBox, ...]:
+        """the other boxes: each may hold no zero, one or several"""
+        return tuple(box for box in self if not box.unique)
+
+
+def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: float = _MAX_STEPS) -> RootBoxes:
     """
     the zeros of `F` in the box `xs` (a list or a tuple of n sets or numbers, not decorated), as
     `RootBox`es, pairwise disjoint (in some coordinate), each inside `xs`, sorted by their
-    components' `sort_key`s: every zero of `F` in `xs` is in one of them. `F` takes n positional
+    components' `sort_key`s, in a `RootBoxes` (a tuple, with `proved`, `unproved` and `stopped_early`):
+    every zero of `F` in `xs` is in one of them. `F` takes n positional
     arguments and returns a list or a tuple of n `Dual`s, sets or numbers, using the library's ops
     as `newton`'s `f` does; it is called with decorated `Dual`s, with boxes of
     `OutwardMultiInterval`s and with points, and may use them in the function of a derivative
-    inside, as `newton`'s may. n == 1 is `newton`, exactly
+    inside, as `newton`'s may. n == 1 is `newton`, exactly; with more variables boxes are not united or tidied
 
     `tol` is an **absolute** width, of a box's widest component, as `newton`'s is: a zero at a scale
     below it can come out unproved. `max_steps` counts **boxes** taken off the stack, not calls of
@@ -516,7 +748,7 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: floa
     n = len(box)
     if n == 1:
         found = newton(lambda t: _outputs(F(t), 1)[0], box[0], tol=tol, max_steps=max_steps)
-        return tuple(RootBox((r.interval,), r.unique) for r in found)
+        return RootBoxes((RootBox((r.interval,), r.unique) for r in found), found.stopped_early)
     # the stack: (box, unique, steps taken past tol, the coordinate to split next, the box's region)
     work = [(b, False, 0, 0, b) for b in reversed(list(itertools.product(*(c.pieces for c in box))))]
     roots = []
@@ -580,7 +812,7 @@ def solve(F: Callable[..., Any], xs: Any, *, tol: float = 1e-10, max_steps: floa
             work.extend((h, False, 0, k + 1, r) for h, r in reversed(list(zip(halves, _regions(region, halves)))))
     if stopped:
         _warn_step_limit(max_steps)
-    return tuple(sorted(roots, key=lambda root: tuple(c.sort_key for c in root.box)))
+    return RootBoxes(sorted(roots, key=lambda root: tuple(c.sort_key for c in root.box)), stopped)
 
 
 def _input_box(xs: Any) -> tuple:

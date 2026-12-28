@@ -50,11 +50,13 @@ from multiinterval.decorated import text_to_decorated_interval
 from multiinterval.autodiff import Dual
 from multiinterval.autodiff import derivative
 from multiinterval.solver import Root
+from multiinterval.solver import Roots
 from multiinterval.solver import newton
 # M16: the solver stack's second part, several variables (H3)
 from multiinterval.autodiff import gradient
 from multiinterval.autodiff import jacobian
 from multiinterval.solver import RootBox
+from multiinterval.solver import RootBoxes
 from multiinterval.solver import solve
 # M8: the time layer, datetimes and timedeltas over exact seconds (D4, D30)
 from multiinterval.time_interval import DateTimeInterval
@@ -126,12 +128,14 @@ __all__ = [
     'derivative',
     'newton',
     'Root',
+    'Roots',
     # M16: the solver stack's second part, several variables (H3)
     'gradient',
     'jacobian',
     'NestedDerivativeError',
     'solve',
     'RootBox',
+    'RootBoxes',
     # M8: the time layer (D4, D30)
     'DateTimeInterval',
     'TimeDeltaInterval',
