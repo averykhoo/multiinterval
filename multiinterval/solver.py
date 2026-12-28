@@ -223,7 +223,7 @@ def newton(f: Callable[..., Any], x: Any, *, tol: float = 1e-10, max_steps: floa
     newton steps past it that may prove its zero (abutting unproved pieces are then united, so a root may
     be wider than `tol`). so a zero at a scale below `tol` can come out
     unproved, in a piece far wider than the zero; lower `tol` to prove it (a proved zero and a piece
-    with no float inside stop by themselves, but a continuum of zeros is bisected down to `tol`).
+    with no float inside stop by themselves, but most continua of zeros are bisected down to `tol`, see below).
     `max_steps` counts **pieces** taken off the stack, not calls of `f`: a piece costs a call on a
     decorated `Dual` over it and, for a newton step, one at a point; one more where `F'` is `{0}`, three more
     where `f` is the whole line over it, and up to two more where it is output unproved (at its closed ends).
@@ -341,7 +341,7 @@ def _is_all(value: MultiInterval) -> bool:
 
 def _is_blind(f: Callable[..., Any], piece: MultiInterval) -> bool:
     """whether f is the whole line also at the point `_bisect` would split at and at both ends (an infinite one
-    taken as the largest float): then no smaller piece is expected to be pruned (D-181)"""
+    taken as the largest float): then smaller pieces seldom say more: `_BLIND` splits in a row at most (D-181)"""
     point = _magnitude_split(piece, below_one=True)
     if point is None or point not in piece:
         point = _point_in(piece)

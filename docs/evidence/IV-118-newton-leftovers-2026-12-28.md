@@ -69,3 +69,17 @@ proved both zeros), and three wordings.
 
 ## checks of the second round
 
+By the same agent, at `0bee733`: 4008 random cases built to hit the new proofs (zeros of multiplicity 1 to 4, close
+pairs, kinks, zeros on ends), 2500 parabolas and 5771 pieces given straight to them, 33 functions with a point where they
+are undefined or not smooth, and 10035 values of f', f'' and f''' against python-flint: no zero lost, no wrong proof,
+no overlap. On 752 shared cases 2.3.0 gave 11360 roots, the first round 1403, the second 1211 (474 proved, 407 before).
+
+* Its planted bugs were caught, but for two in `_cut_back`, which random cases hardly reach. The repo's own tests
+  missed two of three there as well, one of which can lose a zero. Added
+  `test_a_proof_on_a_whole_piece_is_cut_back_without_losing_its_zero`: it fails on all three.
+* Left as it is: a zero in a narrow window of an f that overflows all round is still found only down to six splits:
+  `exp((t-3000)**2) - exp((t-3000)**2/2 + 1)` on `[0, 8000]` gives the whole of it as one unproved root (2.3.0 proved
+  both zeros, in 26 s). The reference says so. More splits cost much: 31 s at eight for a case that takes 14 at six.
+* `exp(t) - 3*t` over all the reals takes 0.16 s, not the first round's 0.04 (2.3.0: 9 s); `(t*t - 2)**2` 15% more time
+  than 2.3.0, `1 - cos(t)` 17%.
+* Two stale docstrings corrected.

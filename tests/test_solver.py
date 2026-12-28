@@ -706,6 +706,17 @@ def test_what_the_higher_proofs_give():
     assert newton(lambda x: x ** 2 - 2 * x + (1 + 2.0 ** -52), M(-10, 10)) == ()
 
 
+def test_a_proof_on_a_whole_piece_is_cut_back_without_losing_its_zero():
+    """the new root is cut to a proved root inside it, else to the hull of all the old ones in it: the zero may be in
+    any of those"""
+    whole, old = Root(M(0, 10), True), [Root(M(1, 2), False), Root(M(4, 5), False)]
+    assert solver._cut_back(whole, old, M(1, 2) | M(4, 5)) == Root(M(1, 5), True)
+    assert solver._cut_back(Root(M(3, 10), True), old, M(1, 2) | M(4, 5)) == Root(M(4, 5), True)
+    known = Root(M(7, 8), True)
+    assert solver._cut_back(whole, old + [known], M(1, 2) | M(4, 5) | M(7, 8)) == known
+    assert solver._cut_back(Root(M(0, 6), True), old + [known], M(1, 2) | M(4, 5) | M(7, 8)) == Root(M(1, 5), True)
+
+
 def test_a_constant_piece_is_not_split(monkeypatch):
     """F' == {0}: all zeros where f is 0 at a point of the piece, none where it is not"""
     assert newton(lambda x: abs(x) - x, M(-1, 1)) == (Root(M(0, 1), False),)
