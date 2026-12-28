@@ -20,7 +20,7 @@ What can change for your code, by release. Each release's section has the detail
 * **2.1.1 and 2.1.0**: with floats and exact numbers mixed, some ends are exact where they were rounded.
 * **2.0.0**: a rewrite of v1: see "changed from v1" and "removed".
 
-## 2.4.0 (2026-12-27)
+## 2.4.0 (2026-12-28)
 
 * `newton` returns a `Roots`, and `solve` a `RootBoxes`: tuples, equal to plain ones, with `.proved`, `.unproved`
   and `.stopped_early` (whether `max_steps` ran out), and `Roots` with `.enclosure`, the union of the intervals
