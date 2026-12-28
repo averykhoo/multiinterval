@@ -51,3 +51,9 @@ own runs: `ci` 52173954315, `fuzz` 52173954269. both green. Held back there for 
 (D-181). `master`'s own runs: `ci` 52221742183, `fuzz` 52221742042. The sdist and wheel built from its tracked files
 pass `twine check` and hold only the package, its licence, README, changelog, packaging files and metadata. The checks
 of the new proofs: `docs/evidence/IV-118-newton-leftovers-2026-12-28.md`. The tag `v2.4.0` waits for the owner's go.
+
+## with `math.inf` for the time sets' ends (IV-121, D-182)
+
+`0dc03c7`: `ci` 52296185051 and `fuzz` x10 52296185017 green on the work branch, then `master` moved to it with these
+records on top. `pyright --verifytypes` on the package installed from its tracked files: 99.2% (98.8% before). The
+owner left the go to the agent: D-183.
