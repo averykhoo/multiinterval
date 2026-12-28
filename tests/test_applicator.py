@@ -789,7 +789,7 @@ def test_package_exports_unchanged():
         # IV-90: a derivative's Dual in the function of another one
         'NestedDerivativeError',
         # M8: the time layer (multiinterval/time_interval.py, D30)
-        'DateTimeInterval', 'TimeDeltaInterval', 'NEG_INF', 'POS_INF'}
+        'DateTimeInterval', 'TimeDeltaInterval'}  # NEG_INF, POS_INF: deprecated, D-182
     for name in ('add', 'mul', 'OpDescriptor', 'apply_binary', 'mod', 'floordiv', 'floor', 'sqrt', 'sign',
                  'fma', 'apply', 'step'):
         assert not hasattr(multiinterval, name), name

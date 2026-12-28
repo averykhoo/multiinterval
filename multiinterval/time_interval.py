@@ -30,12 +30,12 @@ op is the numeric class's on those seconds.
   `DateTimeInterval(date(2024, 1, 2), datetime(2024, 1, 2, 12), start_closed=False)` (after the 2nd,
   until its noon) raises, and `DateTimeInterval(d, d, start_closed=False)` (after d, through d) is empty
 
-**infinite ends**: `NEG_INF` and `POS_INF` order below and above every datetime, date, timedelta, pandas
-`Timestamp` and `Timedelta` and each other, hash, print as `-inf` / `inf` and are taken back by the
-constructors and by slicing. they are the read-out of an infinite end, stored as ±inf in the numeric
-class, closed or open as written (`DateTimeInterval(NEG_INF, t)` holds the point -inf, as
-`MultiInterval(-inf, 5)` does); a missing slice bound is closed, as in `MultiInterval.__getitem__`.
-`math.inf` cannot stand in (it does not order against a datetime), nor `datetime.max` (a finite instant).
+**infinite ends**: `math.inf` and `-math.inf`, taken by the constructors, by slicing and wherever a datetime
+(timedelta) is taken as a set, and stored as ±inf in the numeric class, closed or open as written
+(`DateTimeInterval(-math.inf, t)` holds the point -inf, as `MultiInterval(-inf, 5)` does); a missing slice bound is
+closed, as in `MultiInterval.__getitem__`. the read-out of an infinite end is a float too, equal to `math.inf` or
+`-math.inf`, that also orders against every datetime, date, timedelta, pandas `Timestamp` and `Timedelta`, which a
+plain float does not (`_InfiniteEnd`). `datetime.max` is a finite instant.
 
 **read-outs**: `inf` and `sup` give datetimes (timedeltas), `degenerate_points` a tuple of them sorted by
 instant, `total_duration` a timedelta. an end that is no whole number of microseconds (a nanosecond
@@ -60,8 +60,8 @@ fails.
 
 each side an interval or a scalar of its kind (a `date` is its day); a real factor is an int, Fraction,
 float or `MultiInterval`, a float taken at its exact value (`td * 0.1` is exact, so it is not a whole
-number of microseconds: use `Fraction(1, 10)`). a sentinel is not an arithmetic operand: write
-`TimeDeltaInterval(POS_INF)`. `-`, `+` and `abs` of a `TimeDeltaInterval` are its own class; `divmod` of
+number of microseconds: use `Fraction(1, 10)`). an infinite end is no time to add or subtract: write
+`TimeDeltaInterval(math.inf)`. `-`, `+` and `abs` of a `TimeDeltaInterval` are its own class; `divmod` of
 two is `(td // td, td % td)`. `NaT` on either side of an operator is a `ValueError`, as in the
 constructors.
 
@@ -100,7 +100,7 @@ finer one in unit `ns`, 1677 to 2262 or below 2 ** 63 nanoseconds. pandas' units
 datetime.timedelta(days=7)
 >>> DateTimeInterval(d) | DateTimeInterval(d + datetime.timedelta(1))   # adjacent days tile
 DateTimeInterval(datetime.datetime(2024, 1, 1, 0, 0), datetime.datetime(2024, 1, 3, 0, 0), end_closed=False)
->>> DateTimeInterval(NEG_INF, datetime.datetime(2024, 1, 1, 12)).inf
+>>> DateTimeInterval(-math.inf, datetime.datetime(2024, 1, 1, 12)).inf
 -inf
 """
 import contextlib
@@ -108,6 +108,7 @@ import datetime as _dt
 import functools
 import math
 import sys
+import warnings
 from fractions import Fraction
 from numbers import Real
 from typing import Any
@@ -159,73 +160,63 @@ def _is_nat(x: Any) -> bool:
 
 # THE INFINITE ENDS
 
-class _Infinity:
+class _InfiniteEnd(float):
     """
-    the read-out of an infinite end: below (`NEG_INF`) or above (`POS_INF`) every datetime, date,
-    timedelta, pandas `Timestamp` and `Timedelta`, and each other. `NaT` does not order (every comparison
-    False, as nan); any other type is a TypeError, numpy's `datetime64` and `timedelta64` among them
+    the read-out of an infinite end: ±inf as a float, equal to `math.inf` or `-math.inf`, that also orders below or
+    above every datetime, date, timedelta, pandas `Timestamp` and `Timedelta`. against `NaT` every comparison is
+    False, as with nan; numpy's `datetime64` and `timedelta64` are a TypeError
 
     >>> import datetime
-    >>> NEG_INF < datetime.date.min, POS_INF > datetime.timedelta.max, -POS_INF is NEG_INF
+    >>> end = TimeDeltaInterval(datetime.timedelta(1), math.inf).sup
+    >>> end == math.inf, end > datetime.timedelta.max, -end < datetime.date.min
     (True, True, True)
     """
-    __slots__ = ('_sign', '_name')
-    _sign: int
-    _name: str
-    # numpy hands a comparison back to python: `np.datetime64(...) < POS_INF` is a TypeError, not numpy's False
-    __array_ufunc__ = None
+    __slots__ = ()
 
-    def __init__(self, sign: int, name: str) -> None:
-        object.__setattr__(self, '_sign', sign)
-        object.__setattr__(self, '_name', name)
-
-    def __setattr__(self, name: str, value: Any) -> None:
-        raise AttributeError('the infinite ends are immutable')
-
-    def __delattr__(self, name: str) -> None:
-        raise AttributeError('the infinite ends are immutable')
-
-    def _compare(self, other: object) -> Optional[int]:
-        """the sign of `self - other`, None against NaT, NotImplemented for a foreign type"""
-        if isinstance(other, _Infinity):
-            return (self._sign > other._sign) - (self._sign < other._sign)
+    def _against(self, other: object) -> Any:
+        """what stands for `other` in a comparison of floats: 0 for a time, nan for NaT, else itself"""
         if _is_nat(other):
-            return None
+            return math.nan
         if isinstance(other, (_dt.date, _dt.timedelta)):  # datetime, Timestamp and Timedelta among them
-            return self._sign
-        return NotImplemented
+            return 0.0
+        return NotImplemented if is_numpy_time(other) else other
 
-    def __lt__(self, other: object) -> bool:
-        c = self._compare(other)
-        return c if c is NotImplemented else c is not None and c < 0
+    def __lt__(self, other: Any) -> bool:
+        return float.__lt__(self, self._against(other))
 
-    def __le__(self, other: object) -> bool:
-        c = self._compare(other)
-        return c if c is NotImplemented else c is not None and c <= 0
+    def __le__(self, other: Any) -> bool:
+        return float.__le__(self, self._against(other))
 
-    def __gt__(self, other: object) -> bool:
-        c = self._compare(other)
-        return c if c is NotImplemented else c is not None and c > 0
+    def __gt__(self, other: Any) -> bool:
+        return float.__gt__(self, self._against(other))
 
-    def __ge__(self, other: object) -> bool:
-        c = self._compare(other)
-        return c if c is NotImplemented else c is not None and c >= 0
+    def __ge__(self, other: Any) -> bool:
+        return float.__ge__(self, self._against(other))
 
-    __eq__ = object.__eq__  # each is equal to itself only
-    __hash__ = object.__hash__
+    __eq__ = float.__eq__  # a time is equal to no float
+    __hash__ = float.__hash__
 
-    def __neg__(self) -> '_Infinity':
-        return POS_INF if self is NEG_INF else NEG_INF
-
-    def __repr__(self) -> str:
-        return '-inf' if self._sign < 0 else 'inf'
-
-    def __reduce__(self) -> str:
-        return self._name  # pickled and copied as the module's singleton
+    def __neg__(self) -> '_InfiniteEnd':
+        return _InfiniteEnd(-float(self))
 
 
-NEG_INF = _Infinity(-1, 'NEG_INF')
-POS_INF = _Infinity(1, 'POS_INF')
+def _is_infinite(x: Any) -> bool:
+    """whether x is `math.inf` or `-math.inf` (any float, a numpy one too)"""
+    return isinstance(x, float) and math.isinf(x)
+
+
+def _deprecated_end(name: str, stacklevel: int) -> _InfiniteEnd:
+    """the infinite end that `NEG_INF` or `POS_INF` named up to 2.3.0, with a DeprecationWarning"""
+    warnings.warn(f"{name} is deprecated: write {'-' if name == 'NEG_INF' else ''}math.inf", DeprecationWarning,
+                  stacklevel=stacklevel + 1)
+    return _InfiniteEnd('-inf' if name == 'NEG_INF' else 'inf')
+
+
+def __getattr__(name: str) -> Any:
+    """the deprecated `NEG_INF` and `POS_INF`, for old code and old pickles"""
+    if name in ('NEG_INF', 'POS_INF'):
+        return _deprecated_end(name, 2)
+    raise AttributeError(f'module {__name__!r} has no attribute {name!r}')
 
 
 # READINGS: a value to exact seconds
@@ -360,9 +351,8 @@ class _Bound:
         self.cut, self.aware, self.tz = cut, aware, tz
 
 
-def _infinite_bound(x: _Infinity, is_start: bool, closed: bool) -> _Bound:
-    v = math.inf if x is POS_INF else -math.inf
-    return _Bound((start_cut if is_start else end_cut)(v, closed), None, None)
+def _infinite_bound(x: float, is_start: bool, closed: bool) -> _Bound:
+    return _Bound((start_cut if is_start else end_cut)(float(x), closed), None, None)
 
 
 def _piece_cuts(s: _Bound, e: _Bound, start: Any, end: Any) -> tuple:
@@ -541,8 +531,8 @@ class _TimeInterval:
             raise TypeError(f'{type(self).__name__} supports slicing only, e.g. A[a:b]; use `in` for membership')
         if item.step is not None:
             raise TypeError('slice step is not supported')
-        start = NEG_INF if item.start is None else item.start
-        stop = POS_INF if item.stop is None else item.stop
+        start = -math.inf if item.start is None else item.start
+        stop = math.inf if item.stop is None else item.stop
         return self & type(self)(start, stop)
 
     def expand(self, distance: Any) -> Self:
@@ -714,11 +704,9 @@ class _TimeInterval:
     # READ-OUTS
 
     def _out(self, v: Value, accessor: str) -> Any:
-        """an end's value as a datetime (timedelta) or a sentinel; raises naming the raw accessor"""
-        if v == math.inf:
-            return POS_INF
-        if v == -math.inf:
-            return NEG_INF
+        """an end's value as a datetime (timedelta) or an infinite end; raises naming the raw accessor"""
+        if _is_infinite(v):
+            return _InfiniteEnd(v)
         us = _whole_microseconds(v, accessor)
         try:
             return self._from_us(us)
@@ -741,12 +729,12 @@ class _TimeInterval:
 
     @property
     def inf(self) -> Any:
-        """the infimum, a datetime (timedelta) or `NEG_INF`/`POS_INF`; ValueError when empty"""
+        """the infimum, a datetime (timedelta), or ±inf for an infinite end; ValueError when empty"""
         return self._out(self._mi.inf, 'inf_seconds')
 
     @property
     def sup(self) -> Any:
-        """the supremum, a datetime (timedelta) or `NEG_INF`/`POS_INF`; ValueError when empty"""
+        """the supremum, a datetime (timedelta), or ±inf for an infinite end; ValueError when empty"""
         return self._out(self._mi.sup, 'sup_seconds')
 
     @property
@@ -844,10 +832,8 @@ class _TimeInterval:
 
     def _value_repr(self, v: Any) -> str:
         out = self._out(v, 'seconds')
-        if out is NEG_INF:
-            return 'NEG_INF'
-        if out is POS_INF:
-            return 'POS_INF'
+        if _is_infinite(out):
+            return 'math.inf' if out > 0 else '-math.inf'
         return repr(out)
 
     def __str__(self) -> str:
@@ -889,11 +875,11 @@ class _TimeInterval:
 class DateTimeInterval(_TimeInterval):
     """
     a set of instants: zero or more disjoint pieces, each with open or closed ends (see the module
-    docstring for the readings, the sentinels and the arithmetic)
+    docstring for the readings, the infinite ends and the arithmetic)
 
     `DateTimeInterval()` is empty, `DateTimeInterval(t)` the point t (a `date`: its day), and
     `DateTimeInterval(a, b, start_closed=..., end_closed=..., tz=None)` one piece. each bound is a
-    datetime, a date, a pandas `Timestamp` or a sentinel; `tz` reads a date bound as that day in a zone,
+    datetime, a date, a pandas `Timestamp` or ±`math.inf`; `tz` reads a date bound as that day in a zone,
     and is the display zone. aware arithmetic is in elapsed time, as `dt - dt` is: across a DST change
     `A + timedelta(days=1)` is 24 hours later, not python's same wall time on the next day
 
@@ -982,7 +968,7 @@ class DateTimeInterval(_TimeInterval):
     def _coerce(self, other: Any) -> Any:
         if isinstance(other, DateTimeInterval):
             return other
-        if isinstance(other, (_Infinity, _dt.date)):
+        if isinstance(other, _dt.date) or _is_infinite(other):
             return DateTimeInterval(other)
         return NotImplemented
 
@@ -1099,7 +1085,7 @@ def _aware_datetime(us: int, tz: _dt.tzinfo) -> _dt.datetime:
 
 
 def _datetime_bound(x: Any, is_start: bool, closed: bool, tz: Optional[_dt.tzinfo]) -> _Bound:
-    if isinstance(x, _Infinity):
+    if _is_infinite(x):
         return _infinite_bound(x, is_start, closed)
     if _is_nat(x):
         raise ValueError('NaT is not a point of time')
@@ -1114,11 +1100,11 @@ def _datetime_bound(x: Any, is_start: bool, closed: bool, tz: Optional[_dt.tzinf
         # every date bound is a cut below a midnight: the day's own (a closed start, an open end) or the next's
         own_midnight = closed if is_start else not closed
         return _Bound(below(day_start if own_midnight else next_day), tz is not None, tz)
-    raise TypeError(f'expected a datetime, date, pandas Timestamp, NEG_INF or POS_INF, got {type(x).__name__}')
+    raise TypeError(f'expected a datetime, date, pandas Timestamp, math.inf or -math.inf, got {type(x).__name__}')
 
 
 def _as_datetime_interval(other: Any) -> Any:
-    """an interval or a scalar of datetimes, for arithmetic (a sentinel is not one)"""
+    """an interval or a scalar of datetimes, for arithmetic (an infinite end is not one)"""
     if isinstance(other, DateTimeInterval):
         return other
     if isinstance(other, _dt.date):
@@ -1133,7 +1119,7 @@ class TimeDeltaInterval(_TimeInterval):
     a set of durations: zero or more disjoint pieces, each with open or closed ends (see the module
     docstring). `TimeDeltaInterval()` is empty, `TimeDeltaInterval(d)` the point d, and
     `TimeDeltaInterval(a, b, start_closed=..., end_closed=...)` one piece; each bound a timedelta, a pandas
-    `Timedelta` or a sentinel. with a pandas `Timedelta` x on the left, `x % A` and `divmod(x, A)` are
+    `Timedelta` or ±`math.inf`. with a pandas `Timedelta` x on the left, `x % A` and `divmod(x, A)` are
     pandas' own `x - (x // A) * A`, a sound but wider set: write `TimeDeltaInterval(x) % A`
 
     >>> import datetime
@@ -1187,7 +1173,7 @@ class TimeDeltaInterval(_TimeInterval):
     def _coerce(self, other: Any) -> Any:
         if isinstance(other, TimeDeltaInterval):
             return other
-        if isinstance(other, (_Infinity, _dt.timedelta)) or _is_nat(other):
+        if isinstance(other, _dt.timedelta) or _is_infinite(other) or _is_nat(other):
             return TimeDeltaInterval(other)
         return NotImplemented
 
@@ -1337,18 +1323,18 @@ class TimeDeltaInterval(_TimeInterval):
 
 
 def _timedelta_bound(x: Any, is_start: bool, closed: bool) -> _Bound:
-    if isinstance(x, _Infinity):
+    if _is_infinite(x):
         return _infinite_bound(x, is_start, closed)
     if _is_nat(x):
         raise ValueError('NaT is not a duration')
     if isinstance(x, _dt.timedelta):
         v = _timedelta_seconds(x)
         return _Bound((start_cut if is_start else end_cut)(v, closed), None, None)
-    raise TypeError(f'expected a timedelta, pandas Timedelta, NEG_INF or POS_INF, got {type(x).__name__}')
+    raise TypeError(f'expected a timedelta, pandas Timedelta, math.inf or -math.inf, got {type(x).__name__}')
 
 
 def _as_timedelta_interval(other: Any) -> Any:
-    """an interval or a scalar of durations, for arithmetic (a sentinel is not one)"""
+    """an interval or a scalar of durations, for arithmetic (an infinite end is not one)"""
     if isinstance(other, TimeDeltaInterval):
         return other
     if isinstance(other, _dt.timedelta):
@@ -1356,4 +1342,4 @@ def _as_timedelta_interval(other: Any) -> Any:
     return NotImplemented
 
 
-__all__ = ['DateTimeInterval', 'TimeDeltaInterval', 'NEG_INF', 'POS_INF']
+__all__ = ['DateTimeInterval', 'TimeDeltaInterval']

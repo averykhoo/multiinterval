@@ -1,6 +1,6 @@
 """
 the time layer with pandas (M8, D30): exact readings of `Timestamp` and `Timedelta` in their own unit, `NaT`
-refused, the sentinels against pandas' types, and the `pd.Interval` round trips. pandas is in the `[test]` extra
+refused, the infinite ends against pandas' types, and the `pd.Interval` round trips. pandas is in the `[test]` extra
 (pyproject.toml), so nothing here skips; the library itself never imports it to read a value
 (`tests/test_time_interval.py::test_pandas_is_never_imported`).
 """
@@ -18,11 +18,11 @@ from hypothesis import given
 from hypothesis import settings
 from hypothesis import strategies as st
 
-from multiinterval import NEG_INF
-from multiinterval import POS_INF
 from multiinterval import DateTimeInterval as D
 from multiinterval import MultiInterval as M
 from multiinterval import TimeDeltaInterval as T
+
+inf = float('inf')
 
 dt, td = datetime.datetime, datetime.timedelta
 SGT = zoneinfo.ZoneInfo('Asia/Singapore')
@@ -85,19 +85,21 @@ def test_nanosecond_end_in_its_day():
     assert D(late).inf_seconds == JAN1_SECONDS + 86400 - Fraction(1, 2 * 10 ** 6)
 
 
-# THE SENTINELS AGAINST PANDAS' TYPES (D30 (b))
+# THE INFINITE ENDS AGAINST PANDAS' TYPES (D30 (b))
+
+LOW, HIGH = D(-inf, dt(2024, 1, 1)).inf, T(td(0), inf).sup
 
 @pytest.mark.parametrize('value', [pd.Timestamp('2024-01-01'), pd.Timestamp('2024-01-01', tz='UTC'),
                                    pd.Timestamp.min, pd.Timestamp.max, pd.Timedelta(0), pd.Timedelta.min,
                                    pd.Timedelta.max], ids=repr)
-def test_sentinels_order_against_pandas(value):
-    assert NEG_INF < value and value > NEG_INF and NEG_INF <= value and not NEG_INF > value
-    assert POS_INF > value and value < POS_INF and POS_INF >= value and not POS_INF < value
-    assert sorted([POS_INF, value, NEG_INF]) == [NEG_INF, value, POS_INF]
+def test_infinite_ends_order_against_pandas(value):
+    assert LOW < value and value > LOW and LOW <= value and not LOW > value
+    assert HIGH > value and value < HIGH and HIGH >= value and not HIGH < value
+    assert sorted([HIGH, value, LOW]) == [LOW, value, HIGH]
 
 
 def test_nat_does_not_order():
-    for s in (NEG_INF, POS_INF):
+    for s in (LOW, HIGH):
         assert not (s < pd.NaT) and not (s > pd.NaT) and not (s <= pd.NaT) and not (s >= pd.NaT)
         assert s != pd.NaT
 
@@ -145,7 +147,7 @@ def test_to_pandas_converts_to_the_display_zone():
 @pytest.mark.parametrize('x', [
     D(), T(),
     D(dt(2024, 1, 1)) | D(dt(2024, 1, 3)),
-    D(NEG_INF, dt(2024, 1, 1)), D(dt(2024, 1, 1), POS_INF, end_closed=False), T(NEG_INF, td(0)),
+    D(-inf, dt(2024, 1, 1)), D(dt(2024, 1, 1), inf, end_closed=False), T(-inf, td(0)),
     D.from_seconds(Fraction(1, 3)), T(td(1)) / 7,
 ], ids=str)
 def test_to_pandas_refuses_what_cannot_round_trip(x):

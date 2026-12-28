@@ -8,7 +8,8 @@ What can change for your code, by release. Each release's section has the detail
   `OutwardMultiInterval` and in `//`, `divmod`, `derivative` and `newton` of both classes: a later op with an exact
   number can give an enclosure where it gave an exact value. Operations on open float ends are faster.
   `newton` returns fewer roots, since results that touch are tidied: code that counts them or expects widths within
-  `tol` may see a difference.
+  `tol` may see a difference. `NEG_INF` and `POS_INF` are deprecated: an infinite end of a time set is `-math.inf` or
+  `math.inf`.
 * **2.3.0**: with a float operand, a reverse operation (`mul_rev`, `sqr_rev`, ...) asked about an `x` that only
   reaches a rounded solution (the single point, or an interval ending at that double) no longer returns that double:
   a point `x` gives `{}`. Some float results gain a closed end. Operations on open float ends are slower (partly won
@@ -52,10 +53,16 @@ What can change for your code, by release. Each release's section has the detail
 * A derivative nested three deep no longer raises `AttributeError: ... has no attribute '_value'` for a power with a
   tiny or huge base and a set as its exponent, such as the third derivative of `(w + w) ** MultiInterval(5.5)` near
   `1e-111`. This was so in 2.3.0 too.
+* The infinite ends of `DateTimeInterval` and `TimeDeltaInterval` are written `math.inf` and `-math.inf`:
+  `DateTimeInterval(-math.inf, noon)`. `NEG_INF` and `POS_INF` still work, with a `DeprecationWarning`, and are not
+  exported by `import *` any more; `MultiInterval(1, POS_INF)` was a `TypeError`. `inf` and `sup` give an infinite end as a float
+  equal to `math.inf` or `-math.inf` that also orders against datetimes and timedeltas; it was an object equal to
+  neither, and a comparison with a number raised. `repr` writes `math.inf`
 * Documentation, no change in behaviour: the README is short, and the detail is in a new
   [guide](https://averykhoo.github.io/multiinterval/guide.html) with a tutorial, concepts, how-to recipes and a
   behaviour reference, also published as [llms.txt](https://averykhoo.github.io/multiinterval/llms.txt); public
-  methods that showed nothing in `help()` have a description; the reverse operations say that a float point `x` can
+  methods that showed nothing in `help()` have a description, and `help(multiinterval)` starts with what the library
+  does and where it may surprise you; the reverse operations say that a float point `x` can
   give the empty set; and how to format ends, and which `str` outputs cannot be read back, are written down.
 
 ## 2.3.0 (2026-12-27)

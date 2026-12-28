@@ -24,8 +24,6 @@ from hypothesis import settings
 from hypothesis import strategies as st
 
 import multiinterval
-from multiinterval import NEG_INF
-from multiinterval import POS_INF
 from multiinterval import DateTimeInterval
 from multiinterval import IndeterminateResultWarning
 from multiinterval import MultiInterval
@@ -43,6 +41,7 @@ from tests.strategies import exact_cut_tuples
 ROOT = Path(__file__).resolve().parent.parent
 D, T, M = DateTimeInterval, TimeDeltaInterval, MultiInterval
 inf = math.inf
+nan = math.nan
 dt, td, date = datetime.datetime, datetime.timedelta, datetime.date
 UTC = datetime.timezone.utc
 SGT = zoneinfo.ZoneInfo('Asia/Singapore')
@@ -52,7 +51,7 @@ HOUR = td(hours=1)
 JAN1 = date(2024, 1, 1)
 NOON = dt(2024, 1, 1, 12)
 JAN1_SECONDS = 1704067200  # 2024-01-01 00:00 since 1970-01-01 00:00, wall clock
-EVAL_NAMESPACE = {'datetime': datetime, 'zoneinfo': zoneinfo, **{n: getattr(multiinterval, n) for n in multiinterval.__all__}}
+EVAL_NAMESPACE = {'math': math, 'datetime': datetime, 'zoneinfo': zoneinfo, **{n: getattr(multiinterval, n) for n in multiinterval.__all__}}
 
 # exact seconds sets: the numeric class's strategies (int, Fraction and +-inf ends)
 naive_sets = exact_cut_tuples.map(lambda cuts: D.from_seconds(M.from_cuts(cuts)))
@@ -201,7 +200,7 @@ def test_astimezone_keeps_the_instants():
     b = a.astimezone(NY)
     assert b == a and b.seconds == a.seconds and b.tz is NY
     assert b.inf == dt(2023, 12, 31, 19, tzinfo=NY) and b.inf.tzinfo is NY
-    assert D(NEG_INF, POS_INF).astimezone(NY) == D(NEG_INF, POS_INF)  # no finite end: no zone to show
+    assert D(-inf, inf).astimezone(NY) == D(-inf, inf)  # no finite end: no zone to show
     with pytest.raises(TypeError):
         a.astimezone('UTC')
 
@@ -245,7 +244,7 @@ def test_empty_is_falsy():
     """as MultiInterval and python's sets; v1's time classes had no `__bool__`, so an empty one was True
     (the v1 parity audit, 2026-10-04: plan §4)"""
     assert not D() and not T() and not (D(NOON) & D(NOON + HOUR)) and not T(HOUR) - T(HOUR) & T()
-    assert D(NOON) and T(td(0)) and D(NEG_INF, POS_INF)
+    assert D(NOON) and T(td(0)) and D(-inf, inf)
 
 
 def test_no_bounds_with_any_flags_is_empty():
@@ -256,7 +255,7 @@ def test_no_bounds_with_any_flags_is_empty():
 
 def test_slice_step_is_a_type_error():
     """slicing restricts to a closed range; a step means nothing (v1 raised ValueError; plan §4)"""
-    for a, lo, hi in ((D(NEG_INF, POS_INF), NOON, NOON + HOUR), (T(NEG_INF, POS_INF), -HOUR, HOUR)):
+    for a, lo, hi in ((D(-inf, inf), NOON, NOON + HOUR), (T(-inf, inf), -HOUR, HOUR)):
         with pytest.raises(TypeError, match='step'):
             a[lo:hi:HOUR]
 
@@ -321,7 +320,7 @@ def test_bounds_are_ordered_as_read():
     its 00:00), so it refused noon-through-the-day and let after-the-2nd-until-its-noon be empty (review F3)"""
     tue, tue_noon = date(2024, 1, 2), dt(2024, 1, 2, 12)
     for reversed_ in (lambda: D(date(2024, 1, 3), JAN1), lambda: D(NOON, JAN1, end_closed=False),
-                      lambda: D(POS_INF, NEG_INF),
+                      lambda: D(inf, -inf),
                       lambda: D(tue, tue_noon, start_closed=False),  # after the 2nd, until its noon
                       lambda: D(JAN1, NOON, start_closed=False),
                       lambda: D(JAN1, start_closed=False, end_closed=False),  # after Mon, before Mon
@@ -342,7 +341,7 @@ def test_bounds_are_ordered_as_read():
 
 @pytest.mark.parametrize('make', [
     lambda: T(HOUR, -HOUR), lambda: T(HOUR, start_closed=False), lambda: T(HOUR, end_closed=False),
-    lambda: T(POS_INF, td(0)), lambda: T(NEG_INF, POS_INF)[HOUR:-HOUR],
+    lambda: T(inf, td(0)), lambda: T(-inf, inf)[HOUR:-HOUR],
 ])
 def test_durations_reversed_or_half_open_single_raise(make):
     """as MultiInterval and DateTimeInterval (the sabotage review's R15, R16: pinned for D only)"""
@@ -372,86 +371,111 @@ def test_date_membership_is_the_whole_day():
 ORDERED_VALUES = [dt.min, dt.max, date.min, date.max, td.min, td.max, td(0), NOON, dt(2024, 1, 1, tzinfo=SGT)]
 
 
+LOW, HIGH = D(-inf, NOON).inf, T(HOUR, inf).sup  # the read-outs of infinite ends
+
+
 @pytest.mark.parametrize('value', ORDERED_VALUES, ids=repr)
-def test_sentinels_order_against_every_type(value):
+def test_infinite_ends_order_against_every_type(value):
     """D30 (b): below / above every datetime, date and timedelta, both ways round (pandas: test_time_pandas)"""
-    assert NEG_INF < value and value > NEG_INF and NEG_INF <= value and not NEG_INF >= value
-    assert POS_INF > value and value < POS_INF and POS_INF >= value and not POS_INF <= value
-    assert NEG_INF != value and POS_INF != value
-    assert sorted([POS_INF, value, NEG_INF]) == [NEG_INF, value, POS_INF]
-    assert max(value, POS_INF) is POS_INF and min(NEG_INF, value) is NEG_INF
+    assert LOW < value and value > LOW and LOW <= value and not LOW >= value and not LOW > value
+    assert HIGH > value and value < HIGH and HIGH >= value and not HIGH <= value and not HIGH < value
+    assert LOW != value and HIGH != value
+    assert sorted([HIGH, value, LOW]) == [LOW, value, HIGH]
+    assert max(value, HIGH) is HIGH and min(LOW, value) is LOW
+    assert -HIGH < value < -LOW
 
 
-def test_sentinels_order_against_each_other_and_nothing_else():
-    assert NEG_INF < POS_INF and POS_INF > NEG_INF and NEG_INF <= NEG_INF and not NEG_INF < NEG_INF
-    for x in (NEG_INF, POS_INF):  # each against itself (R13)
-        assert x <= x and x >= x and not x < x and not x > x
-    assert not POS_INF <= NEG_INF and not NEG_INF >= POS_INF
-    assert NEG_INF == NEG_INF and NEG_INF != POS_INF
-    assert -NEG_INF is POS_INF and -POS_INF is NEG_INF
-    for foreign in (0, inf, -inf, 'x', None):
+def test_infinite_ends_are_the_floats_too():
+    """D-182: an infinite end reads out as a float, equal to `math.inf` or `-math.inf`, and orders as it does"""
+    assert LOW == -inf and HIGH == inf and LOW != HIGH and hash(HIGH) == hash(inf) and len({HIGH, inf, LOW}) == 2
+    assert LOW < HIGH and LOW < 0 < HIGH and HIGH <= inf <= HIGH and not HIGH < inf and not HIGH > inf
+    assert not HIGH > nan and not HIGH <= nan and HIGH != nan
+    assert math.isinf(HIGH) and repr(LOW) == str(LOW) == '-inf' and repr(HIGH) == str(HIGH) == 'inf'
+    assert -LOW == HIGH and -HIGH == LOW
+    assert M(1, HIGH) == M(1, inf) and type(M(1, HIGH).sup) is float
+    for foreign in ('x', None):
         with pytest.raises(TypeError):
-            _ = NEG_INF < foreign
-    assert NEG_INF != -inf and POS_INF != inf  # not math.inf, which does not order against a datetime
+            _ = LOW < foreign
+    for x in (LOW, HIGH):
+        for y in (pickle.loads(pickle.dumps(x)), copy.copy(x), copy.deepcopy(x)):
+            assert y == x and (y < NOON) == (x < NOON) and (y > HOUR) == (x > HOUR)
 
 
-def test_sentinels_hash_print_pickle_and_copy():
-    assert repr(NEG_INF) == str(NEG_INF) == '-inf' and repr(POS_INF) == str(POS_INF) == 'inf'
-    assert len({NEG_INF, POS_INF, NEG_INF}) == 2
-    for s in (NEG_INF, POS_INF):
-        assert pickle.loads(pickle.dumps(s)) is s and copy.copy(s) is s and copy.deepcopy(s) is s
-    with pytest.raises(AttributeError):
-        NEG_INF._sign = 1
+def test_only_an_infinite_number_is_a_time():
+    for cls, finite in ((D, NOON), (T, HOUR)):
+        for number in (0, 1.5, nan, True, 10 ** 400, Fraction(1, 2)):
+            for thunk in (lambda: cls(number), lambda: cls(finite, number), lambda: cls(finite) | number,
+                          lambda: cls(finite) < number, lambda: cls(finite, inf)[:number]):
+                with pytest.raises(TypeError):
+                    thunk()
+        assert (cls(finite) < inf) == TRUE and (-inf < cls(finite)) == TRUE
+        assert cls(finite) | inf == cls(finite) | cls(inf)
+
+
+def test_the_old_names_of_the_infinite_ends_are_deprecated():
+    """D-182: `NEG_INF` and `POS_INF` are read with a DeprecationWarning, and no longer exported by `*`"""
+    from multiinterval import time_interval
+    for module in (multiinterval, time_interval):
+        for name, value, end in (('NEG_INF', '-math.inf', LOW), ('POS_INF', 'math.inf', HIGH)):
+            with pytest.warns(DeprecationWarning, match=f'{name} is deprecated: write {value}') as caught:
+                old = getattr(module, name)
+            assert old == end and (old < NOON) == (end < NOON) and caught[0].filename == __file__
+            assert name not in module.__all__
+    # what the code before D-182 pickled for `(NEG_INF, POS_INF)`
+    kept = (b'\x80\x02cmultiinterval.time_interval\nNEG_INF\nq\x00c'
+            b'multiinterval.time_interval\nPOS_INF\nq\x01\x86q\x02.')
+    with pytest.warns(DeprecationWarning):
+        assert pickle.loads(kept) == (-inf, inf)
 
 
 def test_infinite_ends_round_trip():
-    """D30 (b): an infinite end reads out as a sentinel and the constructors take it back, closed or open as
+    """D30 (b): an infinite end reads out as an infinite float and the constructors take it back, closed or open as
     written; the storage is +-inf in the numeric class"""
     for cls, finite in ((D, NOON), (T, HOUR)):
-        for a in (cls(NEG_INF, finite), cls(NEG_INF, finite, start_closed=False),
-                  cls(finite, POS_INF, end_closed=False), cls(NEG_INF, POS_INF), cls(POS_INF)):
+        for a in (cls(-inf, finite), cls(-inf, finite, start_closed=False),
+                  cls(finite, inf, end_closed=False), cls(-inf, inf), cls(inf)):
             assert cls(a.inf, a.sup, start_closed=a.inf_closed, end_closed=a.sup_closed) == a
             assert not a.is_finite
-        assert cls(NEG_INF, finite).inf is NEG_INF and cls(NEG_INF, finite).inf_closed
-        assert cls(NEG_INF, finite).seconds.inf == -inf
-        assert cls(finite, POS_INF, end_closed=False).sup is POS_INF
-        assert NEG_INF in cls(NEG_INF, finite) and NEG_INF not in cls(NEG_INF, finite, start_closed=False)
-    assert D(NEG_INF, NOON).size == Size(1, JAN1_SECONDS + 12 * 3600, 1)
+        assert cls(-inf, finite).inf == -inf and cls(-inf, finite).inf_closed
+        assert cls(-inf, finite).seconds.inf == -inf
+        assert cls(finite, inf, end_closed=False).sup == inf
+        assert -inf in cls(-inf, finite) and -inf not in cls(-inf, finite, start_closed=False)
+    assert D(-inf, NOON).size == Size(1, JAN1_SECONDS + 12 * 3600, 1)
 
 
 def test_open_ended_ranges():
     """`[-inf, t]` style ranges through set ops, relations and arithmetic"""
-    until = D(NEG_INF, NOON)
-    since = D(NOON, POS_INF, start_closed=False)
-    assert until | since == D(NEG_INF, POS_INF)
+    until = D(-inf, NOON)
+    since = D(NOON, inf, start_closed=False)
+    assert until | since == D(-inf, inf)
     assert (until & since).is_empty and until.adjoins(since) and until.before(since)
     assert ~until == since
     assert until & D(JAN1) == D(dt(2024, 1, 1), NOON)
-    assert until + HOUR == D(NEG_INF, NOON + HOUR)
-    assert NOON - until == T(td(0), POS_INF)
+    assert until + HOUR == D(-inf, NOON + HOUR)
+    assert NOON - until == T(td(0), inf)
     assert (until < dt(2025, 1, 1)) == TRUE and (until < NOON) == BOTH
     assert until.sup == NOON and until[dt(2023, 1, 1):].inf == dt(2023, 1, 1)
-    assert D(NEG_INF, POS_INF).tz is None and D(NEG_INF, POS_INF) | D(NOON) == D(NEG_INF, POS_INF)
+    assert D(-inf, inf).tz is None and D(-inf, inf) | D(NOON) == D(-inf, inf)
 
 
 def test_kind_is_a_function_of_the_set():
     """a set with no finite end (empty, the infinities) is neither naive nor aware and meets either"""
-    only_infinity = D(NEG_INF, NOON) & D(NEG_INF)
-    assert only_infinity == D(NEG_INF) and only_infinity.tz is None
+    only_infinity = D(-inf, NOON) & D(-inf)
+    assert only_infinity == D(-inf) and only_infinity.tz is None
     aware = D(dt(2024, 1, 1, tzinfo=SGT))
     assert (only_infinity | aware).tz is SGT and (aware | only_infinity).tz is SGT
     assert (D(NOON) & D(JAN1 + 9 * DAY)) | aware == aware
-    assert D(NEG_INF, POS_INF) == D(NEG_INF, POS_INF, tz=SGT) and D(NEG_INF, POS_INF, tz=SGT).tz is None
+    assert D(-inf, inf) == D(-inf, inf, tz=SGT) and D(-inf, inf, tz=SGT).tz is None
 
 
 def test_missing_slice_bound_is_closed():
     """D30 (b): as MultiInterval.__getitem__ (v1 opened it)"""
-    everything = D(NEG_INF, POS_INF)
-    assert everything[:NOON] == D(NEG_INF, NOON) and everything[:NOON].inf_closed
-    assert everything[NOON:] == D(NOON, POS_INF)
+    everything = D(-inf, inf)
+    assert everything[:NOON] == D(-inf, NOON) and everything[:NOON].inf_closed
+    assert everything[NOON:] == D(NOON, inf)
     assert everything[:] == everything
     assert everything[JAN1:JAN1] == D(JAN1)  # a date stop is through that day
-    assert T(NEG_INF, POS_INF)[:td(0)] == T(NEG_INF, td(0))
+    assert T(-inf, inf)[:td(0)] == T(-inf, td(0))
     with pytest.raises(TypeError):
         everything[NOON]
     with pytest.raises(TypeError):
@@ -488,7 +512,7 @@ def test_out_of_range_read_out_raises_overflow():
     with pytest.raises(OverflowError):
         (T(td(0), td.max) * 2).total_duration
     with pytest.raises(ValueError, match='size'):
-        D(NEG_INF, NOON).total_seconds  # unbounded
+        D(-inf, NOON).total_seconds  # unbounded
 
 
 def test_float_factor_is_exact():
@@ -534,7 +558,7 @@ def test_foreign_equality_is_not_implemented_and_hashable():
 
 
 def test_immutable_and_pickles():
-    a = D(dt(2024, 1, 1, 8, tzinfo=SGT), POS_INF)
+    a = D(dt(2024, 1, 1, 8, tzinfo=SGT), inf)
     for x in (a, T(HOUR, 2 * HOUR), D(), D(NOON)):
         with pytest.raises(AttributeError):
             x._mi = M()
@@ -543,25 +567,15 @@ def test_immutable_and_pickles():
     assert pickle.loads(pickle.dumps(a)).tz == SGT
 
 
-def test_the_infinite_ends_are_immutable():
-    """IV-73: they had no `__delattr__`, so `del POS_INF._sign` broke the shared constant"""
-    for x in (NEG_INF, POS_INF):
-        with pytest.raises(AttributeError, match='immutable'):
-            del x._sign
-        with pytest.raises(AttributeError, match='immutable'):
-            x._sign = 0
-    assert NEG_INF < POS_INF
-
-
 # REPR AND STR
 
 REPR_CASES = [
-    D(), D(JAN1), D(NOON), D(NEG_INF, NOON), D(NOON, POS_INF, start_closed=False), D(POS_INF), D(NEG_INF, POS_INF),
+    D(), D(JAN1), D(NOON), D(-inf, NOON), D(NOON, inf, start_closed=False), D(inf), D(-inf, inf),
     D(dt(2024, 1, 1, 8, tzinfo=SGT), dt(2024, 1, 1, 9, tzinfo=NY)), D(JAN1, tz=UTC), D(JAN1) | D(NOON + 3 * DAY),
     D(dt(2024, 11, 3, 1, 30, fold=1, tzinfo=NY)), D(dt(2024, 1, 1, 0, 0, 0, 1), dt(2024, 1, 1, 0, 0, 1)),
     D(JAN1, tz=datetime.timezone(td(hours=-3))),
     D.from_seconds(M(Fraction(1, 3), 2)), D.from_seconds(M(Fraction(1, 3), 2), tz=SGT),
-    T(), T(HOUR), T(-HOUR, 2 * HOUR, end_closed=False), T(NEG_INF, td(0)), T(DAY) / 7, T(td.max) * 2,
+    T(), T(HOUR), T(-HOUR, 2 * HOUR, end_closed=False), T(-inf, td(0)), T(DAY) / 7, T(td.max) * 2,
 ]
 
 
@@ -584,13 +598,13 @@ def test_repr_round_trips_property(cuts, tz):
 @pytest.mark.parametrize('x, text', [
     (D(), '{}'),
     (D(JAN1), '[2024-01-01 00:00:00, 2024-01-02 00:00:00)'),
-    (D(NEG_INF, NOON, start_closed=False), '(-inf, 2024-01-01 12:00:00]'),
+    (D(-inf, NOON, start_closed=False), '(-inf, 2024-01-01 12:00:00]'),
     (D(NOON) | D(JAN1 + DAY), '{ [2024-01-01 12:00:00] , [2024-01-02 00:00:00, 2024-01-03 00:00:00) }'),
     (D(dt(2024, 1, 1, 8, tzinfo=SGT)), '[2024-01-01 08:00:00+08:00]'),
     (D.from_seconds(Fraction(1, 3), tz=SGT), '[1970-01-01 07:30:00.333333+1/3us+07:30]'),
     (T(-HOUR, 2 * DAY + HOUR), '[-1:00:00, 2 days 1:00:00]'),
     (T(td(microseconds=-1)) / 3, '[-0:00:00.000001+2/3us]'),
-    (T(NEG_INF, POS_INF), '[-inf, inf]'),
+    (T(-inf, inf), '[-inf, inf]'),
 ])
 def test_str(x, text):
     assert str(x) == text
@@ -695,9 +709,9 @@ def test_arithmetic_matches_python_on_points():
     lambda: M(1) + D(NOON),
     lambda: D(NOON) - M(1),
     lambda: T(HOUR) ** 2,
-    lambda: D(NOON) + NEG_INF,
-    lambda: T(HOUR) + POS_INF,
-    lambda: D(NOON) - POS_INF,
+    lambda: D(NOON) + -inf,
+    lambda: T(HOUR) + inf,
+    lambda: D(NOON) - inf,
     lambda: D(NOON) | T(HOUR),
     lambda: D(NOON) | M(1),
     lambda: M(1) & T(HOUR),
@@ -732,8 +746,8 @@ def test_numpy_times_are_refused():
                       lambda: t - x, lambda: D(NOON) + t, lambda: t + D(NOON), lambda: D(NOON) - t, lambda: t - D(NOON),
                       lambda: D(t), lambda: T(t), lambda: D(NOON, t), lambda: T.from_seconds(t),
                       lambda: D.from_seconds(t), lambda: x.expand(t), lambda: x | t, lambda: t in x, lambda: x < t,
-                      lambda: NEG_INF < t, lambda: POS_INF > t, lambda: t < POS_INF, lambda: t > NEG_INF,
-                      lambda: NEG_INF <= t, lambda: t >= NEG_INF):
+                      lambda: LOW < t, lambda: HIGH > t, lambda: t < HIGH, lambda: t > LOW,
+                      lambda: LOW <= t, lambda: t >= LOW):
             with pytest.raises(TypeError):
                 thunk()
 
@@ -867,12 +881,12 @@ def test_timedelta_round_trips_over_the_whole_range(x):
 def test_pandas_is_never_imported():
     """the library imports pandas only for to_pandas(): reading datetimes, timedeltas, ops and str do not"""
     code = '\n'.join([
-        'import sys, datetime',
+        'import sys, datetime, math',
         'import multiinterval',
-        'from multiinterval import DateTimeInterval as D, TimeDeltaInterval as T, NEG_INF',
-        'a = D(datetime.date(2024, 1, 1)) | D(NEG_INF, datetime.datetime(2023, 1, 1))',
+        'from multiinterval import DateTimeInterval as D, TimeDeltaInterval as T',
+        'a = D(datetime.date(2024, 1, 1)) | D(-math.inf, datetime.datetime(2023, 1, 1))',
         't = T(datetime.timedelta(1)) / 3',
-        'r = (repr(a), str(a), repr(t), str(t), a - datetime.datetime(2024, 1, 1), NEG_INF < datetime.date.min)',
+        'r = (repr(a), str(a), repr(t), str(t), a - datetime.datetime(2024, 1, 1), a.inf < datetime.date.min)',
         'assert "pandas" not in sys.modules, sorted(m for m in sys.modules if "pandas" in m)',
     ])
     env = dict(os.environ, PYTHONPATH=str(ROOT))
@@ -894,11 +908,11 @@ def test_degenerate_points_keep_both_instants_of_a_fold():
 
 
 def test_degenerate_points_values():
-    """R7: their values, sorted, for both classes and the sentinels (the build tested only the raise)"""
+    """R7: their values, sorted, for both classes and the infinite ends (the build tested only the raise)"""
     a = D(NOON) | D(JAN1 + 2 * DAY) | D(NOON - DAY) | D(dt(2024, 1, 5), dt(2024, 1, 6))
     assert a.degenerate_points == (NOON - DAY, NOON)
     assert (T(HOUR) | T(-HOUR) | T(2 * HOUR, 3 * HOUR)).degenerate_points == (-HOUR, HOUR)
-    assert (D(POS_INF) | D(NEG_INF) | D(NOON)).degenerate_points == (NEG_INF, NOON, POS_INF)
+    assert (D(inf) | D(-inf) | D(NOON)).degenerate_points == (-inf, NOON, inf)
     assert D(JAN1).degenerate_points == () and D().degenerate_points == ()
     assert D(dt(2024, 1, 1, 8, tzinfo=SGT)).degenerate_points == (dt(2024, 1, 1, 8, tzinfo=SGT),)
 
@@ -1029,7 +1043,7 @@ def test_expand():
     assert D(NOON).expand(HOUR) == D(NOON - HOUR, NOON + HOUR)
     assert (D(NOON) | D(NOON + 2 * HOUR)).expand(HOUR) == D(NOON - HOUR, NOON + 3 * HOUR)  # the pieces meet
     assert T(td(0), HOUR).expand(td(minutes=30)) == T(-td(minutes=30), td(minutes=90))
-    assert D(NOON, POS_INF).expand(HOUR) == D(NOON - HOUR, POS_INF)
+    assert D(NOON, inf).expand(HOUR) == D(NOON - HOUR, inf)
     aware = D(dt(2024, 1, 1, 8, tzinfo=SGT)).expand(HOUR)
     assert aware.tz is SGT and aware.total_seconds == 7200
     assert D(NOON).expand(td(0)) == D(NOON) and D().expand(HOUR) == D()
@@ -1075,7 +1089,7 @@ def test_arithmetic_keeps_the_aware_zone():
 
 def test_astimezone_of_a_set_with_no_finite_end():
     """a set with no finite end has no kind and no zone: `astimezone` gives it back, its tz stays None"""
-    for x in (D(), D(NEG_INF, POS_INF), D(POS_INF)):
+    for x in (D(), D(-inf, inf), D(inf)):
         assert x.astimezone(SGT) is x and x.astimezone(SGT).tz is None
 
 
@@ -1153,7 +1167,7 @@ def test_operands_of_two_kinds_never_mix_through_a_self_without_one(method, kind
     naive, aware = dt(2024, 1, 1), dt(2024, 1, 2, tzinfo=UTC)
     combine = getattr(kindless, method)
     for operands in ((naive, aware), (aware, naive), (D(naive), D(aware)), (date(2024, 1, 1), aware),
-                     (D(), naive, POS_INF, ~D(), aware)):
+                     (D(), naive, inf, ~D(), aware)):
         with pytest.raises(TypeError, match='cannot mix naive and aware'):
             combine(*operands)
     for a, b in ((naive, naive + DAY), (aware, aware + DAY)):  # one kind, and operands without one: as the operators

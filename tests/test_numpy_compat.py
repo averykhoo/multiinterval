@@ -994,11 +994,11 @@ def test_an_element_whose_class_opts_out_of_numpy_meets_ours_as_python_has_it(np
     """
     IV-78: `a * M(2)` for an object array of `TimeDeltaInterval`s was a TypeError, though each element times M(2) is
     a duration: only our own dunders were tried. every operator ufunc, both orders, against python's operator on
-    the scalars; `DateTimeInterval`, the 1788 layer's `Interval` and the infinite ends opt out of numpy too
+    the scalars; `DateTimeInterval` and the 1788 layer's `Interval` opt out of numpy too
     """
-    from multiinterval import POS_INF, DateTimeInterval, TimeDeltaInterval, ieee1788
+    from multiinterval import DateTimeInterval, TimeDeltaInterval, ieee1788
     hour = datetime.timedelta(hours=1)
-    elements = [TimeDeltaInterval(hour, 2 * hour), DateTimeInterval(datetime.datetime(2024, 1, 1)), POS_INF,
+    elements = [TimeDeltaInterval(hour, 2 * hour), DateTimeInterval(datetime.datetime(2024, 1, 1)),
                 ieee1788.Interval(1, 2), np.float64(2), np.int8(2), Fraction(1, 2), M(1, 2)]
 
     def outcome(f):

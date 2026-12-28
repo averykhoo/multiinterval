@@ -30,7 +30,7 @@ page of the API reference, the guide is `guide.html` and `guide/*.html`, each pa
   elementary functions over sets, and at one point), `numeric` (midpoint, radius, width, magnitude, mignitude),
   `reductions` (sums and dot products of numbers), `reverse` (the reverse ops), `literals` (1788's interval literals and
   constructors), `decorated` (1788's decorated type), `autodiff` (`Dual`, `gradient`, `jacobian`), `solver` (`newton`,
-  `solve`, `RootBox`), `time_interval` (`DateTimeInterval`, `TimeDeltaInterval`, `NEG_INF`, `POS_INF`; pandas imported
+  `solve`, `RootBox`), `time_interval` (`DateTimeInterval`, `TimeDeltaInterval`; pandas imported
   only by `to_pandas()`), `numpy_compat` (numpy's hooks, numpy imported only when numpy calls them), `backend` and
   `_gmpy2` (the optional gmpy2 backend), `rounding`, `errors`; and `ieee1788` (1788's intervals over the library, not
   imported by `multiinterval`).

@@ -415,9 +415,9 @@ With floats, a `MultiInterval` derivative can be wrong. Use `OutwardMultiInterva
 `DateTimeInterval` is a set of moments and `TimeDeltaInterval` a set of durations. A `date` stands for the whole day.
 
 ```python
->>> import datetime
+>>> import datetime, math
 >>> from zoneinfo import ZoneInfo
->>> from multiinterval import DateTimeInterval as DTI, TimeDeltaInterval as TDI, NEG_INF
+>>> from multiinterval import DateTimeInterval as DTI, TimeDeltaInterval as TDI
 >>> mon, tue = datetime.date(2024, 1, 1), datetime.date(2024, 1, 2)
 >>> print(DTI(mon, tue))                       # a closed date end: through that day
 [2024-01-01 00:00:00, 2024-01-03 00:00:00)
@@ -428,7 +428,7 @@ With floats, a `MultiInterval` derivative can be wrong. Use `OutwardMultiInterva
 TimeDeltaInterval(datetime.timedelta(seconds=32400), datetime.timedelta(seconds=61200))
 >>> print(work < datetime.datetime(2024, 1, 1, 12))      # pointwise, a TruthSet
 BOTH
->>> until_noon = DTI(NEG_INF, datetime.datetime(2024, 1, 1, 12))
+>>> until_noon = DTI(-math.inf, datetime.datetime(2024, 1, 1, 12))
 >>> until_noon.inf, until_noon.inf < datetime.datetime.min
 (-inf, True)
 >>> DTI(datetime.datetime(2024, 1, 1, 8, tzinfo=ZoneInfo('Asia/Singapore'))) == \

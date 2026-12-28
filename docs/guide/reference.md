@@ -587,7 +587,8 @@ datetime and timedelta arithmetic (`dt - dt` is a `TimeDeltaInterval`, `td / td`
   is in elapsed time: across a DST change `t + 1 day` is 24 h later, where Python's aware `+` keeps the wall time.
 * **Dates.** A `date` is the half-open day `[d 00:00, d+1 00:00)`, so days tile and a day is 86400 s. A datetime is an
   exact instant. Two bounds are ordered as read (`DTI(noon, day)` is noon through that day).
-* **Infinite ends.** `NEG_INF` and `POS_INF` are the infinite ends, ordered against every time type.
+* **Infinite ends.** Write `math.inf` and `-math.inf`. `inf` and `sup` give an infinite end as a float equal to those,
+  which also orders against every time type (a plain float is a `TypeError` against a datetime).
 * **Precision.** Nothing is rounded: an end that is no whole number of microseconds raises when read out as a
   datetime, and `inf_seconds`, `sup_seconds` and `seconds` give it exactly.
 * **pandas and numpy.** pandas' `Timestamp` and `Timedelta` are read exactly in their unit. `NaT` is refused (a
