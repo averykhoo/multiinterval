@@ -785,7 +785,7 @@ def test_package_exports_unchanged():
         # M15: autodiff and interval newton (multiinterval/autodiff.py, multiinterval/solver.py)
         'Dual', 'derivative', 'newton', 'Root',
         # M16a: several variables (multiinterval/autodiff.py, multiinterval/solver.py)
-        'gradient', 'jacobian', 'solve', 'RootBox',
+        'gradient', 'jacobian', 'solve', 'RootBox', 'Roots', 'RootBoxes',
         # IV-90: a derivative's Dual in the function of another one
         'NestedDerivativeError',
         # M8: the time layer (multiinterval/time_interval.py, D30)
