@@ -1,5 +1,7 @@
 # IV-121: math.inf for the time sets' infinite ends, and an introduction in help(multiinterval)
 
+FROZEN 2026-12-28 (session 2026-12-27d): IV-121 closed; below, the plan as it stood
+
 ACTIVE-PLAN for IV-121 (session 2026-12-27d).
 
 ## why
@@ -23,3 +25,7 @@ Old pickles load. 26 of 28 planted bugs were caught, the other two change nothin
 
 Left: an infinite read-out is a float in arithmetic too, so `TimeDeltaInterval(h) / x.sup` is a duration of 0 where it
 was a `TypeError`, as `/ math.inf` always was.
+
+## green
+
+`0dc03c7`: `ci` 52296185051 and `fuzz` x10 52296185017 green on the work branch (2026-12-28).
