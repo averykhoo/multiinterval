@@ -1,5 +1,7 @@
 # IV-118: what newton leaves over: research, build and checks
 
+FROZEN 2026-12-28 (session 2026-12-27d): IV-118 closed; below, the plan as it stood
+
 ACTIVE-PLAN for IV-118 (session 2026-12-27d).
 
 Owner's order: D-180, D-181. Every zero of f in X stays in a root; a root is `unique` only by a proof.
@@ -83,3 +85,6 @@ no overlap. On 752 shared cases 2.3.0 gave 11360 roots, the first round 1403, th
 * `exp(t) - 3*t` over all the reals takes 0.16 s, not the first round's 0.04 (2.3.0: 9 s); `(t*t - 2)**2` 15% more time
   than 2.3.0, `1 - cos(t)` 17%.
 * Two stale docstrings corrected.
+
+`bbfe4f3` holds all of it: `ci` 52209715340 and `fuzz` x10 52209715366 green on the branch; `macos` 52209715353: 3.14
+green, 3.12 got no runner. `master` moved to it on 2026-12-28.
