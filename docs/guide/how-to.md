@@ -282,7 +282,7 @@ Use `repr` or `pickle`. The `repr` of a set evaluates back, and `str` is what `p
 Two kinds of `str` cannot always be read back:
 
 * A `DateTimeInterval` or `TimeDeltaInterval` has no `parse`: its `str` is for reading only. Use `repr` (with
-  `datetime`, `zoneinfo` and the package's names imported) or `pickle`.
+  `datetime`, `math`, `zoneinfo` and the package's names imported) or `pickle`.
 * `str` of a `DecoratedInterval` is `<set>_<decoration>`. `text_to_decorated_interval` does not always read it, and
   does not always read it as the same value. The [IEEE 1788 page](ieee-1788.md#reading-back-a-decorated-interval)
   says why. Use `repr` or `pickle`, or split the text at the last `_`:

@@ -17,8 +17,8 @@ take. It does not behave like other interval libraries. Check these points befor
 [-1, 1] [0, 1]
 
 Comparisons with < <= > >= compare every pair of points and return a TruthSet, not a bool. Ask it `.certainly` or
-`.possibly`: `if a < b:` raises ValueError when the answer is BOTH. `<=` is not the subset test, and `==` compares
-whole sets.
+`.possibly`: `if a < b:` raises ValueError when some pairs say yes and some no (BOTH), and when a set is empty. `<=` is
+not the subset test, and `==` compares whole sets.
 
 >>> a, b = MI(1, 3), MI(2, 4)
 >>> print(a < b, MI(1, 2) < MI(5, 6), (a < b).possibly, (a < b).certainly)
@@ -27,9 +27,9 @@ BOTH TRUE True False
 (True, True, False)
 
 A float is the exact binary number it holds, so `MI(0.1)` does not contain 1/10: pass a Fraction (Decimal is refused).
-Ints and Fractions stay exact where the result is rational, and otherwise give an enclosure. With a float in it, a
-MultiInterval rounds to nearest, as float arithmetic does, so the result need not contain the true value.
-OutwardMultiInterval rounds outward and always contains it.
+Ints and Fractions stay exact while the results are rational; an irrational result, as of `MI(2).sqrt()`, has float ends
+around it. With a float in it, a MultiInterval rounds to nearest, as float arithmetic does, so the result need not
+contain the true value: `MI(2).sqrt() + 1` does not. OutwardMultiInterval rounds outward and always contains it.
 
 >>> Fraction(1, 10) in MI(0.1), Fraction(1, 10) in MI(Fraction('0.1'))
 (False, True)
@@ -38,8 +38,8 @@ OutwardMultiInterval rounds outward and always contains it.
 >>> print(MI(4, 9).sqrt(), MI(0, 1).exp())           # functions are methods; there is no multiinterval.sqrt
 [2, 3] [1, 2.7182818284590455)
 
-Where an operation has no value, the result has no point, and an IntervalWarning says so: `1 / MI(0)` is empty, and
-`MI(-1, 4).sqrt()` is `[0, 2]`. Nothing raises ZeroDivisionError.
+Where an operation has no value, the result has no point: `1 / MI(0)` is empty and `MI(-1, 4).sqrt()` is `[0, 2]`, each
+with an IntervalWarning. Dividing by a set that holds 0 and more gives no warning. Nothing raises ZeroDivisionError.
 
 The guide and the API reference are at https://averykhoo.github.io/multiinterval/ and the whole guide is one text
 file, for a language model, at https://averykhoo.github.io/multiinterval/llms-full.txt. `help(MultiInterval)` lists

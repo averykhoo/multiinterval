@@ -55,9 +55,10 @@ What can change for your code, by release. Each release's section has the detail
   `1e-111`. This was so in 2.3.0 too.
 * The infinite ends of `DateTimeInterval` and `TimeDeltaInterval` are written `math.inf` and `-math.inf`:
   `DateTimeInterval(-math.inf, noon)`. `NEG_INF` and `POS_INF` still work, with a `DeprecationWarning`, and are not
-  exported by `import *` any more; `MultiInterval(1, POS_INF)` was a `TypeError`. `inf` and `sup` give an infinite end as a float
-  equal to `math.inf` or `-math.inf` that also orders against datetimes and timedeltas; it was an object equal to
-  neither, and a comparison with a number raised. `repr` writes `math.inf`
+  exported by `import *` any more; `MultiInterval(1, POS_INF)` was a `TypeError`. `inf` and `sup` give an infinite end
+  as a float equal to `math.inf` or `-math.inf` that also orders against datetimes and timedeltas; it was an object
+  equal to neither, and a comparison or arithmetic with a number raised. `repr` writes `math.inf`, so reading one back
+  needs `math` imported
 * Documentation, no change in behaviour: the README is short, and the detail is in a new
   [guide](https://averykhoo.github.io/multiinterval/guide.html) with a tutorial, concepts, how-to recipes and a
   behaviour reference, also published as [llms.txt](https://averykhoo.github.io/multiinterval/llms.txt); public

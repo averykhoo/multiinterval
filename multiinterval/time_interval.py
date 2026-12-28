@@ -113,6 +113,8 @@ from fractions import Fraction
 from numbers import Real
 from typing import Any
 from typing import Callable
+from typing import ClassVar
+from typing import Dict
 from typing import FrozenSet
 from typing import Iterator
 from typing import Optional
@@ -172,6 +174,14 @@ class _InfiniteEnd(float):
     (True, True, True)
     """
     __slots__ = ()
+    _made: ClassVar[Dict[float, '_InfiniteEnd']] = {}
+
+    def __new__(cls, x: Value) -> '_InfiniteEnd':
+        """one object for each of the two, as `NEG_INF` and `POS_INF` were: old code may ask `x.sup is POS_INF`"""
+        return cls._made.setdefault(float(x), super().__new__(cls, x))
+
+    def __reduce__(self) -> Tuple[Any, ...]:
+        return _InfiniteEnd, (float(self),)
 
     def _against(self, other: object) -> Any:
         """what stands for `other` in a comparison of floats: 0 for a time, nan for NaT, else itself"""
@@ -179,7 +189,7 @@ class _InfiniteEnd(float):
             return math.nan
         if isinstance(other, (_dt.date, _dt.timedelta)):  # datetime, Timestamp and Timedelta among them
             return 0.0
-        return NotImplemented if is_numpy_time(other) else other
+        return other
 
     def __lt__(self, other: Any) -> bool:
         return float.__lt__(self, self._against(other))
@@ -201,7 +211,7 @@ class _InfiniteEnd(float):
 
 
 def _is_infinite(x: Any) -> bool:
-    """whether x is `math.inf` or `-math.inf` (any float, a numpy one too)"""
+    """whether x is `math.inf` or `-math.inf` (a float: numpy's float64 too, its other types not)"""
     return isinstance(x, float) and math.isinf(x)
 
 
@@ -209,7 +219,7 @@ def _deprecated_end(name: str, stacklevel: int) -> _InfiniteEnd:
     """the infinite end that `NEG_INF` or `POS_INF` named up to 2.3.0, with a DeprecationWarning"""
     warnings.warn(f"{name} is deprecated: write {'-' if name == 'NEG_INF' else ''}math.inf", DeprecationWarning,
                   stacklevel=stacklevel + 1)
-    return _InfiniteEnd('-inf' if name == 'NEG_INF' else 'inf')
+    return _InfiniteEnd(-math.inf if name == 'NEG_INF' else math.inf)
 
 
 def __getattr__(name: str) -> Any:
@@ -811,7 +821,7 @@ class _TimeInterval:
 
     def __repr__(self) -> str:
         """the constructor call (pieces joined by `|`), which evaluates back in a namespace holding
-        `datetime`, `zoneinfo` and the package's names; `from_seconds(...)` where an end has no datetime"""
+        `datetime`, `math`, `zoneinfo` and the package's names; `from_seconds(...)` where an end has no datetime"""
         name = type(self).__name__
         if not self._mi:
             return f'{name}()'

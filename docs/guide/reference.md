@@ -215,7 +215,7 @@ by default) is written in hex (`0x...`), which `parse` reads. So neither `repr` 
 ### What does not read back
 
 * A `DateTimeInterval` or `TimeDeltaInterval` has no `parse`: its `str` is for reading only. `repr` evaluates back
-  (with `datetime`, `zoneinfo` and the package's names imported), and pickle works.
+  (with `datetime`, `math`, `zoneinfo` and the package's names imported), and pickle works.
 * `str` of a `DecoratedInterval` is `<set>_<decoration>`, which `text_to_decorated_interval` does not always read, and
   does not always read as the same value: see
   [reading back a decorated interval](ieee-1788.md#reading-back-a-decorated-interval).

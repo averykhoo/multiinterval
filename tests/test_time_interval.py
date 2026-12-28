@@ -397,8 +397,9 @@ def test_infinite_ends_are_the_floats_too():
         with pytest.raises(TypeError):
             _ = LOW < foreign
     for x in (LOW, HIGH):
-        for y in (pickle.loads(pickle.dumps(x)), copy.copy(x), copy.deepcopy(x)):
-            assert y == x and (y < NOON) == (x < NOON) and (y > HOUR) == (x > HOUR)
+        kept = [pickle.loads(pickle.dumps(x, protocol)) for protocol in range(pickle.HIGHEST_PROTOCOL + 1)]
+        assert all(y is x for y in (*kept, copy.copy(x), copy.deepcopy(x)))  # one object each, as before D-182
+    assert D(NOON, inf).sup is HIGH and T(-inf, HOUR).inf is LOW and -LOW is HIGH
 
 
 def test_only_an_infinite_number_is_a_time():
@@ -419,7 +420,7 @@ def test_the_old_names_of_the_infinite_ends_are_deprecated():
         for name, value, end in (('NEG_INF', '-math.inf', LOW), ('POS_INF', 'math.inf', HIGH)):
             with pytest.warns(DeprecationWarning, match=f'{name} is deprecated: write {value}') as caught:
                 old = getattr(module, name)
-            assert old == end and (old < NOON) == (end < NOON) and caught[0].filename == __file__
+            assert old is end and caught[0].filename == __file__
             assert name not in module.__all__
     # what the code before D-182 pickled for `(NEG_INF, POS_INF)`
     kept = (b'\x80\x02cmultiinterval.time_interval\nNEG_INF\nq\x00c'
