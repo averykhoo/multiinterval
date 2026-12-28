@@ -522,11 +522,30 @@ A slice or a sum of a `Roots` is a plain tuple; a pickle or a copy keeps the cla
 Before they are returned, results that touch are tidied, with a few more calls of `f`:
 
 * a proved zero, and the unproved results around it where `f` is proved strictly monotone, become that one root;
-* an unproved piece is dropped where `f` is proved strictly monotone on it and has one strict sign at both ends;
-* a double zero is proved where `f` and `f'` are exactly 0 at a rational point and `f''` is proved not 0 around it;
-* other unproved pieces that touch are united, so an unproved root may be wider than `tol`.
+* other unproved results are tried with the proofs below, and what none settles is united, so an unproved root may
+  be wider than `tol`;
+* the same proofs are tried once more on each whole piece of `X` that still has an unproved root, where the signs of
+  `f` at the ends are clearer.
 
-Where `f` overflows to the whole line, a piece is not split further.
+The proofs run where the decorations show `f` smooth enough, using its derivative `f^(k)` for a `k` of 1, 2 or 3 that
+is proved not 0:
+
+| proof | what it settles |
+|---|---|
+| `f` and its derivatives below `f^(k)` exactly 0 at a rational point | that point is the only zero (also a triple one) |
+| the signs of `f, f', ..., f^(k)` at both ends (Budan-Fourier) | no zero, or exactly one |
+| `f''` not 0, with a point of the other sign, or a tangent beyond which `f` stays | exactly two zeros, or none |
+| `f` exactly 0 at a rational kink, and strictly monotone on each side | that point is the only zero |
+
+`unique` means one distinct zero, of any multiplicity. A double zero at an irrational point, as of `(x**2 - 2)**2`,
+stays unproved.
+
+A piece on which `f` is proved constant (`F'` exactly `{0}`) is not split: its points are all zeros or none.
+
+Where `f` comes out as the whole line over a piece, at the point it would be split at and at both ends (as
+`exp(t) - 3 * t` far out, `inf - inf`), the piece is split at most 6 more times in a row and then returned. A function
+that overflows only on one side (`sinh(t) - exp(t) / 4` over all the reals) can still run out of `max_steps`; give a
+bounded `X` there.
 
 Both `newton` and `solve` take two keyword arguments: `tol` (default `1e-10`), an absolute width in the units of `X`,
 and `max_steps` (default 10000).
@@ -535,8 +554,9 @@ Its step is `m + mul_rev(F', -f(m))`, so where the derivative's set holds 0 one 
 connected interval type would get the hull. The step runs only where the decorations prove `f` C¹; elsewhere the
 pieces are pruned by range and bisected. It computes in `OutwardMultiInterval`, so every root encloses.
 
-Where `f` is zero on a whole interval (`abs(x) - x` on `[0, 1]`) the result is one unproved root. It is still bisected
-down to `tol`, so on a long interval raise `tol`.
+Where `f` is zero on a whole interval (`abs(x) - x` on `[0, 1]`) the result is one unproved root, at times with a
+proved point of it left beside it. Where `f` and `F'` do not come out exactly 0 there (`sin(x) - sin(x)`), it is
+still bisected down to `tol`, so on a long interval raise `tol`.
 
 `newton` and `solve` stop at `max_steps` (10000 pieces or boxes by default) with every zero still enclosed but not
 narrowed to `tol`, and give a `StepLimitWarning` (not for a `max_steps` below the default, which is a budget you

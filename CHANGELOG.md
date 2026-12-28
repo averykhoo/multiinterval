@@ -26,10 +26,15 @@ What can change for your code, by release. Each release's section has the detail
   and `.stopped_early` (whether `max_steps` ran out), and `Roots` with `.enclosure`, the union of the intervals
 * `newton`'s results are tidied. Unproved roots that touch are united (a continuum of zeros, `abs(x) - x` on
   `[-1, 1]`, was thousands of roots and is one); pieces beside a proved zero, and pieces with no zero, are dropped
-  where `f` is proved monotone; a double zero at a rational point can now be proved (`x**2 - 2*x + 1` on
-  `[-10, 10]` was nine roots and is one). An unproved root can now be wider than `tol`
-* `newton` stops splitting where `f` overflows to the whole line: `t.exp() - 3 * t` over all the reals gave 4997
-  roots and a `StepLimitWarning` and gives three, two of them proved
+  where `f` is proved monotone. An unproved root can now be wider than `tol`
+* `newton` proves more, and rules more out, with `f`'s derivatives up to the third and its signs at the ends: a
+  multiple zero at a rational point (`x**2 - 2*x + 1` on `[-10, 10]` was nine roots, one of them proved, and is one
+  proved root; `(3*x - 1)**3` and `x - x.sin()` are proved), two close zeros (`(x - 1) * (x - 1 - 1e-15)`), a zero at a
+  kink, and near misses. A double zero at an irrational point stays unproved
+* A piece on which `f` is proved constant is not split: `abs(x) - x` on `[-1, 1]` took 6 seconds and takes a few
+  hundredths
+* `newton` splits only a few times more where `f` overflows to the whole line: `t.exp() - 3 * t` over all the reals
+  gave 4997 roots and a `StepLimitWarning` and gives three, two of them proved
 * `OutwardMultiInterval`: a 0 that `*` or `/` takes from a float 0 at `0 * inf` or `0 / 0` is a float. It was
   the exact `0`: `(-inf, -2.0) * 0.0` was `[0]` and is now `[0.0]`, as with finite ends and in `MultiInterval`. The
   numbers and flags are the same, but a later op with an exact number sees the difference: `x.fma(0.0, Fraction(1, 3))`

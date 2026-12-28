@@ -352,9 +352,9 @@ True (0.7071067811865475, 0.7071067811865476) (0.7071067811865475, 0.70710678118
 
 An equation `g(t) = h(t)` is the zeros of `g(t) - h(t)`. An empty result proves there is no zero in `X`.
 
-**What could not be settled stays in the results.** `.proved` holds the roots with exactly one zero each, `.unproved`
-the rest, and `.enclosure` is their union, one set that holds every zero. Here the double zero at 1 is proved, and
-the double zeros at plus and minus the square root of 2 are not:
+**What could not be settled stays in the results.** `.proved` holds the roots with exactly one distinct zero each,
+`.unproved` the rest, and `.enclosure` is their union, one set that holds every zero. Here the double zero at 1 is
+proved, and the double zeros at plus and minus the square root of 2 are not:
 
 ```python
 >>> from multiinterval import MultiInterval, newton
