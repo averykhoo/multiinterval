@@ -13,10 +13,10 @@ write that heading by hand.
   the session ledger go through it; the old board rows are IV-1 to IV-22, found by their old names too.
 - 2.3.0 is live on PyPI (2026-12-27, tag `v2.3.0` at `f5f6181`) and trialled:
   `docs/evidence/IV-113-release-2.3.0-2026-12-27.md`. It holds IV-106 (D-175) and IV-109 (D-176).
-- 2.4.0 is on `master` (`f215273`, 2026-12-27), not published: held for IV-118 (D-180), then the go. It holds
-  IV-115 (D-177), IV-112 (speed of open ends), IV-110 and IV-117 (short README, the guide in `docs/guide/`, `help()`
-  texts, `llms.txt`; D-178, D-179) and IV-119 (a crash in third derivatives):
-  `docs/evidence/IV-116-release-2.4.0-2026-12-27.md`.
+- 2.4.0 is on `master` (`bbfe4f3`, 2026-12-28), not published: the tag waits for the owner's go. It holds IV-115
+  (D-177), IV-112 (speed of open ends), IV-110 and IV-117 (short README, the guide in `docs/guide/`, `help()` texts,
+  `llms.txt`; D-178, D-179), IV-119 (a crash in third derivatives) and IV-118 (newton's tidied, better proved results;
+  D-181): `docs/evidence/IV-116-release-2.4.0-2026-12-27.md`.
 - Won't do (D-174): IV-103 (`MultiInterval(1) == 1` stays False); IV-75 and IV-107 closed unchanged.
 - The cloud cannot push a tag or delete a branch (403): the owner's desktop session does.
 - The pinned CORE-MATH files are also in this repo's GitHub release `coremath-284b3b0`, for when gitlab.inria.fr is
