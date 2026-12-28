@@ -57,3 +57,8 @@ of the new proofs: `docs/evidence/IV-118-newton-leftovers-2026-12-28.md`. The ta
 `0dc03c7`: `ci` 52296185051 and `fuzz` x10 52296185017 green on the work branch, then `master` moved to it with these
 records on top. `pyright --verifytypes` on the package installed from its tracked files: 99.2% (98.8% before). The
 owner left the go to the agent: D-183.
+
+`master` at `fa37b48`: `ci` 52319700009, `fuzz` 52319699983 and `docs` 52319700146 green. The packages built from its
+tracked files pass `twine check`; the wheel's sha256 starts `39b407ef`, the sdist's `96a706cd`. The tag goes on
+`fa37b48`. The desktop session "Interval helper", asked to push it, wants the owner's own word first (2026-12-28).
+Then: confirm the publish run and PyPI, the installed trial (D-93), the fresh-user trial, close IV-116.
