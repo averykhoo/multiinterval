@@ -7,7 +7,7 @@ blocks). the files hold inputs only; the expected values here come from MPFR (gm
 binary64 exponent range, subnormals), which is CORE-MATH's own reference. what the cases catch, and what
 they cannot, is `references/test-vector-sources.md` §3h.
 
-    $PY tools/coremath.py fetch              # download the pinned files into the cache, check sha256
+    $PY tools/coremath.py fetch              # download the pinned files (this repo's copy), check sha256
     $PY tools/coremath.py sample [--check]   # (re)write tests/coremath/*.tsv, or check they are current
     $PY tools/coremath.py check [--jobs N|auto] [--only exp,log] [--fresh]   # every input, three directions
     $PY tools/coremath.py status             # what changed since the last full check
@@ -16,6 +16,9 @@ they cannot, is `references/test-vector-sources.md` §3h.
 the cache is `.scratch/coremath-cache/<commit>/` (gitignored, kept between sessions: `CLAUDE.md`), or the
 directory `MULTIINTERVAL_COREMATH_CACHE` names (a worktree reads the main checkout's cache that way). the
 pin and every file's sha256 are `tests/coremath/MANIFEST.tsv`; a file whose bytes differ is refused.
+the pinned files come from this repo's own GitHub release `coremath-<7 digits of the pin>` (D-185), one archive;
+gitlab.inria.fr is asked only by `status` (is there a newer CORE-MATH?) and `pin`, which also writes the archive
+for the new pin's release.
 pown has no file of its own: its rows are pow.wc's with an integral exponent (`DERIVED`), through pown's
 own descriptors (`ops._power_descriptor`), so `status`'s scalar closure does not cover it.
 a check is resumable: it is split into parts of 2000 inputs of one function, each stored (atomically, as it
@@ -31,6 +34,7 @@ import argparse
 import ast
 import hashlib
 import inspect
+import io
 import json
 import math
 import multiprocessing
@@ -38,6 +42,7 @@ import os
 import random
 import subprocess
 import sys
+import tarfile
 import time
 import urllib.request
 from datetime import datetime
@@ -51,6 +56,7 @@ RUNS = ROOT / 'references' / 'coremath-runs.tsv'  # prose to the ledger: a check
 CACHE = Path(os.environ.get('MULTIINTERVAL_COREMATH_CACHE') or ROOT / '.scratch' / 'coremath-cache')
 REPO = 'https://gitlab.inria.fr/core-math/core-math'
 API = 'https://gitlab.inria.fr/api/v4/projects/35719'
+RELEASES = 'https://github.com/averykhoo/multiinterval/releases/download'  # our copy of the pinned files
 # the full check's stored parts (gitignored, rebuildable): one folder per pin and scalar-evaluator source
 PARTS = ROOT / '.scratch' / 'coremath-parts'
 CHUNK = 2000  # inputs per part
@@ -94,7 +100,39 @@ def _get(url: str) -> bytes:
 
 
 def _raw(commit: str, path: str) -> bytes:
-    return _get(f'{REPO}/-/raw/{commit}/{path}')
+    data = _get(f'{REPO}/-/raw/{commit}/{path}')
+    if data.lstrip()[:1] == b'<':  # the site's "busy server" page comes with status 200
+        raise SystemExit(f'{REPO}: a web page came instead of {path}; try again later')
+    return data
+
+
+def archive_name(commit: str) -> str:
+    return f'core-math-worst-cases-{commit[:7]}.tar.gz'
+
+
+def _download(commit: str, files) -> None:
+    """the pinned files the cache lacks, from this repo's release: a file enters the cache only with the
+    manifest's sha256"""
+    url = f'{RELEASES}/coremath-{commit[:7]}/{archive_name(commit)}'
+    folder = CACHE / commit
+    folder.mkdir(parents=True, exist_ok=True)
+    with tarfile.open(fileobj=io.BytesIO(_get(url)), mode='r:gz') as archive:
+        for name in FILES:
+            path = folder / f'{name}.wc'
+            if path.exists():
+                continue
+            try:
+                member = archive.extractfile(f'{commit}/{name}.wc')
+            except KeyError:
+                member = None
+            if member is None:
+                raise SystemExit(f'{url}: no {commit}/{name}.wc in it')
+            data = member.read()
+            digest = hashlib.sha256(data).hexdigest()
+            if digest != files[name][0]:
+                raise SystemExit(f'{url}: {name}.wc has sha256 {digest}, not the manifest\'s {files[name][0]}')
+            path.with_suffix('.part').write_bytes(data)
+            path.with_suffix('.part').replace(path)
 
 
 def cached(name: str) -> Path:
@@ -103,10 +141,7 @@ def cached(name: str) -> Path:
     commit, files = read_manifest()
     path = CACHE / commit / f'{name}.wc'
     if not path.exists():
-        path.parent.mkdir(parents=True, exist_ok=True)
-        data = _raw(commit, f'src/binary64/{name}/{name}.wc')
-        path.with_suffix('.part').write_bytes(data)
-        path.with_suffix('.part').replace(path)
+        _download(commit, files)
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
     if digest != files[name][0]:
         raise SystemExit(f'{path}: sha256 {digest} is not the manifest\'s {files[name][0]}; delete it to refetch')
@@ -553,6 +588,11 @@ def pin(commit: str) -> int:
         print(f'{name}: {len(data)} bytes{", symmetric" if symmetric else ""}', flush=True)
     MANIFEST.parent.mkdir(parents=True, exist_ok=True)
     MANIFEST.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
+    target = CACHE / archive_name(commit)
+    with tarfile.open(target, 'w:gz') as archive:
+        for path in (*(CACHE / commit / f'{name}.wc' for name in FILES), DATA / 'LICENSE.core-math', MANIFEST):
+            archive.add(path, f'{commit}/{path.name}')
+    print(f'{target}: attach it to a GitHub release tagged coremath-{commit[:7]}, where `fetch` looks for it')
     return 0
 
 

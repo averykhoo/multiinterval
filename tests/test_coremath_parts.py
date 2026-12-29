@@ -4,8 +4,11 @@ tools/coremath.py's resumable full check: parts, their id, and the job count by 
 the full check itself is manual and takes hours (`tools/coremath.py check`); these tests run it on a
 stubbed handful of inputs, in this process, with the parts folder and the run table in a temporary directory.
 """
+import hashlib
 import importlib.util
+import io
 import json
+import tarfile
 from pathlib import Path
 
 import pytest
@@ -155,3 +158,72 @@ def test_source_id_follows_the_harness_source(tmp_path, monkeypatch):
     first = cm.source_id()
     monkeypatch.setattr(cm, '_oracle', lambda: None)
     assert cm.source_id() != first
+
+
+# ---- fetch: the pinned files from this repo's release ----------------------------------------------------------
+
+COMMIT = 'abcdef0123' * 4
+
+
+@pytest.fixture
+def release(tmp_path, monkeypatch):
+    """a two-file pin whose archive is served by a stub: `serve(files)` sets the members, `urls` what was asked"""
+    good = {'exp': b'0x1p+0\n', 'log': b'0x1p+1\n'}
+    monkeypatch.setattr(cm, 'CACHE', tmp_path / 'cache')
+    monkeypatch.setattr(cm, 'FILES', tuple(good))
+    monkeypatch.setattr(cm, 'read_manifest', lambda: (
+        COMMIT, {name: (hashlib.sha256(data).hexdigest(), False) for name, data in good.items()}))
+    urls = []
+
+    def serve(files):
+        out = io.BytesIO()
+        with tarfile.open(fileobj=out, mode='w:gz') as archive:
+            for name, data in files.items():
+                info = tarfile.TarInfo(f'{COMMIT}/{name}.wc')
+                info.size = len(data)
+                archive.addfile(info, io.BytesIO(data))
+        monkeypatch.setattr(cm, '_get', lambda url: urls.append(url) or out.getvalue())
+    serve(good)
+    return good, serve, urls
+
+
+def test_fetch_takes_every_file_from_one_archive_of_our_release(release):
+    good, _, urls = release
+    for name, data in good.items():
+        assert cm.cached(name).read_bytes() == data
+    assert urls == ['https://github.com/averykhoo/multiinterval/releases/download/coremath-abcdef0/'
+                    'core-math-worst-cases-abcdef0.tar.gz']
+
+
+@pytest.mark.parametrize('files', [{'exp': b'0x1p+0\n', 'log': b'other'}, {'exp': b'0x1p+0\n'}],
+                         ids=['wrong bytes', 'missing'])
+def test_fetch_refuses_an_archive_that_is_not_the_manifest_s(release, files):
+    _, serve, _ = release
+    serve(files)
+    with pytest.raises(SystemExit, match='log'):
+        cm.cached('log')
+    assert not (cm.CACHE / COMMIT / 'log.wc').exists()
+
+
+def test_a_cached_file_with_other_bytes_is_refused(release):
+    path = cm.cached('exp')
+    path.write_bytes(b'other')
+    with pytest.raises(SystemExit, match='sha256'):
+        cm.cached('exp')
+
+
+def test_pin_writes_the_archive_fetch_reads_and_refuses_a_web_page(release, tmp_path, monkeypatch):
+    good, _, _ = release
+    (tmp_path / 'LICENSE.core-math').write_text('MIT')
+    monkeypatch.setattr(cm, 'DATA', tmp_path)
+    monkeypatch.setattr(cm, 'MANIFEST', tmp_path / 'MANIFEST.tsv')
+    monkeypatch.setattr(cm, '_get', lambda url: b'<html>busy server</html>')
+    with pytest.raises(SystemExit, match='web page'):
+        cm.pin(COMMIT)
+    assert not cm.MANIFEST.exists()
+    monkeypatch.setattr(cm, '_get', lambda url: good[url.split('/')[-2]] if url.endswith('.wc') else b'#pragma once')
+    assert cm.pin(COMMIT) == 0
+    archive = (cm.CACHE / 'core-math-worst-cases-abcdef0.tar.gz').read_bytes()
+    monkeypatch.setattr(cm, 'CACHE', tmp_path / 'fresh')
+    monkeypatch.setattr(cm, '_get', lambda url: archive)
+    assert {name: cm.cached(name).read_bytes() for name in good} == good

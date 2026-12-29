@@ -227,7 +227,8 @@ wrongly past its first precision (sabotaged 2026-10-02: 24 of 24 functions red),
 error bound, which the loop absorbs (`references/test-vector-sources.md` §3h). `check` is never in CI
 or prepush: at the end of a session that changed the scalar evaluator, ask the owner whether to run
 it (`CLAUDE.md`; 2547 s at 4 jobs, 2026-10-02). it appends its verdict to `references/coremath-runs.tsv`;
-commit that row. the files live in `.scratch/coremath-cache/` (kept; `fetch` restores it).
+commit that row. the files live in `.scratch/coremath-cache/` (kept; `fetch` restores it from this repo's
+GitHub release `coremath-<pin>`; after `pin`, attach the archive it writes to a release of that name).
 
 `check` is split into parts (2000 inputs of one function) stored as they finish in `.scratch/coremath-parts/<pin>-<source id>/`
 (gitignored, rebuildable), so a run stopped by a tool limit or a reboot is started again with the same command and does

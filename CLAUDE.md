@@ -124,7 +124,7 @@ the CI watch, reproducing and pinning a fuzz failure, sabotage checks, the exhau
 * `.scratch/` is the gitignored throwaway area; a finding recorded only there is lost.
 * except `.scratch/coremath-cache/`: do not delete it, not in a `.scratch/` sweep either. it holds the pinned
   CORE-MATH files `tools/coremath.py` reads (about 280 MB, their sha256 in `tests/coremath/MANIFEST.tsv`); if lost,
-  `tools/coremath.py fetch` downloads them again.
+  `tools/coremath.py fetch` downloads them again, from this repo's GitHub release `coremath-284b3b0`.
 * stop a background process by the PID it had at launch, never by image name or command-line match.
   a monitor's `tail -f` outlives its session: stop it when done (sixteen orphans from earlier
   sessions held `.scratch/` open until 2026-09-29).

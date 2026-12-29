@@ -62,8 +62,8 @@ write that heading by hand.
 - Gate on `8f1cbab` (2026-11-03): 27798 + 7188 passed (`tools/gate.py status` says what is green now). The fuzz
   and gate:gmpy2 phases run on 8 pytest-xdist workers (D34); prepush takes about 30 min.
 - CORE-MATH full check clean at `25dc7ac` (IV-112; 2026-12-27): 17959805 inputs, 3 directions,
-  0 mismatches, 2450 s at 3 jobs (`tools/coremath.py status`). where gitlab.inria.fr is down, unpack the archive of this
-  repo's GitHub release `coremath-284b3b0` into `.scratch/coremath-cache/`.
+  0 mismatches, 2450 s at 3 jobs (`tools/coremath.py status`). `tools/coremath.py fetch` takes the
+  files from this repo's GitHub release `coremath-284b3b0`.
 
 ## Release
 
