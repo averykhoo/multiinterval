@@ -11,14 +11,12 @@ they cannot, is `references/test-vector-sources.md` §3h.
     $PY tools/coremath.py sample [--check]   # (re)write tests/coremath/*.tsv, or check they are current
     $PY tools/coremath.py check [--jobs N|auto] [--only exp,log] [--fresh]   # every input, three directions
     $PY tools/coremath.py status             # what changed since the last full check
-    $PY tools/coremath.py pin [<commit>]     # move the pin (master by default): rewrites the manifest
 
 the cache is `.scratch/coremath-cache/<commit>/` (gitignored, kept between sessions: `CLAUDE.md`), or the
 directory `MULTIINTERVAL_COREMATH_CACHE` names (a worktree reads the main checkout's cache that way). the
 pin and every file's sha256 are `tests/coremath/MANIFEST.tsv`; a file whose bytes differ is refused.
-the pinned files come from this repo's own GitHub release `coremath-<7 digits of the pin>` (D-185), one archive;
-gitlab.inria.fr is asked only by `status` (is there a newer CORE-MATH?) and `pin`, which also writes the archive
-for the new pin's release.
+the pinned files come only from this repo's own GitHub release `coremath-<7 digits of the pin>`, one archive (D-185,
+D-186); nothing here asks CORE-MATH's own site.
 pown has no file of its own: its rows are pow.wc's with an integral exponent (`DERIVED`), through pown's
 own descriptors (`ops._power_descriptor`), so `status`'s scalar closure does not cover it.
 a check is resumable: it is split into parts of 2000 inputs of one function, each stored (atomically, as it
@@ -54,8 +52,6 @@ DATA = ROOT / 'tests' / 'coremath'
 MANIFEST = DATA / 'MANIFEST.tsv'
 RUNS = ROOT / 'references' / 'coremath-runs.tsv'  # prose to the ledger: a check's row stales no gate run
 CACHE = Path(os.environ.get('MULTIINTERVAL_COREMATH_CACHE') or ROOT / '.scratch' / 'coremath-cache')
-REPO = 'https://gitlab.inria.fr/core-math/core-math'
-API = 'https://gitlab.inria.fr/api/v4/projects/35719'
 RELEASES = 'https://github.com/averykhoo/multiinterval/releases/download'  # our copy of the pinned files
 # the full check's stored parts (gitignored, rebuildable): one folder per pin and scalar-evaluator source
 PARTS = ROOT / '.scratch' / 'coremath-parts'
@@ -99,21 +95,10 @@ def _get(url: str) -> bytes:
         return response.read()
 
 
-def _raw(commit: str, path: str) -> bytes:
-    data = _get(f'{REPO}/-/raw/{commit}/{path}')
-    if data.lstrip()[:1] == b'<':  # the site's "busy server" page comes with status 200
-        raise SystemExit(f'{REPO}: a web page came instead of {path}; try again later')
-    return data
-
-
-def archive_name(commit: str) -> str:
-    return f'core-math-worst-cases-{commit[:7]}.tar.gz'
-
-
 def _download(commit: str, files) -> None:
     """the pinned files the cache lacks, from this repo's release: a file enters the cache only with the
     manifest's sha256"""
-    url = f'{RELEASES}/coremath-{commit[:7]}/{archive_name(commit)}'
+    url = f'{RELEASES}/coremath-{commit[:7]}/core-math-worst-cases-{commit[:7]}.tar.gz'
     folder = CACHE / commit
     folder.mkdir(parents=True, exist_ok=True)
     with tarfile.open(fileobj=io.BytesIO(_get(url)), mode='r:gz') as archive:
@@ -524,26 +509,6 @@ def _git(*args) -> str:
 def status() -> int:
     commit, _ = read_manifest()
     print(f'pinned: CORE-MATH {commit[:12]}')
-    try:
-        line = subprocess.run(['git', 'ls-remote', f'{REPO}.git', 'refs/heads/master'], capture_output=True,
-                              text=True, timeout=60).stdout.split()
-        upstream = line[0] if line else None
-    except (OSError, subprocess.TimeoutExpired):
-        upstream = None
-    if upstream is None:
-        print('upstream: unknown (offline)')
-    elif upstream == commit:
-        print('upstream: master is the pin')
-    else:
-        try:
-            import json
-            diff = json.loads(_get(f'{API}/repository/compare?from={commit}&to={upstream}'))
-            touched = sorted({d['new_path'] for d in diff['diffs'] for name in FUNCTIONS
-                              if d['new_path'] == f'src/binary64/{name}/{name}.wc'})
-            print(f'upstream: master {upstream[:12]}, {len(diff["commits"])} commits past the pin; '
-                  f'our .wc files changed: {", ".join(touched) or "none"}')
-        except Exception as exc:  # noqa: BLE001
-            print(f'upstream: master {upstream[:12]} differs from the pin ({exc!r} comparing them)')
     if PARTS.exists():
         mine = parts_dir(source_id())
         here = sum(1 for _ in mine.glob('*.json')) if mine.exists() else 0
@@ -569,33 +534,6 @@ def status() -> int:
     return 0
 
 
-# ---- pin ------------------------------------------------------------------------------------------------------
-
-def pin(commit: str) -> int:
-    import json
-    if commit == 'master':
-        commit = json.loads(_get(f'{API}/repository/commits/master'))['id']
-    lines = [f'# commit {commit}', f'# {REPO}, src/binary64/<name>/<name>.wc, sha256; symmetric: CORE-MATH defines '
-             'WORST_SYMMETRIC for it, so its worst cases are checked at -x too', '# name\tsha256\tsymmetric']
-    for name in FILES:
-        data = _raw(commit, f'src/binary64/{name}/{name}.wc')
-        path = CACHE / commit / f'{name}.wc'
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
-        header = _raw(commit, f'src/binary64/{name}/function_under_test.h').decode('utf-8')
-        symmetric = any(line.strip().startswith('#define WORST_SYMMETRIC') for line in header.splitlines())
-        lines.append(f'{name}\t{hashlib.sha256(data).hexdigest()}\t{"symmetric" if symmetric else "-"}')
-        print(f'{name}: {len(data)} bytes{", symmetric" if symmetric else ""}', flush=True)
-    MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-    MANIFEST.write_text('\n'.join(lines) + '\n', encoding='utf-8', newline='\n')
-    target = CACHE / archive_name(commit)
-    with tarfile.open(target, 'w:gz') as archive:
-        for path in (*(CACHE / commit / f'{name}.wc' for name in FILES), DATA / 'LICENSE.core-math', MANIFEST):
-            archive.add(path, f'{commit}/{path.name}')
-    print(f'{target}: attach it to a GitHub release tagged coremath-{commit[:7]}, where `fetch` looks for it')
-    return 0
-
-
 def main(argv=None) -> int:
     sys.path.insert(0, str(ROOT))
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
@@ -608,8 +546,6 @@ def main(argv=None) -> int:
     c.add_argument('--fresh', action='store_true')
     c.add_argument('--only', type=lambda t: t.split(','), default=None)
     sub.add_parser('status')
-    p = sub.add_parser('pin')
-    p.add_argument('commit', nargs='?', default='master')
     args = parser.parse_args(argv)
     if args.command == 'fetch':
         for name in FILES:
@@ -619,9 +555,7 @@ def main(argv=None) -> int:
         return sample(args.check)
     if args.command == 'check':
         return check(args.jobs, args.only, args.fresh)
-    if args.command == 'status':
-        return status()
-    return pin(args.commit)
+    return status()
 
 
 if __name__ == '__main__':

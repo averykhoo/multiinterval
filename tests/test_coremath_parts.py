@@ -210,20 +210,3 @@ def test_a_cached_file_with_other_bytes_is_refused(release):
     path.write_bytes(b'other')
     with pytest.raises(SystemExit, match='sha256'):
         cm.cached('exp')
-
-
-def test_pin_writes_the_archive_fetch_reads_and_refuses_a_web_page(release, tmp_path, monkeypatch):
-    good, _, _ = release
-    (tmp_path / 'LICENSE.core-math').write_text('MIT')
-    monkeypatch.setattr(cm, 'DATA', tmp_path)
-    monkeypatch.setattr(cm, 'MANIFEST', tmp_path / 'MANIFEST.tsv')
-    monkeypatch.setattr(cm, '_get', lambda url: b'<html>busy server</html>')
-    with pytest.raises(SystemExit, match='web page'):
-        cm.pin(COMMIT)
-    assert not cm.MANIFEST.exists()
-    monkeypatch.setattr(cm, '_get', lambda url: good[url.split('/')[-2]] if url.endswith('.wc') else b'#pragma once')
-    assert cm.pin(COMMIT) == 0
-    archive = (cm.CACHE / 'core-math-worst-cases-abcdef0.tar.gz').read_bytes()
-    monkeypatch.setattr(cm, 'CACHE', tmp_path / 'fresh')
-    monkeypatch.setattr(cm, '_get', lambda url: archive)
-    assert {name: cm.cached(name).read_bytes() for name in good} == good
