@@ -4,13 +4,32 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-27d · kind: open
+## 2026-12-27d · kind: close
 
-- **opened:** 2026-12-27T15:05:28+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-27c
-- **start head:** 20b9576f3c3c00f09d1d8d5da4f2d46fcb64d386
-- **granted:** ASK-21
 - **tasks:** IV-116, IV-117, IV-119, IV-118, IV-121
+- **rows:** IV-116 (closed); IV-117 (closed); IV-118 (closed); IV-119 (closed); IV-121 (closed);
+  IV-120 (filed); IV-122 (filed); IV-114 (promoted to NOW)
+- **receipts:**
+  - guards: 38358 passed, 1 skipped on the installed 2.4.0; ci 52319700009 and fuzz 52319699983
+    green at fa37b48; context-engine lint: clean
+  - read: HANDOFF.md, orient, IV-116
+  - granted: ASK-21
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+- **summary** (the owner digest):
+  - 2.4.0 is live on PyPI (tag v2.4.0 at fa37b48, D-183, D-184)
+  - ASK-21 granted: "Okay"
+  - the installed package passes the whole suite on 3.12.5; its files are the tag's source and
+    nothing else
+  - a fresh-user trial found nothing broken; three small gaps and a test deprecation are on IV-122
+  - newton's results are tidied and better proved (D-181); time sets end at math.inf (D-182); a
+    guide and an introduction in help()
+- **Still owed:**
+  - the owner's look at D-177
+  - ASK-26 in context-engine: the owner's laptop copies
+  - the records after fa37b48 are on the work branch, not on master
+- **start head:** 20b9576f3c3c00f09d1d8d5da4f2d46fcb64d386
 
 ---
 
