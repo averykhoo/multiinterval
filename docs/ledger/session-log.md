@@ -4,6 +4,27 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
+## 2026-12-29b · kind: close
+
+- **continues:** 2026-12-29a
+- **rows:** IV-123 (filed)
+- **receipts:**
+  - guards: 70 passed (the two coremath test files); tools/lint.sh green; context-engine lint: clean
+  - read: orient, IV-114
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-29a
+- **summary** (the owner digest):
+  - tools/coremath.py asks nothing of gitlab.inria.fr: pin and the upstream line are gone; one copy
+    is kept (D-186, owner)
+  - IV-123: look at CORE-MATH's newer worst cases, not before April 2027
+- **Still owed:**
+  - ci and fuzz on the work branch, then the owner's go for master
+  - the owner's look at D-177
+  - ASK-26 in context-engine: the owner's laptop copies
+- **start head:** 71949e5802ed2df4ede1d8e1236c9ee3758e26e0
+
+---
+
 ## 2026-12-29a · kind: close
 
 - **continues:** 2026-12-27d
