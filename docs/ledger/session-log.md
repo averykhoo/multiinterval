@@ -4,10 +4,24 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-29c · kind: open
+## 2026-12-29c · kind: close
 
-- **opened:** 2026-12-29T04:35:59+00:00 by claude-code/claude-opus-5-6
 - **follows:** 2026-12-29b
+- **rows:** IV-123 (filed)
+- **receipts:**
+  - guards: 70 passed (the two coremath test files); tools/lint.sh green; context-engine lint: clean
+  - read: orient, IV-114
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-29a
+- **summary** (the owner digest):
+  - tools/coremath.py asks nothing of gitlab.inria.fr: pin and the upstream line are gone; one copy
+    is kept (D-186, owner)
+  - 2026-12-29b closed before the code and D-186 were committed (a citation order mistake); this
+    session commits them
+- **Still owed:**
+  - ci and fuzz on the work branch, then the owner's go for master
+  - the owner's look at D-177
+  - ASK-26 in context-engine: the owner's laptop copies
 - **start head:** 06c028dfa778a4a72bda947e9b34cb0fdec33669
 
 ---
