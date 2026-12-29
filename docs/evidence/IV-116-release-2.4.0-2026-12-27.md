@@ -1,5 +1,8 @@
 # IV-116: release 2.4.0, the checks before the tag and the trials after it
 
+FROZEN 2026-12-29 (session 2026-12-27d): IV-116, IV-115, IV-112, IV-110, ASK-21 closed; below, the
+plan as it stood
+
 ACTIVE-PLAN for IV-116 (session 2026-12-27d).
 
 Holds IV-115 (D-177), IV-112 and IV-110 (D-178). Owner, asked to push IV-110 to `master` and prepare 2.4.0: "Okay"
@@ -62,3 +65,20 @@ owner left the go to the agent: D-183.
 tracked files pass `twine check`; the wheel's sha256 starts `39b407ef`, the sdist's `96a706cd`. The tag goes on
 `fa37b48`. The desktop session "Interval helper", asked to push it, wants the owner's own word first (2026-12-28).
 Then: confirm the publish run and PyPI, the installed trial (D-93), the fresh-user trial, close IV-116.
+
+## published, and the installed trial (D-93)
+
+* tag `v2.4.0` at `fa37b48`, pushed from the owner's desktop on their word (D-184); `publish` 52415411499 green; live on
+  PyPI 2026-12-29 00:16 UTC (the changelog says 2026-12-28).
+* CPython 3.12.5 on linux, `multiinterval[test]==2.4.0` from the index, `tools/installed_trial.sh` with 3 workers, all
+  its default targets: 38358 passed, 1 skipped, 0 failed, 470 s.
+* the wheel (270489 bytes) and the sdist (279311 bytes) hold the files listed before the tag and nothing else; the
+  modules of both are the tag's source; both sha256 are PyPI's. the envs are deleted.
+
+## the fresh-user trial (a different agent; 3.12.5, compared with 2.3.0)
+
+BROKEN 0. all doctests of the README, the guide, `llms-full.txt` and `help()` hold, and so does every 2.4.0 changelog
+claim it checked. 253 random polynomials: no lost zero, no false proof. 400 rounds of outward enclosure: no miss.
+CONFUSING 3, all on IV-122: nine dead links inside the published API page (`.stopped_early` among them), and two error
+messages (one names the private `_InfiniteEnd`, one does not hint at `t.cos()`). not tried: the gmpy2 backend, other
+systems, the decorated layer beyond its doctests, broad `solve` fuzzing.
