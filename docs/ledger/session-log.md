@@ -4,9 +4,22 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-29d · kind: open
+## 2026-12-29d · kind: close
 
-- **opened:** 2026-12-29T19:39:03+08:00 by claude-code/claude-opus-5-6
+- **rows:** IV-124 (filed, open)
+- **receipts:**
+  - guards: gate not run (records only, no code changed); context-engine lint: clean
+  - read: orient, CLAUDE.md, HANDOFF.md pushed state, three sweep reports
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-29a
+- **summary** (the owner digest):
+  - The merged branch claude/intelligent-ritchie-rlqc0v is deleted on GitHub (owner's word)
+  - The .scratch/ sweep: findings kept in docs/evidence (IV-124, IV-46 audit and plan, IV-69
+    ruling); 1.5 GB moved to the Recycle Bin
+- **Still owed:**
+  - the owner's go to push these record commits to master
+  - the owner's choice on archive/cloud-2026-12-26: turn it into a tag, or keep the branch
+  - rerank: NEXT is empty
 - **start head:** 9bb2a61a36dc8835c5df98312f1f9fee6de32cb6
 
 ---
