@@ -32,9 +32,10 @@ write that heading by hand.
 - Rules for gate, commit, push and CORE-MATH are `CLAUDE.md`'s. Before a commit, `tools/gate.py status
   --require commit`; before a push, `tools/prepush.sh` and a CI watcher after it.
 
-## Pushed state (2026-12-26; `git log origin/master..origin/claude/intelligent-ritchie-rlqc0v` regenerates it)
+## Pushed state (2026-12-29; `git ls-remote --heads origin` lists the branches)
 
-- The work branch is `claude/intelligent-ritchie-rlqc0v` since 2026-12-26. It holds all of
+- There is no work branch: `claude/intelligent-ritchie-rlqc0v`, fully merged at `9bb2a61`, was deleted on 2026-12-29 on
+  the owner's word; a new session makes its own from `master`. It held all of
   `claude/ecstatic-euler-uypenz` (last commit `7bf8ed3`, its ci green), deleted on the owner's word;
   older records that name that branch mean this history. `archive/cloud-2026-12-26` is kept: the only copy of 409
   scratch notes and scripts and of 48 agent draft commits; never to be merged. The cloud cannot delete a branch (403).
