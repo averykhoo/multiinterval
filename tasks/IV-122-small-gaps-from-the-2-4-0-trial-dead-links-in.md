@@ -3,13 +3,13 @@ type: Task
 id: IV-122
 title: 'Small gaps from the 2.4.0 trial: dead links in the API page, two error messages, a test deprecation'
 brief: docs and messages only; no result changes
-pri: LATER
+pri: NOW
 state: open
 deps: []
 source: session 2026-12-27d
 created: 2026-12-29
-moved: 2026-12-27d
-updated: 2026-12-27d
+moved: 2026-12-29a
+updated: 2026-12-29a
 ---
 
 From the fresh-user trial of 2.4.0 (`docs/evidence/IV-116-release-2.4.0-2026-12-27.md`). None gives a wrong result.

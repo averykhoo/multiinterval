@@ -7,7 +7,7 @@ The banner is written at the first clean close by `context-engine banner set --s
 which puts a `## Banner (<session key>)` section before this note's first section. Do not
 write that heading by hand.
 
-## Banner (2026-12-27d)
+## Banner (2026-12-29a)
 
 - The context-engine is adopted (`.context-engine/env`, pin `8e253bb`, framework 0.6): the board, the decisions and
   the session ledger go through it; the old board rows are IV-1 to IV-22, found by their old names too.
@@ -19,8 +19,7 @@ write that heading by hand.
   D-181) and IV-121 (`math.inf` for the time sets' ends, D-182): `docs/evidence/IV-116-release-2.4.0-2026-12-27.md`.
 - Won't do (D-174): IV-103 (`MultiInterval(1) == 1` stays False); IV-75 and IV-107 closed unchanged.
 - The cloud cannot push a tag or delete a branch (403): the owner's desktop session does.
-- The pinned CORE-MATH files are also in this repo's GitHub release `coremath-284b3b0`, for when gitlab.inria.fr is
-  down.
+- The pinned CORE-MATH files come from this repo's GitHub release `coremath-284b3b0` (D-185).
 - CI runs the whole gate and the fuzz on a work branch; locally run only the touched tests, lint and the engine's
   lint (D-146).
 - Owed to the owner: ASK-26 in context-engine (delete or keep the `intervals-ce-cutover` worktree, the

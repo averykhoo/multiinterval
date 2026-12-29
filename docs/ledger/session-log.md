@@ -4,12 +4,27 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-29a · kind: open
+## 2026-12-29a · kind: close
 
-- **opened:** 2026-12-29T04:31:44+00:00 by claude-code/claude-opus-5-6
 - **continues:** 2026-12-27d
-- **start head:** 89a7ea293d4dce3dd53f118d574290fb25965e3c
 - **tasks:** IV-114
+- **rows:** IV-114 (closed); IV-122 (promoted to NOW)
+- **receipts:**
+  - guards: 71 passed (the two coremath test files); tools/lint.sh green; context-engine lint: clean
+  - read: orient, IV-114
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: set
+  - pushed: 89a7ea2: 2026-12-27d's own close, records only; lint clean before it
+- **summary** (the owner digest):
+  - tools/coremath.py fetch takes the pinned files only from this repo's GitHub release (D-185,
+    owner)
+  - gitlab.inria.fr is asked only by status and pin; pin refuses its busy page and writes the next
+    release's archive
+- **Still owed:**
+  - ci and fuzz on the work branch for this change, then master with the next change
+  - the owner's look at D-177
+  - ASK-26 in context-engine: the owner's laptop copies
+- **start head:** 89a7ea293d4dce3dd53f118d574290fb25965e3c
 
 ---
 
