@@ -37,7 +37,8 @@ write that heading by hand.
 - There is no work branch: `claude/intelligent-ritchie-rlqc0v`, fully merged at `9bb2a61`, was deleted on 2026-12-29 on
   the owner's word; a new session makes its own from `master`. It held all of
   `claude/ecstatic-euler-uypenz` (last commit `7bf8ed3`, its ci green), deleted on the owner's word;
-  older records that name that branch mean this history. `archive/cloud-2026-12-26` is kept: the only copy of 409
+  older records that name that branch mean this history.
+  the tag `archive-cloud-2026-12-26` (a branch until 2026-12-30) is the only copy of 409
   scratch notes and scripts and of 48 agent draft commits; never to be merged. The cloud cannot delete a branch (403).
 
 - `master` was fast-forwarded to `20b9576` on 2026-12-27 on the owner's go (ASK-21): IV-110. on the branch, for that
