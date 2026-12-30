@@ -4,10 +4,23 @@ Append-only, newest first, one entry per session (FRAMEWORK §7.1).
 
 ---
 
-## 2026-12-30a · kind: open
+## 2026-12-30a · kind: close
 
-- **opened:** 2026-12-30T08:54:04+08:00 by claude-code/claude-opus-5-6
 - **follows:** 2026-12-29d
+- **rows:** IV-92 (open: its reading is tracked now); IV-124 (open: two limits added); D-187
+  (recorded)
+- **receipts:**
+  - guards: gate not run (records only, no code changed); context-engine lint: clean
+  - read: the archive's README, ten of its reports, HANDOFF.md pushed state
+  - housekeeping: hk run close: 0 writes, 0 op log lines
+  - banner: kept 2026-12-29a
+- **summary** (the owner digest):
+  - archive/cloud-2026-12-26 is the tag archive-cloud-2026-12-26 (D-187); master is the only branch
+  - What the archive held and no tracked file did is in
+    docs/evidence/IV-124-cloud-archive-2026-12-30.md
+- **Still owed:**
+  - rerank: NEXT is empty
+  - the owner's look at D-177
 - **start head:** da984a9fb12d5db729f95ddb3c16a5c3aa2669b3
 
 ---
